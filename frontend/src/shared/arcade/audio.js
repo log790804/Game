@@ -35,7 +35,7 @@ export function createAudio() {
     ac.resume()
   }
 
-  function tone({ f = 440, to = f, t = 0.1, type = 'sine', v = 0.3, at = 0, out = master }) {
+  function tone({ f = 440, to = f, t = 0.1, type = 'sine', v = 0.3, at = 0, out = master } = {}) {
     if (!ac) return
     const s = ac.currentTime + at
     const o = ac.createOscillator()
@@ -50,7 +50,7 @@ export function createAudio() {
     o.stop(s + t + 0.02)
   }
 
-  function hiss({ t = 0.1, v = 0.3, f = 1200, to = f, q = 0.8, type = 'bandpass', at = 0, out = master }) {
+  function hiss({ t = 0.1, v = 0.3, f = 1200, to = f, q = 0.8, type = 'bandpass', at = 0, out = master } = {}) {
     if (!ac) return
     const s = ac.currentTime + at
     const src = ac.createBufferSource()
@@ -125,6 +125,9 @@ export function createAudio() {
   return {
     unlock,
     sfx,
+    // 自組音效用；at 為延遲秒數，與內建音效共用靜音與混音
+    tone,
+    hiss,
     get muted() { return muted },
     setMuted(v) {
       muted = v

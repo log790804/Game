@@ -6,9 +6,17 @@ export const TWO_PLAYER_KEYS = [
   { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], attack: ['Period', 'Numpad1'], power: ['Slash', 'Numpad2'] }
 ]
 
-const EMPTY = { x: 0, y: 0, down: false, jump: false, attack: false, power: false }
+// 手把預設對應（標準配置的按鈕編號）；各遊戲可用 pad 選項覆寫或新增動作
+const PAD = {
+  left: [14], right: [15], up: [12], down: [13], jump: [0, 12],
+  attack: [2], power: [1, 3], skill: [4, 5], fire: [0, 2, 7], shield: [1, 3, 6]
+}
+const AXIS = { left: [0, -1], right: [0, 1], up: [1, -1], down: [1, 1] }
 
-export function createInput(bindings, { onBlur } = {}) {
+// bindings：每位玩家一個 { 動作名稱: [按鍵代碼] }，動作名稱可自訂。
+// read() 對每個動作回傳「名稱」（按住）與「名稱Press」（剛按下），另外附上 x、y（上為正）。
+export function createInput(bindings, { onBlur, pad: padMap = {} } = {}) {
+  const map = { ...PAD, ...padMap }
   const held = new Set()
   // 每個動作從上次讀取後是否被按下過，避免低幀率時漏掉快速點按
   const pressed = new Set()
@@ -56,35 +64,25 @@ export function createInput(bindings, { onBlur } = {}) {
       const gp = pads()
       const out = bindings.map((b, i) => {
         const pad = gp[i]
-        const p = { ...EMPTY }
-        if (pad) {
-          const ax = pad.axes[0] ?? 0
-          const ay = pad.axes[1] ?? 0
-          const btn = (n) => !!pad.buttons[n]?.pressed
-          p.x = btn(14) ? -1 : btn(15) ? 1 : Math.abs(ax) > 0.3 ? ax : 0
-          p.y = btn(12) ? 1 : btn(13) ? -1 : Math.abs(ay) > 0.3 ? -ay : 0
-          p.down = btn(13) || ay > 0.55
-          p.jump = btn(0) || btn(12)
-          p.attack = btn(2)
-          p.power = btn(1) || btn(3)
-        }
-        const kx = (any(held, b.right) ? 1 : 0) - (any(held, b.left) ? 1 : 0)
-        const ky = (any(held, b.jump) ? 1 : 0) - (any(held, b.down) ? 1 : 0)
+        const btn = (n) => !!pad?.buttons[n]?.pressed
+        const ax = pad?.axes[0] ?? 0
+        const ay = pad?.axes[1] ?? 0
         const prev = padPrev[i]
-        const result = {
-          x: kx || p.x,
-          y: ky || p.y, // 俯視遊戲用：上為正
-          down: any(held, b.down) || p.down,
-          downPress: any(pressed, b.down) || (p.down && !prev.down),
-          jump: any(held, b.jump) || p.jump,
-          jumpPress: any(pressed, b.jump) || (p.jump && !prev.jump),
-          attack: any(held, b.attack) || p.attack,
-          attackPress: any(pressed, b.attack) || (p.attack && !prev.attack),
-          power: any(held, b.power) || p.power,
-          powerPress: any(pressed, b.power) || (p.power && !prev.power)
+        const now = {}
+        const r = {}
+        for (const k in b) {
+          const axis = AXIS[k]
+          now[k] = (map[k] ?? []).some(btn) || (!!axis && (axis[0] ? ay : ax) * axis[1] > 0.55)
+          r[k] = any(held, b[k]) || now[k]
+          r[`${k}Press`] = any(pressed, b[k]) || (now[k] && !prev[k])
         }
-        padPrev[i] = p
-        return result
+        const key = (k) => (b[k] && any(held, b[k]) ? 1 : 0)
+        const px = btn(14) ? -1 : btn(15) ? 1 : Math.abs(ax) > 0.3 ? ax : 0
+        const py = btn(12) ? 1 : btn(13) ? -1 : Math.abs(ay) > 0.3 ? -ay : 0
+        r.x = key('right') - key('left') || px
+        r.y = Math.max(key('up'), key('jump')) - key('down') || py
+        padPrev[i] = now
+        return r
       })
       pressed.clear()
       return out

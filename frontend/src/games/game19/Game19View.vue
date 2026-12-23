@@ -6,34 +6,34 @@
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, kosOf, RULES } from './sim'
 import { createBot } from './bot'
-import { createScene } from './render/scene'
+import { createScene, POINTS } from './render/scene'
 
 const READY = ['必殺 F+G', '必殺 .+/']
-const SUPER_NAMES = ['櫻花百裂拳', '蒼雷光砲']
+const SUPER_NAMES = ['櫻花亂舞', '蒼雷光砲']
 
 const game = {
   id: 'game19',
   title: '平台爭霸',
   heading: '把對手打飛出場',
-  blurb: `傷害 % 越高飛得越遠。每人 ${RULES.stocks} 條命，最後留在島上的人獲勝。`,
+  blurb: `受傷越多飛得越遠。每人 ${RULES.stocks} 條命，最後留在島上的人獲勝。`,
   goText: '開打！',
   overText: 'K.O.！',
   controls: [
     ['left right', '移動'],
     ['up', '跳躍，空中可再跳一次'],
     ['attack', '攻擊，連按三下是連段'],
-    ['power', '按住蓄力，放開出重拳'],
+    ['power', '按住蓄力，放開出重擊'],
     ['down', '防禦'],
-    ['down attack', '地面上勾拳，空中下踩'],
+    ['down attack', '地面上挑斬，空中下刺'],
     ['down power', '地面衝擊波'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
   tips: [
-    '對手揮拳的瞬間按「下」是完美格擋，會讓對手暈眩。',
-    '蓄滿的重拳能打破防禦，但蓄力時容易被快拳打斷。',
-    '打人和挨打都會累積能量，集滿後同時按攻擊和重拳放必殺技。能量在掉命後會保留。',
+    '對手出招的瞬間按「下」是完美格擋，會讓對手暈眩。',
+    '蓄滿的重擊能打破防禦，但蓄力時容易被快攻打斷。',
+    '打人和挨打都會累積能量，集滿後同時按攻擊和重擊放必殺技。能量在掉命後會保留。',
     '掉到島邊會抓住邊緣：往內推爬上去，按跳躍跳上去，按「下」放手。',
-    '飛得更遠時，用二段跳加重拳往上衝回來。掉到畫面底部就少一條命，再從雲朵上重新登場。'
+    '飛得更遠時，用二段跳加重擊往上衝回來。掉到畫面底部就少一條命，再從雲朵上重新登場。'
   ],
   createSim,
   createBot,
@@ -42,7 +42,7 @@ const game = {
     clock: sim.sudden ? '驟死' : Math.ceil(sim.left),
     hurry: sim.frenzy,
     plates: sim.fighters.map((f, i) => ({
-      value: Math.round(f.damage), unit: '%', heat: f.damage, gauge: Math.floor(f.gauge), ready: READY[i], pips: Math.max(0, f.stocks), pipsMax: RULES.stocks
+      value: Math.round(f.damage * POINTS), heat: f.damage, gauge: Math.floor(f.gauge), ready: READY[i], pips: Math.max(0, f.stocks), pipsMax: RULES.stocks
     }))
   }),
   result: (sim) => {
@@ -52,7 +52,7 @@ const game = {
       scores,
       rows: [
         { label: '擊落', a: scores[0], b: scores[1] },
-        { label: '總傷害', a: Math.round(a.dealt), b: Math.round(b.dealt) },
+        { label: '總傷害', a: Math.round(a.dealt * POINTS), b: Math.round(b.dealt * POINTS) },
         { label: '最長連擊', a: a.maxCombo, b: b.maxCombo },
         { label: '完美格擋', a: a.parries, b: b.parries },
         { label: '必殺技', a: a.supers, b: b.supers }

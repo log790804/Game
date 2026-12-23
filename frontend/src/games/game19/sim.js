@@ -143,7 +143,7 @@ export function createSim({ seed = 1 } = {}) {
     const m = MOVES[f.move]
     if (f.t < m.start || f.t >= m.start + m.active) return null
     const big = f.glove > 0 ? 0.35 : 0
-    // 膠囊形判定：從身體延伸到拳頭，貼身與拳尖都打得到
+    // 膠囊形判定：從身體延伸到武器，貼身與刀尖都打得到
     const reach = m.reach + big
     const r = m.r + big
     const a = f.x + f.facing * Math.min(reach, r)

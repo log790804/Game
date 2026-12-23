@@ -34,12 +34,11 @@ export function createCore({ seed = 1, ready = 2.4, seconds = 0 } = {}, extra = 
   }
   // 頓幀期間的按下也要保留，才不會吃掉輸入
   const held = [{}, {}]
-  const PRESS = ['downPress', 'jumpPress', 'attackPress', 'powerPress']
   sim.step = (inputs) => {
     sim.moving?.().forEach((o) => { o.px = o.x; o.py = o.y })
     if (sim.freeze > 0) {
       sim.freeze -= DT
-      inputs.forEach((inp, i) => PRESS.forEach((k) => { if (inp[k]) held[i][k] = true }))
+      inputs.forEach((inp, i) => { for (const k in inp) if (k.endsWith('Press') && inp[k]) held[i][k] = true })
       return
     }
     const merged = inputs.map((inp, i) => {

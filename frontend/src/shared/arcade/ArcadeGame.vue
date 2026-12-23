@@ -123,7 +123,7 @@ const KEY_NAMES = [
   { left: 'A', right: 'D', up: 'W', down: 'S', attack: 'F', power: 'G' },
   { left: '←', right: '→', up: '↑', down: '↓', attack: '.', power: '/' }
 ]
-const controls = computed(() => KEY_NAMES.map((n) => game.controls.map(([keys, text]) => [keys.split(' ').map((k) => n[k] ?? k), text])))
+const controls = computed(() => (game.keyNames ?? KEY_NAMES).map((n) => game.controls.map(([keys, text]) => [keys.split(' ').map((k) => n[k] ?? k), text])))
 
 const store = createRecordsStoreApi(`${game.id}.json`)
 const rootRef = ref(null)
@@ -342,7 +342,8 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   store.fetchStore().then((s) => { records.value = s.records }).catch((err) => console.warn('戰績讀取失敗', err))
   try {
-    const THREE = await loadThree()
+    // three: false 代表這款遊戲用 Canvas 2D 自己畫，不載入 Three.js
+    const THREE = game.three === false ? null : await loadThree()
     if (!alive) return
     view = game.createView(THREE, canvasRef.value, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
   } catch (err) {
@@ -357,7 +358,7 @@ onMounted(async () => {
   observer = new ResizeObserver(fit)
   observer.observe(stageRef.value)
   fit()
-  input = createInput(TWO_PLAYER_KEYS, { onBlur: pause })
+  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad })
   loop = createLoop({ onStep: step, onFrame: frame })
   loop.start()
   ready.value = true
