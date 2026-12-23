@@ -170,16 +170,16 @@ export function createFx(paint, scene) {
     const A1 = 1.25
     for (let i = 0; i < 46; i += 1) {
       const k = i / 46
-      const r = 200 - k * 92 + Math.sin(i * 5.3) * 5
+      const r = 200 - k * 92 + Math.sin(i * 5.3) * 1.6
       const w = 1 - k
       const from = A0 + k * 0.75 + (Math.sin(i * 12.9) * 0.5 + 0.5) * 0.35
       const g = x.createConicGradient(A0, 0, 0)
       const m = (A1 - A0) / 6.283
       const tone = k < 0.1 ? '#ffffff' : k < 0.3 ? rgba(color, 1) : color
       const hex = tone.startsWith('#') ? tone : color
-      g.addColorStop(0, rgba(hex, 0)); g.addColorStop(m * 0.6, rgba(hex, 0.3 + w * 0.3)); g.addColorStop(m * 0.97, rgba(hex, 0.35 + w * 0.65)); g.addColorStop(m, rgba(hex, 0)); g.addColorStop(1, rgba(hex, 0))
+      g.addColorStop(0, rgba(hex, 0)); g.addColorStop(m * 0.6, rgba(hex, 0.12 + w * 0.2)); g.addColorStop(m * 0.97, rgba(hex, 0.25 + w * 0.6)); g.addColorStop(m, rgba(hex, 0)); g.addColorStop(1, rgba(hex, 0))
       x.strokeStyle = g
-      x.lineWidth = 3.4
+      x.lineWidth = 6.5
       x.beginPath()
       x.arc(0, 0, r, from, A1 - k * 0.55)
       x.stroke()
@@ -348,6 +348,18 @@ export function createFx(paint, scene) {
         alpha(o, u > 0.6 ? 1 - (u - 0.6) / 0.4 : 1)
       })
     },
+    // 名牌：放在角色腳下
+    nameTag(text, color) {
+      const w = [...text].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 27 : 15), 26)
+      return paint.layer(w + 8, 44, (c) => {
+        cel(c, `M ${-w / 2 + 12} -18 L ${w / 2 - 12} -18 Q ${w / 2} -18 ${w / 2} -6 L ${w / 2} 6 Q ${w / 2} 18 ${w / 2 - 12} 18 L ${-w / 2 + 12} 18 Q ${-w / 2} 18 ${-w / 2} 6 L ${-w / 2} -6 Q ${-w / 2} -18 ${-w / 2 + 12} -18 Z`, { fill: 'rgba(36,20,48,.78)' })
+        c.font = `900 25px ${FONT}`
+        c.textAlign = 'center'
+        c.textBaseline = 'middle'
+        c.fillStyle = color
+        c.fillText(text, 0, 2)
+      }, { order: 196, res: 2 })
+    },
     lines(x, y, dir, n, len, color, spread = 0.7) {
       for (let i = 0; i < n; i += 1) {
         const a = dir + R(-spread, spread)
@@ -415,7 +427,7 @@ export function createFx(paint, scene) {
         const c = i % 3
         front.add(c ? 'shard' : 'star', { x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 14, drag: 2.4, size: R(0.09, 0.19) * (1 + k * 0.5), spin: R(-14, 14), life: R(0.3, 0.65), color: ['#ffd23e', '#ffe99a', color][c], add: c ? 0.5 : 0 })
       }
-      if (k > 0.3) api.ring(x, y, 1.2 + k * 2.2, '#fff3c0', 0.28)
+      if (k > 0.3) api.ring(x, y, 1 + k * 1.5, '#ffe9a0', 0.24)
     },
     boom(x, y) {
       api.burst(x, y, 2.6, '#ff8a2c')

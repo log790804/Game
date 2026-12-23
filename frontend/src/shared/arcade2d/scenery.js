@@ -54,7 +54,7 @@ export function createScenery(paint, scene, n) {
     ridge(30, 190, ['#79b9d8', '#8ed0cf', '#b4e6c6'], 250)
     // 城堡
     x.save()
-    x.translate(250, 30)
+    x.translate(215, 52)
     x.scale(0.72, 0.72)
     const tower = (px, w, h, roof) => {
       cel(x, `M ${px - w} 60 L ${px - w} ${-h} L ${px + w} ${-h} L ${px + w} 60 Z`, { fill: ['#f7f3ff', '#c7cfee'], y: [-h, 60], line: '#6f86bd', lw: 2.5, dark: [[`M ${px + w * 0.2} 60 L ${px + w * 0.2} ${-h} L ${px + w} ${-h} L ${px + w} 60 Z`, 'rgba(120,140,205,.4)']] })
@@ -66,13 +66,13 @@ export function createScenery(paint, scene, n) {
       x.fill(new Path2D(`M ${px} ${-h - w * 3.4 - 18} l 20 6 l -20 7 Z`))
     }
     tower(-62, 20, 70, '#7f9bea'); tower(62, 20, 82, '#7f9bea'); tower(-28, 24, 118, '#8fa8f0'); tower(30, 22, 100, '#8fa8f0'); tower(2, 27, 168, '#ff9db5')
-    cel(x, 'M -90 70 L -90 10 L 90 10 L 90 70 Z', { fill: ['#f7f3ff', '#c3cdec'], y: [10, 70], line: '#6f86bd', lw: 2.5 })
+    cel(x, 'M -90 260 L -90 10 L 90 10 L 90 260 Z', { fill: ['#f7f3ff', '#c3cdec'], y: [10, 70], line: '#6f86bd', lw: 2.5 })
     x.restore()
     ridge(110, 120, ['#7cc7a8', '#8fd6a0', '#c0eeb0'], 200)
   }, { unit: 14, order: 4, res: 1 }), 0, 3, -100)
 
   // 蘑菇村丘陵
-  put(paint.layer(2200, 900, (x) => {
+  const village = put(paint.layer(2200, 900, (x) => {
     const hill = (cx, top, w, tones) => cel(x, `M ${cx - w} 460 Q ${cx - w * 0.55} ${top} ${cx} ${top} Q ${cx + w * 0.55} ${top} ${cx + w} 460 Z`, { fill: tones, y: [top, 460], inner: () => {
       for (let i = 0; i < 90; i += 1) { x.fillStyle = pick(['rgba(230,255,150,.22)', 'rgba(40,130,90,.16)']); x.beginPath(); x.ellipse(cx + R(-w, w), top + R(10, 380), R(20, 70), R(4, 10), R(-0.2, 0.2), 0, 7); x.fill() }
     } })
@@ -92,6 +92,7 @@ export function createScenery(paint, scene, n) {
     x.fillStyle = g
     x.fillRect(-1100, 150, 2200, 320)
   }, { unit: 24, order: 8, res: 1 }), 0, -2.5, -55)
+  village.material.uniforms.flash.value.set(0.8, 0.95, 0.93, 0.24)
   const mist = put(paint.layer(16, 16, (x) => { x.fillStyle = '#cdf5eb'; x.fillRect(-8, -8, 16, 16) }, { unit: 1, order: 9, res: 1 }), 0, -29.5, -56)
   mist.scale.set(14, 1.6, 1)
 
@@ -127,6 +128,8 @@ export function createScenery(paint, scene, n) {
   const day = new THREE.Color(1, 1, 1)
   return {
     put,
+    // 空氣感：把圖層往霧色推，讓背景物件退到後面；k 為 0 到 1
+    haze(m, k) { m.material.uniforms.flash.value.set(0.8, 0.95, 0.93, k); return m },
     tinted, // [材質, 比例]：加進來的圖層會跟著 hot 染成夕陽色
     // hot：0 白天，1 夕陽
     update(time, hot = 0) {
