@@ -65,12 +65,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         ...p, press: 9, dizzy: 0,
         mole: make(z), royal: make(z + 1),
         lip: kit.image(art('lip'), 96, 40, { z: z + 2, normal: true }).at(p.x, p.y),
-        mud: make(z + 3), bomb: make(z + 4), fuse: createFuse(stage, z + 5),
+        dirt: make(z + 3), mud: make(z + 3), bomb: make(z + 4), fuse: createFuse(stage, z + 5),
         cap: caps.make(id, i, 36).at(p.x, p.y - 0.36)
       }
     })
   }))
-  const flying = Array.from({ length: 4 }, () => make(52))
+  const crown = make(51)
+  let lead = -1
+  let crownPop = 0
+  // 雙胞胎之間的金鎖鏈
+  const chain = Array.from({ length: 24 }, () => make(34))
+  const flying = Array.from({ length: 7 }, () => make(52))
   const loose = Array.from({ length: 4 }, () => ({ s: make(54), life: 0 }))
   let looseAt = 0
 
@@ -113,7 +118,30 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         if (gold) coins(p.x, p.y + 1, 14)
         stage.shake(0.2 + e.tier * 0.05 + (gold ? 0.14 : 0))
         label(`+${e.points}`, p.x, p.y + 1.75, { size: Math.min(26, (gold ? 20 : 15) + e.tier * 2), ...(e.tier === 3 ? VIOLET : e.tier === 2 ? HOT : {}) })
-        if (e.perfect) label('快槌！', p.x, p.y + 2.35, { size: 12, ...COOL, life: 0.6 })
+        if (e.early) { label('神預判！', p.x, p.y + 2.4, { size: 16, ...VIOLET, life: 0.8 }); fx.star(p.x, p.y + 0.8, 1.7, 'violet', { n: 16, life: 0.25 }) }
+        else if (e.perfect) label('快槌！', p.x, p.y + 2.35, { size: 12, ...COOL, life: 0.6 })
+        break
+      }
+      case 'twin': {
+        const q = sides[e.id].holes[e.mate]
+        for (const h of [p, q]) { fx.star(h.x, h.y + 1, 1.5, 'ice', { n: 14, life: 0.25 }); fx.ring(h.x, h.y + 0.8, 1.7, 'ice', { thick: 6 }) }
+        fx.bolt(p.x, p.y + 1, q.x, q.y + 1, '#ffe85a', { w: 4, life: 0.25 })
+        coins((p.x + q.x) / 2, (p.y + q.y) / 2 + 1, 12)
+        label(`雙響砲 +${e.points}`, (p.x + q.x) / 2, (p.y + q.y) / 2 + 2.9, { size: 19, life: 1 })
+        stage.shake(0.3)
+        break
+      }
+      case 'thief':
+        fx.star(sides[e.id].ham.hx, sides[e.id].ham.hy, 1.6, TEAM[e.id])
+        label('派出小偷！', e.id ? CX : -CX, 7.7, { size: 15, top: '#ffffff', bottom: e.id ? '#6ac0ff' : '#ff8a7a', vy: 0.6, g: 0, life: 0.8 })
+        break
+      case 'steal': {
+        // 金幣從被偷的洞飛向對手的分數牌
+        const tx = e.id ? -6 : 6
+        for (let i = 0; i < 22; i += 1) { const life = R(0.45, 0.75); fx.dot({ x: p.x + R(-0.4, 0.4), y: p.y + R(0.3, 1), vx: (tx - p.x) / life, vy: (9.2 - p.y) / life, life: life * 1.05, size: 5, glow: 0.1, ramp: ['#fff6b0', '#ffd84a', '#ffb02a', '#ffb02a'] }) }
+        fx.dust(p.x, p.y + 0.1, 8, 1.2)
+        label(`被偷 -${e.points}`, p.x, p.y + 1.9, { size: 20, ...BAD, life: 1 })
+        stage.shake(0.3)
         break
       }
       case 'helmet':
@@ -257,9 +285,19 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const h = s.holes[i]
     const m = h.mole
     p.press += dt
+    p.dirt.show(false)
+    let jig = 0
     p.mole.show(false)
     p.royal.show(false)
-    if (m) {
+    if (m && m.age < 0) {
+      // 冒頭前的震動：土越堆越高，但看不出是什麼
+      if (m.state === 'up') {
+        const u = 1 + m.age / RULES.rumble
+        jig = Math.sin(time * 70 + i) * 0.05
+        p.dirt.frame('dirt-on', u < 0.35 ? 0 : u < 0.7 ? 1 : 2).at(p.x + jig, p.y - 0.12 + u * 0.12).show(true)
+        if (Math.random() < dt * 40) fx.dot({ x: p.x + R(-0.5, 0.5), y: p.y + 0.2, vx: R(-2, 2), vy: R(2, 5), g: 18, life: 0.35, size: 3, glow: 0, ramp: ['#e0a878', '#a86a48', '#7a4838', '#4a2a30'] })
+      }
+    } else if (m) {
       const bare = m.type === 'helmet' && m.hp < 2 ? 'bare_' : ''
       const key = `${m.type}-${bare}`
       const f = (n) => Math.floor(time * n + m.uid * 1.7)
@@ -269,6 +307,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         if (m.type !== 'chick' && m.t > 0.1) stars(p, dt)
       } else {
         const up = m.state === 'hide' ? 1 - clamp(m.t / 0.14) : backOut(clamp(m.age / 0.15))
+        if (m.type === 'thief') p.mole.edge(s.id ? '#ff5a4a' : '#4aa8ff', 0.55 + Math.sin(time * 16) * 0.45)
+        else p.mole.edge('#000000', 0)
         const worry = m.life - m.age < 0.32 || m.state === 'hide'
         const name = m.age < 0.13 ? 'pop' : worry ? 'worry' : m.uid % 3 === 0 ? 'taunt' : 'idle'
         rise(p.mole, p, up, key + name, name === 'pop' ? 0 : f(name === 'idle' ? 6 : 9))
@@ -288,6 +328,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     }
     if (sim.sudden?.state === 'up' && sim.sudden.hole === i) rise(p.royal, p, backOut(clamp((3 - sim.sudden.t) / 0.12)), 'gold-taunt', Math.floor(time * 9))
 
+    p.lip.at(p.x + jig, p.y)
     p.mud.show(h.mud > 0)
     if (h.mud > 0) { const g = clamp(h.mud / 0.4); p.mud.frame('mud-on', g > 0.8 ? 2 : g > 0.4 ? 1 : 0).at(p.x, p.y - 0.12).u.scale.value.set(1.15, 1.15) }
 
@@ -344,8 +385,58 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     v.wind = s.rush > 0 ? v.wind + dt * 50 : 0
     while (v.wind >= 1) { v.wind -= 1; fx.dot({ x: (s.id ? CX : -CX) - 4.2 + R(0, 2), y: R(0.4, 8), vx: R(18, 28), life: R(0.18, 0.32), size: 2, streak: 0.05, ramp: 'violet' }) }
   }
+  function drawChain(sim) {
+    let n = 0
+    for (const s of sim.sides) s.holes.forEach((h, i) => {
+      const m = h.mole
+      if (m?.type !== 'twin' || m.state !== 'up' || m.age < 0.05 || !m.pair) return
+      const j = s.holes.findIndex((o) => o.mole?.uid === m.pair)
+      const o = s.holes[j]?.mole
+      if (j < i || o?.state !== 'up' || o.age < 0.05) return
+      const a = holePos(s.id, i)
+      const b = holePos(s.id, j)
+      const k = Math.min(11, Math.max(4, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 0.42)))
+      for (let q = 1; q < k && n < chain.length; q += 1) {
+        const t = q / k
+        chain[n++].frame('link-on').at(a.x + (b.x - a.x) * t, a.y + 0.62 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.3 + Math.sin(time * 9 + q) * 0.04).show(true)
+      }
+    })
+    for (; n < chain.length; n += 1) chain[n].show(false)
+  }
+  // 領先的一方，槌子上方有小皇冠
+  function drawCrown(sim, dt) {
+    const [a, b] = sim.sides
+    const now = sim.phase === 'ready' || a.score === b.score ? -1 : a.score > b.score ? 0 : 1
+    if (now !== lead) {
+      lead = now
+      crownPop = 0
+      if (now >= 0 && sim.time > 3) { const x = REST(now).x * 2.4; const y = REST(now).y + 1.7; fx.star(x, y, 1, 'gold'); fx.ring(x, y, 1.2, 'gold') }
+    }
+    crownPop += dt
+    crown.show(lead >= 0)
+    if (lead < 0) return
+    const h = sides[lead].ham
+    crown.show(h.t > 0.3)
+    crown.frame('mini-on').at((h.x ?? 0) + (lead ? 0.72 : -0.72), (h.y ?? 0) + 1.5 + Math.max(0, 1 - crownPop * 4) * 1.5 + Math.sin(time * 3.4 + lead) * 0.08)
+  }
   function drawFlying(sim, dt) {
     let n = 0
+    // 小偷在地底鑽行，地面隆起一路移到對面
+    for (const q of sim.thieves) {
+      if (n >= flying.length) break
+      const z = holePos(q.to, q.hole)
+      const t = clamp(q.t / RULES.thiefFlight)
+      const x0 = q.from ? 1 : -1
+      const x = x0 * 5 + (z.x - x0 * 5) * t
+      const y = z.y - 0.1 + Math.abs(Math.sin(t * 24)) * 0.12
+      const s = flying[n++]
+      s.frame('dirt-on', 1 + (Math.floor(time * 16) % 2)).at(x, y).show(true)
+      s.u.rot.value = 0
+      s.u.scale.value.set(1, 1)
+      s.edge(q.from ? '#4aa8ff' : '#ff5a4a', 0.9)
+      if (Math.random() < dt * 45) { fx.puff(x, y + 0.1, 0.22, 'dust', { life: 0.35 }); fx.sparks(x, y + 0.2, 1, TEAM[q.from], { angle: Math.PI / 2, spread: 1, speed: 5, life: 0.35 }) }
+      if (dt && Math.random() < dt * 9) fx.ring(z.x, z.y + 0.1, 1.5, TEAM[q.from], { squash: 0.4, thick: 4, life: 0.3 })
+    }
     for (const b of sim.bombs) {
       if (b.air <= 0 || n >= flying.length) continue
       const a = holePos(b.from, b.fromHole)
@@ -354,6 +445,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const x = a.x + (z.x - a.x) * t
       const y = a.y + (z.y - a.y) * t + Math.sin(t * Math.PI) * 2.8
       const s = flying[n++]
+      s.edge('#000000', 0)
       s.frame('bomb-idle', b.rally > 2 || t > 0.6 ? 1 : 0).at(x, y).show(true)
       s.u.rot.value = 0
       s.u.scale.value.set(1.15, 1.15)
@@ -365,6 +457,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const x = (p.to ? -1 : 1) * CX * (1 - 2 * t)
       const y = 3 + Math.sin(t * Math.PI) * 3
       const s = flying[n++]
+      s.edge('#000000', 0)
       s.frame(PRANK[p.kind].name).at(x, y).show(true)
       s.u.rot.value = 0
       const k = 1.3 + Math.sin(time * 26) * 0.08
@@ -401,6 +494,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       drawHammer(s, v, dt)
     }
     drawFlying(sim, dt)
+    drawChain(sim)
+    drawCrown(sim, dt)
 
     // 地鼠王登場：鏡頭推到中央階梯，從土裡鑽出來再躲回去
     kingBig.show(false)
@@ -422,7 +517,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   return {
     stage, event, frame, ready: stage.loaded(),
     reset() {
-      king = null; intro = 0; warm = 0; dark = 0
+      lead = -1; king = null; intro = 0; warm = 0; dark = 0
       sides.forEach((s) => { s.ham.t = 9; s.holes.forEach((h) => { h.press = 9 }) })
       loose.forEach((o) => { o.life = 0; o.s.show(false) })
     },
