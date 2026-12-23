@@ -1,489 +1,474 @@
-// 把模擬狀態畫成 3D 畫面，並把事件轉成特效、鏡頭震動。
-import { COLORS as C, createKit } from '@/shared/arcade3d/kit'
-import { createFighterModel } from './fighter'
+// 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { createPixelStage, GLSL } from '@/shared/pixel/stage'
+import { createSpriteKit } from '@/shared/pixel/sprite'
+import { createPixelFx } from '@/shared/pixel/fx'
+import { assetUrl } from '@/utils/assetUrl'
+import { createFighter } from './fighter'
 import { createWorld } from './world'
-import { createFx } from '@/shared/arcade3d/fx'
 import { MOVES, SUPER } from '../sim'
 
-const TINT = [C.p1, C.p2]
-const LIGHT = [C.p1Light, C.p2Light]
+const RAMP = ['fire', 'ice']
+const LIGHT = ['#ffb070', '#8fe9ff']
+const TINT = ['#ff4a5a', '#3f9dff']
+const art = (n) => assetUrl(`/assets/G19/pixel/${n}.png`)
+const { PI } = Math
+
+// 每招刀光：角度（面向右時）、半徑、寬度、高度、壓扁
+const SLASH = {
+  jab1: [128, -24, 1.75, 0.55, 1.05, 0.9], jab2: [-122, 52, 1.75, 0.55, 1.05, 0.9], jab3: [172, -38, 2.05, 0.8, 1.0, 0.62],
+  upper: [-118, 112, 2.1, 0.8, 1.15, 1], smash: [140, -40, 2.35, 1.1, 1.05, 0.95], wave: [112, -28, 2.0, 0.7, 1.0, 1]
+}
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog('#c58bb0', 38, 120)
-  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 1, 400)
-  const kit = createKit(THREE)
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 240 })
+  const kit = createSpriteKit(stage)
+  const fx = createPixelFx(stage)
+  const world = createWorld(kit, stage, fx)
+  const fighters = [0, 1].map((i) => createFighter(kit, stage, i))
 
-  scene.add(new THREE.HemisphereLight('#ffe9f0', '#8a6bb5', 1.5))
-  const sun = new THREE.DirectionalLight('#fff0d8', 2.4)
-  sun.position.set(6, 17, 12)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 10, bottom: -6, near: 1, far: 45 })
-  sun.shadow.bias = -0.0006
-  sun.shadow.normalBias = 0.03
-  scene.add(sun)
-
-  const world = createWorld(kit, scene)
-  const fx = createFx(kit, scene)
-  const models = [0, 1].map((i) => {
-    const m = createFighterModel(kit, i)
-    scene.add(m.root)
+  const quad = (w, h, z, uniforms, body, blend = {}) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...blend,
+      uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new THREE.Color() }, s: { value: new THREE.Vector2(w * stage.ppm, h * stage.ppm) }, ...uniforms },
+      vertexShader: 'varying vec2 p; uniform vec2 s; void main(){ p = position.xy*s; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 p; uniform float t, a; uniform vec3 c; uniform vec2 s; ${GLSL} ${body}`
+    }))
+    m.scale.set(w, h, 1)
+    m.visible = false
+    m.frustumCulled = false
+    m.renderOrder = z
+    stage.scene.add(m)
     return m
-  })
+  }
+  const colour = (m, hex) => m.material.uniforms.c.value.setStyle(hex, THREE.LinearSRGBColorSpace)
 
-  // 腳下標記：空中也看得出落點
+  const bombs = [0, 1, 2, 3].map(() => kit.image(art('bomb'), 56, 56, { z: 14, normal: true }).show(false))
+  const glove = kit.image(art('gauntlet'), 56, 56, { z: 14, normal: true }).show(false)
+  const discs = [0, 1].map(() => kit.image(art('disc'), 120, 48, { z: 13, normal: true }).show(false))
+  // 腳下落點標記
   const marks = [0, 1].map((i) => {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 32), kit.flat(TINT[i], { transparent: true, opacity: 0.85, depthWrite: false }))
-    m.rotation.x = -Math.PI / 2
-    scene.add(m)
+    const m = quad(1.1, 0.24, 3, {}, 'void main(){ float d = length(vec2(p.x/s.x, p.y/s.y))*2.; if (d > 1.) discard; float k = d > .72 ? .9 : .3; gl_FragColor = vec4(c*k, k); }')
+    colour(m, TINT[i])
     return m
   })
-  // 出界時畫面邊緣的指示箭頭
   const arrows = [0, 1].map((i) => {
-    const g = new THREE.Group()
-    const s = new THREE.Shape([new THREE.Vector2(0.75, 0), new THREE.Vector2(-0.45, 0.6), new THREE.Vector2(-0.2, 0), new THREE.Vector2(-0.45, -0.6)])
-    const back = new THREE.Mesh(new THREE.ShapeGeometry(s), kit.flat(C.ink, { depthTest: false }))
-    back.scale.setScalar(1.35)
-    const front = new THREE.Mesh(new THREE.ShapeGeometry(s), kit.flat(TINT[i], { depthTest: false }))
-    back.renderOrder = 30
-    front.renderOrder = 31
-    g.add(back, front)
-    scene.add(g)
-    return g
-  })
-
-  // 道具
-  const { part, toon } = kit
-  const sphere = new THREE.SphereGeometry(1, 24, 18)
-  const bombs = [0, 1, 2, 3].map(() => {
-    const g = new THREE.Group()
-    const mat = toon('#5b4a78')
-    g.add(part(sphere, mat, { scale: [0.5, 0.5, 0.5], ink: 0.1 }))
-    g.add(part(new THREE.CylinderGeometry(0.16, 0.16, 0.16, 14), C.gold, { pos: [0, 0.52, 0] }))
-    g.add(part(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 8), C.white, { pos: [0.06, 0.7, 0], rot: [0, 0, -0.4], ink: 0.02 }))
-    const hi = new THREE.Mesh(sphere, kit.flat('#ffffff'))
-    hi.scale.set(0.1, 0.07, 0.03)
-    hi.position.set(-0.17, 0.22, 0.42)
-    g.add(hi)
-    g.userData.mat = mat
-    g.visible = false
-    scene.add(g)
-    return g
-  })
-  const pickup = new THREE.Group()
-  pickup.add(part(sphere, C.gold, { scale: [0.42, 0.38, 0.36], ink: 0.1 }))
-  pickup.add(part(sphere, C.gold, { pos: [0.1, 0.28, 0.12], scale: [0.18, 0.14, 0.14], ink: 0.18 }))
-  pickup.add(part(new THREE.CylinderGeometry(0.24, 0.28, 0.2, 18), C.white, { pos: [0, -0.4, 0] }))
-  scene.add(pickup)
-
-  // 重生用的雲朵平台
-  const perches = [0, 1].map((i) => {
-    const g = new THREE.Group()
-    for (const [x, y, s] of [[0, -0.3, 0.62], [-0.6, -0.32, 0.42], [0.6, -0.32, 0.42], [-0.25, -0.12, 0.38], [0.3, -0.12, 0.38]]) g.add(part(sphere, '#fff3ec', { pos: [x, y, 0], scale: [s * 1.15, s * 0.62, s], ink: 0.09 }))
-    g.add(part(new THREE.TorusGeometry(0.85, 0.06, 8, 30), TINT[i], { pos: [0, -0.22, 0], rot: [Math.PI / 2, 0, 0], ink: 0.03 }))
-    g.visible = false
-    scene.add(g)
-    return g
-  })
-
-  // 地面衝擊波
-  const waves = [0, 1, 2].map(() => {
-    const g = new THREE.Group()
-    const mat = toon('#ffffff')
-    const cone = new THREE.ConeGeometry(0.26, 0.95, 7)
-    for (const [x, y, s, r] of [[0.12, 0.4, 1, -0.35], [-0.32, 0.28, 0.75, -0.3], [-0.66, 0.18, 0.5, -0.25]]) g.add(part(cone, mat, { pos: [x, y, 0.1], scale: [s, s, s], rot: [0, 0, r], ink: 0.045 }))
-    g.userData.mat = mat
-    g.visible = false
-    scene.add(g)
-    return g
-  })
-
-  // 玩家 2 的光束
-  const beam = new THREE.Group()
-  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 26, 1, true)
-  beamGeo.rotateZ(Math.PI / 2)
-  beamGeo.translate(0.5, 0, 0)
-  const beamLayers = [[1, '#2f86ff', 0.55], [0.72, '#8fd0ff', 0.8], [0.42, '#ffffff', 1]].map(([w, c, o], i) => {
-    const m = new THREE.Mesh(beamGeo, kit.flat(c, { transparent: true, opacity: o, depthWrite: false }))
-    m.renderOrder = 6 + i
-    m.userData.w = w
-    beam.add(m)
+    const m = quad(0.9, 0.9, 60, {}, 'void main(){ float d = abs(p.y) - (s.x*.5 - p.x)*.55; if (d > 0. || p.x < -s.x*.34 + abs(p.y)*-.35) discard; vec3 k = d > -2.6 || p.x < -s.x*.24 ? vec3(.06,.03,.12) : c; gl_FragColor = vec4(k, 1.); }')
+    colour(m, TINT[i])
     return m
   })
-  const orb = new THREE.Mesh(sphere, kit.flat('#dff2ff'))
-  const orbInk = new THREE.Mesh(sphere, kit.flat('#3f9dff', { transparent: true, opacity: 0.6, depthWrite: false }))
-  orbInk.scale.setScalar(1.35)
-  orb.add(orbInk)
-  scene.add(beam, orb)
-
-  // 必殺技背景：壓暗場景並放出集中線
-  const cineMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false,
-    uniforms: { a: { value: 0 }, t: { value: 0 }, c: { value: new THREE.Color() }, o: { value: new THREE.Vector2() } },
-    vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec2 p; uniform float a, t; uniform vec3 c; uniform vec2 o;
-      float h(float n){ return fract(sin(n*127.1)*43758.5); }
-      void main(){ vec2 d = p-o; float ang = atan(d.y,d.x)*18.; float k = h(floor(ang)+floor(t*14.)*7.);
-        float w = step(.55,k)*smoothstep(2.2+k*3., 9., length(d))*smoothstep(.5,.25,abs(fract(ang)-.5));
-        gl_FragColor = vec4(mix(vec3(.045,.02,.09), c, w*.85), a*(.8+w*.2)); }`
+  const shields = [0, 1].map((i) => {
+    const m = quad(2.7, 2.9, 30, { power: { value: 1 }, flash: { value: 0 } }, '')
+    m.material.fragmentShader = m.material.fragmentShader.replace('uniform vec3 c;', 'uniform vec3 c; uniform float power, flash;') + `
+      void main(){ vec2 q = p/(s*.5); float r = length(q); if (r > 1.) discard; vec2 h = vec2(p.x*.1, p.y*.115); h.x += mod(floor(h.y), 2.)*.5; vec2 f = abs(fract(h) - .5); float hex = step(.42, max(f.x, f.y));
+        float v = smoothstep(.55, 1., r)*.8 + hex*.22*step(.25, r) + step(.93, r)*.5 + flash*.7 + .1; v = ditherStep(v*(.55 + .45*power), 5.); vec3 k = mix(vec3(1.,.3,.25), c, power); k = mix(k, vec3(1.), flash*.8 + step(.93, r)*.4); gl_FragColor = vec4(k*v, v*.45); }`
+    colour(m, LIGHT[i])
+    return m
   })
-  const cineWall = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), cineMat)
-  cineWall.position.z = -2.75
-  scene.add(cineWall)
+  const waves = [0, 1, 2].map(() => quad(1.9, 1.5, 24, {}, `
+    void main(){ vec2 q = floor(p) + vec2(0., s.y*.5); float x = q.x/s.x + .5; float sp = 5.; float i = floor(x*sp); float f = abs(fract(x*sp) - .5)*2.; float h = s.y*(.25 + .75*pow(x, 1.3))*(.7 + .3*hash(vec2(i, floor(t*18.))));
+      float y = q.y/max(h*(1. - f*f), .5); if (y > 1.) discard; y += bayer(gl_FragCoord.xy)*.15; vec3 k = y < .3 ? vec3(1.) : y < .6 ? mix(c, vec3(1.), .45) : c*.85; gl_FragColor = vec4(k, .85); }`))
+  const beam = quad(1, 2.9, 32, {}, `
+    void main(){ float x = p.x + s.x*.5; float n = fbm(vec2(x*.03 - t*13., p.y*.07)) - .5; float w = s.y*.5*a*(.72 + n*.35); w *= smoothstep(0., 16., x + 6.); float end = s.x - x; w *= smoothstep(0., 22., end);
+      float d = abs(p.y + n*6.)/max(w, .01); if (d > 1.) discard; d += bayer(gl_FragCoord.xy)*.12; float st = step(.72, vnoise(vec2(x*.05 - t*24., floor(p.y/2.)*.7)));
+      vec3 k = d < .2 ? vec3(1.) : d < .46 ? vec3(.62,.93,1.) : d < .74 ? vec3(.30,.74,1.) : vec3(.16,.36,.95); k = mix(k, vec3(1.), st*.45*step(d, .85)); gl_FragColor = vec4(k*.96, .85); }`)
+  const orb = quad(2.4, 2.4, 33, {}, `
+    void main(){ float r = length(p)/(s.x*.5); float g = atan(p.y, p.x); float n = vnoise(vec2(g*3. + t*9., r*5. - t*14.)); float d = r/(a*(.75 + n*.3)); if (d > 1.) discard; vec3 k = d < .45 ? vec3(1.) : d < .7 ? c : c*.6; gl_FragColor = vec4(k, d < .7 ? 1. : .5); }`)
+  colour(orb, LIGHT[1])
+  // 必殺技：壓暗場景並放出集中線
+  const cine = quad(40, 24, 10, { o: { value: new THREE.Vector2() } }, '')
+  cine.material.fragmentShader = cine.material.fragmentShader.replace('uniform vec3 c;', 'uniform vec3 c; uniform vec2 o;') + `
+    void main(){ vec2 d = p - o; float g = atan(d.y, d.x)*16.; float k = hash(vec2(floor(g), floor(t*15.))); float w = step(.58, k)*smoothstep(90. + k*120., 330., length(d))*smoothstep(.5, .2, abs(fract(g) - .5));
+      float v = floor(a*.86*24. + .5)/24.; gl_FragColor = vec4(mix(vec3(.03,.01,.10), c, w*.9)*v, v); }`
+  // 頭暈星星
+  const stars = [0, 1, 2, 3, 4, 5].map(() => quad(0.34, 0.34, 34, {}, 'void main(){ vec2 q = abs(p); float d = q.x + q.y + min(q.x, q.y)*1.6; if (d > 6.5) discard; gl_FragColor = vec4(d < 4. ? vec3(1.,.98,.7) : vec3(1.,.72,.2), 1.); }'))
 
-  const cam = { x: 0, y: 3, d: 30, trauma: 0, zoom: 0.72, zx: 0, zy: 0, zt: 0 }
   let clock = 0
   let emitT = 0
-  let size = [1, 1, 1]
-  let quality = 1
-  let slowFrames = 0
-  const shake = (n) => { cam.trauma = Math.min(1, cam.trauma + n * (calm ? 0.25 : 1)) }
+  let sprung = 0
+  const guardHit = [0, 0]
+  const hue = (id) => RAMP[id] ?? 'gold'
+
+  function impact(e, f, power) {
+    const c = e.by >= 0 ? hue(e.by) : 'fire'
+    const a = e.angle < 0 ? -1.2 : e.dir > 0 ? e.angle : PI - e.angle
+    const big = e.k > 0.42
+    fx.star(e.x, e.y, 0.7 + power * 1.5, c, { n: big ? 14 : 9, life: 0.17 + power * 0.14 })
+    fx.glow(e.x, e.y, 1.6 + power * 2.6, c, { life: 0.22 + power * 0.2, power: 0.6 + power * 0.4, light: 0.65 + power * 0.45 })
+    fx.sparks(e.x, e.y, 10 + Math.round(power * 30), c, { angle: a, spread: 0.75, speed: 10 + power * 14, life: 0.3 + power * 0.25 })
+    fx.sparks(e.x, e.y, 5 + Math.round(power * 10), 'white', { speed: 7 + power * 6, life: 0.22 })
+    if (big) {
+      fx.ring(e.x, e.y, 1.6 + power * 2.4, c, { life: 0.3 + power * 0.15, thick: 5 })
+      stage.split(1 + power * 1.6)
+    }
+  }
 
   const api = {
-    renderer,
-    models,
-    resize(w, h, ratio) {
-      size = [w, h, ratio]
-      renderer.setPixelRatio(ratio * quality)
-      renderer.setSize(w, h, false)
-      camera.aspect = w / h
-      camera.updateProjectionMatrix()
-    },
+    stage, fighters,
+    ready: stage.loaded(),
+    resize: stage.resize,
     event(e, sim) {
       const f = sim.fighters[e.id]
-      const m = models[e.id]
+      const m = fighters[e.id]
+      const c = hue(e.id)
       switch (e.type) {
         case 'jump':
-          if (e.air) fx.ring(e.x, e.y + 0.1, 1.1, '#fffbe8', 0.25, true)
-          fx.dust(e.x, e.y, e.air ? 5 : 7, 0.7)
-          m.impulse(5)
+          if (e.air) { m.flip(); fx.ring(e.x, e.y + 0.1, 0.9, c, { squash: 0.35, life: 0.28, thick: 3 }); fx.sparks(e.x, e.y, 6, c, { angle: -PI / 2, spread: 0.6, speed: 5, life: 0.25 }) }
+          fx.dust(e.x, e.y, e.air ? 3 : 7, 0.8)
+          m.impulse(4)
           break
-        case 'land':
-          fx.dust(e.x, e.y, 8, Math.min(1.2, e.v / 14))
-          m.impulse(-Math.min(6, e.v * 0.38))
-          break
-        case 'hang':
-          fx.dust(e.x, e.y - 0.1, 6, 0.6)
-          m.impulse(6)
-          break
-        case 'perchEnd': fx.dust(e.x, e.y, 10, 1); break
-        case 'downed':
-          fx.dust(e.x, e.y, 10, 1)
-          m.impulse(-7)
-          break
+        case 'land': fx.dust(e.x, e.y, 7, Math.min(1.3, e.v / 13)); m.land(); m.impulse(-Math.min(4, e.v * 0.26)); break
+        case 'hang': fx.dust(e.x, e.y - 0.1, 5, 0.6); break
+        case 'perchEnd': fx.sparks(e.x, e.y, 16, 'ice', { speed: 7 }); fx.ring(e.x, e.y, 1.4, 'ice', { squash: 0.35 }); break
+        case 'downed': fx.dust(e.x, e.y, 10, 1.1); m.impulse(-4); stage.shake(0.12); break
         case 'getup': fx.dust(e.x, e.y, 5, 0.7); break
         case 'wave':
-          fx.dust(e.x, e.y, 12, 1.2, LIGHT[e.id])
-          fx.crack(e.x, e.y, 0.7)
-          shake(0.2)
+          fx.dust(e.x, e.y, 10, 1.3)
+          fx.crack(e.x + f.facing * 0.6, e.y, 3, c)
+          fx.star(e.x, e.y + 0.1, 1.2, c)
+          fx.glow(e.x, e.y + 0.3, 3, c, { light: 1.6 })
+          fx.sparks(e.x, e.y + 0.1, 18, c, { angle: PI / 2 - f.facing * 0.5, spread: 0.8, speed: 13, ground: e.y })
+          stage.shake(0.28)
           break
         case 'gaugeFull':
-          fx.ring(f.x, f.y + 0.8, 3, C.gold, 0.45)
-          fx.petals(f.x, f.y + 0.9, 16, [C.gold, LIGHT[e.id], '#fffbe8'])
+          fx.ring(f.x, f.y + 0.9, 2.6, 'gold', { life: 0.5 })
+          fx.glow(f.x, f.y + 0.9, 3, 'gold', { life: 0.5, light: 1.4 })
+          fx.sparks(f.x, f.y + 0.9, 30, 'gold', { speed: 9, life: 0.6, g: 4 })
           break
         case 'super':
-          fx.ring(e.x, e.y + 0.85, 5, LIGHT[e.id], 0.6)
-          fx.petals(e.x, e.y + 0.9, 34, e.id === 0 ? [C.p1, C.p1Light, '#fff'] : [C.p2, C.p2Light, C.gold], 11)
-          for (let i = 0; i < 6; i += 1) fx.bolt(e.x, e.y + 0.9, i * 1.05, 2.2, LIGHT[e.id])
-          api.focus(e.x, e.y + 0.7, 0.8, 0.42)
-          shake(0.4)
+          fx.star(e.x, e.y + 0.9, 3.2, c, { n: 18, life: 0.5 })
+          fx.ring(e.x, e.y + 0.9, 6, c, { life: 0.6, thick: 8 })
+          fx.ring(e.x, e.y + 0.05, 4, c, { squash: 0.25, life: 0.6, thick: 6 })
+          fx.glow(e.x, e.y + 0.9, 7, c, { life: 0.8, power: 1, light: 1.1 })
+          for (let i = 0; i < 7; i += 1) fx.bolt(e.x + fx.R(-0.3, 0.3), e.y + 0.9, e.x + Math.cos(i) * fx.R(2, 4), e.y + 0.9 + Math.sin(i * 1.7) * 2.6, e.id ? '#c8f4ff' : '#ffd45a', { w: 3, life: 0.4 })
+          fx.sparks(e.x, e.y + 0.3, 50, c, { angle: PI / 2, spread: 1.2, speed: 15, life: 0.8, g: -4 })
+          stage.focus(e.x, e.y + 1, 0.8, 0.6)
+          stage.flash(0.55, LIGHT[e.id])
+          stage.shake(0.5)
           world.cheer(1.4)
           break
         case 'beam':
-          shake(0.7)
-          fx.ring(f.x + f.facing * 0.9, f.y + 0.85, 4.5, C.p2Light, 0.4)
+          stage.shake(0.75)
+          stage.flash(0.5, '#e8fbff')
+          fx.ring(f.x + f.facing * 0.9, f.y + 0.95, 4, 'ice', { thick: 8, life: 0.45 })
+          fx.star(f.x + f.facing * 0.9, f.y + 0.95, 2.6, 'ice', { n: 16, life: 0.35 })
           break
-        case 'superTick':
-          m.hit(0.15, e.n % 2 ? 'jab1' : 'upper')
-          fx.burst(e.x, e.y, 0.75, e.by === 0 ? C.p1Light : C.p2Light)
-          fx.sweat(e.x, e.y, e.dir, 2)
+        case 'superTick': {
+          m.hit(0.12)
+          const by = hue(e.by)
+          fx.star(e.x, e.y, fx.R(0.8, 1.2), by, { n: 9, life: 0.15 })
+          fx.sparks(e.x, e.y, 9, by, { angle: e.dir > 0 ? 0 : PI, spread: 0.9, speed: 15, life: 0.3 })
+          fx.glow(e.x, e.y, 2.4, by, { life: 0.16, light: 1.3 })
           if (e.by === 0) {
-            fx.fist(e.x, e.y, e.dir)
-            fx.petals(e.x, e.y, 3, [C.p1Light, '#fff', C.p1], 9)
-          } else fx.bolt(e.x, e.y, Math.random() * 6.28, 1.7, '#eaf6ff')
-          shake(0.13)
+            const a = fx.R(0, 360)
+            fx.slash(e.x - e.dir * 0.4, e.y, { from: a, to: a + 190, r: fx.R(1.2, 1.9), width: 0.45, ramp: 'fire', life: 0.2, squash: fx.R(0.3, 0.8) })
+          } else fx.bolt(e.x, e.y, e.x + fx.R(-2, 2), e.y + fx.R(-1.6, 1.6), '#e8fbff')
+          fx.text(String(e.n * 2), e.x + fx.R(-0.5, 0.5), e.y + 0.9, { size: 13, vx: fx.R(-1, 1), life: 0.45, top: '#ffffff', bottom: LIGHT[e.by] })
+          stage.shake(0.16)
+          stage.split(1.2)
           break
-        case 'armor': fx.lines(e.x, e.y, 0, 6, 1.4, C.gold, 3.1); break
+        }
+        case 'armor': fx.sparks(e.x, e.y, 12, 'gold', { speed: 8 }); fx.ring(e.x, e.y, 1, 'gold', { life: 0.2 }); break
         case 'bounce':
-          fx.dust(e.x, e.y, 14, 1.5)
-          fx.ring(e.x, e.y + 0.05, 2, '#fffbe8', 0.3, true)
-          fx.crack(e.x, e.y, 1.15)
-          m.hit(0.2, 'spike')
-          shake(0.3)
+          fx.dust(e.x, e.y, 14, 1.6)
+          fx.crack(e.x, e.y, 3.4, 'gold')
+          fx.ring(e.x, e.y + 0.05, 2.2, 'white', { squash: 0.25 })
+          fx.sparks(e.x, e.y + 0.1, 14, 'gold', { angle: PI / 2, spread: 1.1, speed: 11, ground: e.y })
+          m.hit(0.2)
+          stage.shake(0.35)
           break
         case 'slam':
-          fx.dust(e.x, e.y, 18, 1.7)
-          fx.ring(e.x, e.y + 0.05, 2.6, LIGHT[e.id], 0.32, true)
-          fx.crack(e.x, e.y, 1)
-          m.impulse(-7)
-          shake(0.25)
+          fx.dust(e.x, e.y, 16, 1.7)
+          fx.crack(e.x, e.y, 3, c)
+          fx.ring(e.x, e.y + 0.05, 2.4, c, { squash: 0.25, thick: 6 })
+          fx.star(e.x, e.y + 0.1, 1.3, c)
+          fx.glow(e.x, e.y + 0.3, 2.6, c, { light: 1.4 })
+          m.impulse(-4)
+          stage.shake(0.3)
           break
-        case 'swing':
-          if (!['spike', 'wave', 'upper'].includes(e.move)) fx.swing(f, e.move, LIGHT[e.id])
-          if (e.move === 'smash') fx.dust(e.x - e.facing * 0.5, e.y, 9, 1.2)
+        case 'swing': {
+          const s = SLASH[e.move]
+          if (s) {
+            const smash = e.move === 'smash'
+            const k = smash ? 1 + f.charge * 0.35 : 1
+            const delay = MOVES[e.move].start * 0.75
+            fx.slash(e.x + e.facing * (0.25 + MOVES[e.move].lunge * 0.035), e.y + s[4], { from: s[0], to: s[1], r: s[2] * k, width: s[3] * k, ramp: smash && f.charge > 0.9 ? 'gold' : c, life: smash ? 0.32 : e.move === 'jab3' || e.move === 'upper' ? 0.28 : 0.2, facing: e.facing, squash: s[5], delay })
+            if (smash) { fx.dust(e.x - e.facing * 0.5, e.y, 9, 1.3); fx.glow(e.x + e.facing * 1.4, e.y + 1, 2.4, c, { delay, life: 0.25 }) }
+          }
+          if (e.move === 'spin') sprung = 0
           break
-        case 'charge':
-          fx.ring(f.x, f.y + 0.8, 0.9 + e.lv * 0.45, e.lv === 3 ? C.gold : '#fffbe8', 0.25)
-          break
+        }
+        case 'charge': fx.ring(f.x, f.y + 0.9, 0.9 + e.lv * 0.5, e.lv === 3 ? 'gold' : c, { life: 0.28 }); fx.glow(f.x, f.y + 1, 1 + e.lv * 0.7, e.lv === 3 ? 'gold' : c, { life: 0.3 }); if (e.lv === 3) fx.sparks(f.x, f.y + 0.9, 20, 'gold', { speed: 9 }); break
         case 'hit': {
-          m.hit(e.k, e.source)
-          fx.sweat(e.x, e.y, e.dir, 3 + Math.round(e.k * 7))
-          // 每種招式留下不同的痕跡
-          if (e.source === 'upper') fx.lines(e.x, e.y, Math.PI / 2, 9, 3, LIGHT[e.by] ?? '#fff', 0.25)
-          if (e.source === 'spin') fx.ring(e.x, e.y, 2, LIGHT[e.by] ?? '#fff', 0.24)
-          if (e.source === 'smash') { fx.ring(e.x, e.y, 3.4, C.gold, 0.3); fx.petals(e.x, e.y, 8, [C.gold, C.orange], 9) }
-          if (e.source === 'wave') fx.dust(e.x, f.y, 10, 1.2, LIGHT[e.by] ?? '#fff')
-          if (e.source === 'super') {
-            fx.burst(e.x, e.y, 2.7, e.by === 0 ? C.p1 : C.p2)
-            fx.ring(e.x, e.y, 7, '#fffbe8', 0.45)
-            fx.ring(e.x, e.y, 5, LIGHT[e.by], 0.6)
-            fx.petals(e.x, e.y, 40, e.by === 0 ? [C.p1, C.p1Light, '#fff'] : [C.p2, C.p2Light, C.gold], 15)
-            shake(0.6)
+          m.hit(e.k)
+          const last = e.source === 'super'
+          impact(e, f, last ? 1.3 : e.k)
+          if (e.source === 'upper') fx.sparks(e.x, e.y, 14, hue(e.by), { angle: PI / 2, spread: 0.2, speed: 22, life: 0.35, streak: 0.06 })
+          if (e.source === 'wave') fx.dust(e.x, f.y, 10, 1.2)
+          if (last) {
+            fx.slash(e.x - e.dir * 0.6, e.y, { from: e.by ? 150 : -110, to: e.by ? -60 : 120, r: 3.4, width: 1.6, ramp: hue(e.by), life: 0.42, facing: e.dir })
+            fx.ring(e.x, e.y, 7, hue(e.by), { life: 0.55, thick: 10 })
+            fx.ring(e.x, e.y, 4.6, 'white', { life: 0.4, thick: 6 })
+            fx.sparks(e.x, e.y, 60, hue(e.by), { speed: 20, life: 0.8, size: 3 })
+            stage.flash(0.8, '#ffffff')
+            stage.shake(0.8)
           }
-          fx.hit(e.x, e.y, e.k, e.angle < 0 ? -1.2 : e.dir > 0 ? e.angle : Math.PI - e.angle, LIGHT[e.id])
-          shake(0.1 + e.k * 0.6)
-          if (e.k > 0.42) {
-            const big = e.k > 0.75
-            fx.word(e.source === 'super' ? '必殺!!' : e.source === 'bomb' ? '轟!' : e.source === 'spike' ? '咚!' : big ? '碰!!' : '啪!', big ? '#ff5b4a' : C.gold, e.x - e.dir * 0.8, e.y + 2.2, big ? 2.5 : 1.8)
-          }
+          stage.shake(0.12 + e.k * 0.6)
+          const dmg = Math.round(f.damage - (api.shown?.[e.id] ?? 0))
+          if (dmg > 0) fx.text(String(dmg), e.x + e.dir * 0.3, e.y + 1.0, { size: 15 + Math.round(e.k * 14), vx: e.dir * (1 + e.k * 2), vy: 4 + e.k * 2, g: 9, life: 0.75, top: '#fffbe0', bottom: e.k > 0.6 ? '#ff5a3a' : '#ffb02a' })
+          if (e.k > 0.75 || last) fx.text(last ? '必殺！' : e.source === 'bomb' ? '轟！' : '碎擊！', e.x - e.dir * 0.8, e.y + 2, { size: 26, vy: 2, g: 2, life: 0.8, bottom: '#ff5a3a' })
           if (e.k > 0.6) world.cheer(e.k * 0.8)
           break
         }
-        case 'guard': m.guardFlash(); fx.lines(e.x, e.y, Math.random() * 6, 5, 1, LIGHT[e.id], 3.1); break
+        case 'guard': guardHit[e.id] = 1; fx.sparks(e.x, e.y, 12, c, { speed: 9, life: 0.25 }); fx.ring(e.x, e.y, 0.9, c, { life: 0.2 }); fx.glow(e.x, e.y, 1.6, c, { life: 0.18 }); break
         case 'parry':
-          fx.burst(e.x, e.y, 1.6, '#bff6ff')
-          fx.ring(e.x, e.y, 4, '#bff6ff', 0.4)
-          fx.lines(e.x, e.y, 0, 14, 3, '#e9feff', 3.1)
-          fx.word('格擋!', '#35c9e8', f.x, f.y + 3, 1.8)
-          api.focus(e.x, e.y, 0.35)
-          shake(0.3)
+          fx.star(e.x, e.y, 2.2, 'ice', { n: 16, life: 0.32 })
+          fx.ring(e.x, e.y, 3.6, 'white', { life: 0.45, thick: 6 })
+          fx.sparks(e.x, e.y, 34, 'ice', { speed: 17, life: 0.45 })
+          fx.glow(e.x, e.y, 4, 'ice', { life: 0.4, light: 2 })
+          fx.text('格擋！', f.x, f.y + 2.8, { size: 22, vy: 2, g: 2, top: '#ffffff', bottom: '#5fe6ff' })
+          stage.focus(e.x, e.y, 0.35, 0.78)
+          stage.flash(0.4, '#c8fbff')
+          stage.shake(0.3)
+          stage.split(3)
           world.cheer(0.9)
           break
         case 'clash':
-          fx.burst(e.x, e.y, 1.9, '#ffffff')
-          fx.ring(e.x, e.y, 4.4, C.p1Light, 0.35)
-          fx.ring(e.x, e.y, 3, C.p2Light, 0.35)
-          fx.lines(e.x, e.y, 0, 16, 3.4, '#fffbe8', 3.1)
-          fx.word('鏘!', '#b48bff', e.x, e.y + 1.8, 2.3)
-          shake(0.55)
+          fx.star(e.x, e.y, 2.4, 'white', { n: 18, life: 0.3 })
+          fx.ring(e.x, e.y, 4, 'fire', { life: 0.4 })
+          fx.ring(e.x, e.y, 2.8, 'ice', { life: 0.4 })
+          fx.sparks(e.x, e.y, 26, 'fire', { angle: PI, spread: 1, speed: 17, life: 0.5 })
+          fx.sparks(e.x, e.y, 26, 'ice', { angle: 0, spread: 1, speed: 17, life: 0.5 })
+          fx.glow(e.x, e.y, 4.5, 'gold', { life: 0.35, light: 2 })
+          fx.text('鏘！', e.x, e.y + 1.4, { size: 26, vy: 2, g: 2, top: '#ffffff', bottom: '#d9a0ff' })
+          stage.flash(0.35)
+          stage.shake(0.6)
+          stage.split(3.5)
           world.cheer(0.8)
           break
         case 'guardBreak':
-          fx.burst(e.x, e.y, 1.7, '#ff7a6b')
-          fx.word('破防!', '#ff5b4a', f.x, f.y + 2.6, 2)
-          shake(0.45)
+          fx.star(e.x, e.y, 2, 'fire', { n: 14 })
+          for (let i = 0; i < 22; i += 1) fx.dot({ x: e.x, y: e.y, vx: fx.R(-9, 9), vy: fx.R(-2, 10), g: 22, life: fx.R(0.4, 0.8), size: 4, ramp: c })
+          fx.text('破防！', f.x, f.y + 2.5, { size: 24, vy: 2, g: 2, bottom: '#ff5a3a' })
+          stage.shake(0.5)
           break
         case 'bombHit':
-          fx.hit(e.x, e.y, 0.35 + Math.min(0.4, e.rally * 0.12), f.facing > 0 ? 0 : Math.PI, C.gold)
-          if (e.rally > 0) fx.word(`${e.rally + 1} 連擊回!`, C.gold, e.x, e.y + 1.7, 1.6)
-          shake(0.15 + e.rally * 0.05)
+          fx.star(e.x, e.y, 1.3 + Math.min(1, e.rally * 0.25), 'gold')
+          fx.sparks(e.x, e.y, 18, 'gold', { angle: f.facing > 0 ? 0 : PI, spread: 0.7, speed: 15 })
+          if (e.rally > 0) fx.text(`${e.rally + 1} 連回擊`, e.x, e.y + 1.4, { size: 20 })
+          stage.shake(0.2 + e.rally * 0.05)
           break
-        case 'boom': fx.boom(e.x, e.y); shake(0.8); world.cheer(0.9); break
+        case 'boom':
+          fx.star(e.x, e.y, 3.4, 'fire', { n: 18, life: 0.4 })
+          fx.glow(e.x, e.y, 6, 'fire', { life: 0.6, power: 1, light: 2.4 })
+          fx.ring(e.x, e.y, 3.8, 'fire', { thick: 9, life: 0.45 })
+          for (let i = 0; i < 14; i += 1) fx.puff(e.x + fx.R(-1.3, 1.3), e.y + fx.R(-0.9, 1.3), fx.R(0.3, 0.75), i % 3 ? 'dust' : 'fire', { life: fx.R(0.4, 0.9), vy: 1.4, delay: fx.R(0, 0.12) })
+          fx.sparks(e.x, e.y, 46, 'fire', { speed: 18, life: 0.7, size: 3 })
+          stage.flash(0.5, '#ffe0a0')
+          stage.shake(0.85)
+          stage.split(3)
+          world.cheer(0.9)
+          break
         case 'glove':
-          fx.burst(e.x, e.y, 1.2, C.gold)
-          fx.ring(e.x, e.y, 2.6, C.gold)
-          fx.word('巨拳!', C.orange, e.x, e.y + 1.9, 1.9)
+          fx.ring(e.x, e.y, 2.4, 'gold')
+          fx.glow(e.x, e.y, 3, 'gold', { life: 0.5, light: 1.6 })
+          fx.sparks(e.x, e.y, 26, 'gold', { speed: 9, life: 0.6, g: 2 })
+          fx.text('力量提升！', e.x, e.y + 1.6, { size: 18, vy: 2, g: 2 })
           break
-        case 'respawn': fx.ring(e.x, e.y + 0.8, 2.6, LIGHT[e.id], 0.4); break
-        case 'ko':
-          fx.ko(e.x, e.y, TINT[e.id], LIGHT[e.id])
-          shake(1)
+        case 'respawn':
+          fx.pillar(e.x, e.y + 4, 9, 1.8, -PI / 2, c, 0.5)
+          fx.ring(e.x, e.y, 1.8, c, { squash: 0.35, life: 0.45 })
+          break
+        case 'ko': {
+          const x = Math.max(stage.cam.x - stage.vw / 80, Math.min(stage.cam.x + stage.vw / 80, e.x))
+          const y = Math.max(stage.cam.y - stage.vh / 80, Math.min(stage.cam.y + stage.vh / 80, e.y))
+          const a = Math.atan2(3 - e.y, -e.x)
+          const r = Math.abs(e.x) > 15 ? (e.x > 0 ? PI : 0) : e.y < 0 ? PI / 2 : a
+          fx.pillar(x, y, 13, 5, r, c, 0.75)
+          fx.star(x, y, 4, c, { n: 20, life: 0.5 })
+          fx.ring(x, y, 7, c, { thick: 10, life: 0.6 })
+          fx.sparks(x, y, 90, c, { angle: r, spread: 0.7, speed: 26, life: 1, size: 3 })
+          fx.glow(x, y, 9, c, { life: 0.7, power: 1, light: 2.4 })
+          stage.flash(0.7, LIGHT[e.id])
+          stage.shake(1)
+          stage.split(4)
           world.cheer(1.8)
           break
+        }
         default:
       }
     },
-    focus(x, y, seconds, zoom = 0.72) {
-      cam.zoom = zoom
-      cam.zx = x
-      cam.zy = y
-      cam.zt = seconds
-    },
     frame(sim, dt, alpha, real) {
       clock += dt
-      // 電腦跑不動時逐步降低解析度，優先保住流暢度
-      slowFrames = real > 1 / 45 ? slowFrames + 1 : Math.max(0, slowFrames - 2)
-      if (slowFrames > 60 && quality > 0.5) {
-        slowFrames = 0
-        quality -= 0.17
-        api.resize(...size)
-      }
       const frozen = sim.freeze > 0
       const a = frozen ? 1 : alpha
       const over = sim.phase === 'over'
       world.update(sim, dt, clock, a)
       sim.fighters.forEach((f, i) => {
-        models[i].update(f, sim.freeze > 0 ? dt * 0.35 : dt, clock, a, { frozen, win: over && sim.winner === i && !!f.ground })
-        // 落點標記
+        fighters[i].update(f, frozen ? dt * 0.35 : dt, clock, a, { frozen, win: over && sim.winner === i && !!f.ground })
+        const x = f.px + (f.x - f.px) * a
+        const y = f.py + (f.y - f.py) * a
         let gy = null
         if (!f.out && f.respawn <= 0) for (const p of sim.platforms) if (Math.abs(f.x - p.x) < p.half + 0.2 && p.y <= f.y + 0.1 && (gy === null || p.y > gy)) gy = p.y
         marks[i].visible = gy !== null
-        if (gy !== null) {
-          marks[i].position.set(f.x, gy + 0.03, 0)
-          marks[i].scale.setScalar(Math.max(0.5, 1.1 - (f.y - gy) * 0.07))
+        if (gy !== null) marks[i].position.set(stage.snap(x), stage.snap(gy + 0.02), 0)
+        shields[i].visible = f.state === 'guard'
+        if (f.state === 'guard') {
+          guardHit[i] = Math.max(0, guardHit[i] - dt * 6)
+          const s = 0.72 + 0.28 * Math.max(0, f.guard)
+          shields[i].scale.set(2.7 * s, 2.9 * s, 1)
+          shields[i].position.set(stage.snap(x), stage.snap(y + 1.0), 0)
+          const u = shields[i].material.uniforms
+          u.s.value.set(2.7 * s * 40, 2.9 * s * 40)
+          u.power.value = Math.max(0, f.guard)
+          u.flash.value = Math.max(guardHit[i], f.t < 0.14 && f.parryOk ? 0.7 : 0)
+          stage.light(x, y + 1, LIGHT[i], 2.6, 0.5)
         }
+        for (let k = 0; k < 3; k += 1) {
+          const s = stars[i * 3 + k]
+          s.visible = f.state === 'dizzy' && !f.out
+          s.position.set(stage.snap(x + Math.cos(clock * 5 + k * 2.09) * 0.55), stage.snap(y + 2.25 + Math.sin(clock * 5 + k * 2.09) * 0.13), 0)
+        }
+        discs[i].show(f.state === 'perch' && f.respawn <= 0 && !f.out).at(x, y - 0.2)
       })
 
       // 持續性特效以固定頻率產生，與更新率無關
       emitT += frozen ? 0 : dt
       while (emitT > 1 / 60) {
         emitT -= 1 / 60
+        sprung += 1
         for (const f of sim.fighters) {
           if (f.out || f.respawn > 0) continue
-          if (f.state === 'hitstun' && f.launch > 11) fx.trail(f.x, f.y + 0.8, 0.16 + f.launch * 0.012, f.launch > 20 ? [C.orange, C.gold][Math.random() * 2 | 0] : '#fff3e6')
-          if (f.damage > 100 && f.state !== 'hang' && Math.random() < 0.05 + f.damage * 0.0004) fx.steam(f.x, f.y + 1.75)
-          if (f.gauge >= 100 && Math.random() < 0.35) fx.glint(f.x, f.y + 0.8, LIGHT[f.id])
-          if (f.state === 'attack' && f.move === 'upper' && f.t > MOVES.upper.start && f.t < 0.24) fx.trail(f.x + f.facing * 0.7, f.y + 1.7, 0.2, LIGHT[f.id])
-          if (f.state === 'super' && f.id === 0 && f.t > SUPER.rush.start) {
-            fx.trail(f.x, f.y + 0.8, 0.42, [C.p1, C.p1Light][Math.random() * 2 | 0])
-            fx.petals(f.x, f.y + 0.8, 1, [C.p1Light], 4)
+          const c = hue(f.id)
+          const y = f.y + 0.95
+          if (f.state === 'hitstun' && f.launch > 11) {
+            if (sprung % 2) fx.puff(f.x + fx.R(-0.2, 0.2), y + fx.R(-0.25, 0.25), fx.R(0.07, 0.15), 'dust', { life: 0.34 })
+            fx.dot({ x: f.x + fx.R(-0.35, 0.35), y: y + fx.R(-0.5, 0.5), vx: f.vx * 0.3, vy: f.vy * 0.3, life: 0.28, size: 2, streak: 0.05, ramp: f.launch > 20 ? 'gold' : 'white' })
+            if (f.launch > 20) fx.dot({ x: f.x + fx.R(-0.3, 0.3), y: y + fx.R(-0.4, 0.4), vy: 1, life: 0.4, size: 3, ramp: 'fire' })
+          }
+          if (f.damage > 100 && Math.random() < 0.06) fx.puff(f.x + fx.R(-0.2, 0.2), f.y + 1.9, 0.12, 'dust', { vy: 1.6, life: 0.5 })
+          if (f.gauge >= 100 || f.glove > 0) fx.dot({ x: f.x + fx.R(-0.55, 0.55), y: f.y + fx.R(0, 0.6), vy: fx.R(2, 5), life: 0.4, size: 2, ramp: f.glove > 0 ? 'gold' : c, glow: 0.6 })
+          if (f.state === 'charge') { fx.gather(f.x - f.facing * 0.5, y + 0.5, f.charge > 0.9 ? 'gold' : c, 1.5, f.charge > 0.5 ? 2 : 1); stage.light(f.x - f.facing * 0.6, y + 0.5, LIGHT[f.id], 3, 0.4 + f.charge * 0.8, 0.05) }
+          if (f.state === 'attack' && f.move === 'spin' && sprung % 5 === 1) fx.slash(f.x, y, { from: 0, to: 300, r: 1.75, width: 0.5, ramp: c, life: 0.18, facing: f.facing, squash: 0.36 })
+          if (f.state === 'attack' && f.move === 'spike' && f.t > MOVES.spike.start) { fx.dot({ x: f.x + fx.R(-0.45, 0.45), y: f.y + fx.R(0.3, 1.8), vy: 7, life: 0.25, size: 2, streak: 0.09, ramp: c }); stage.light(f.x, f.y, LIGHT[f.id], 2.6, 0.7, 0.05) }
+          if (f.state === 'super' && f.id === 0) {
+            fx.dot({ x: f.x - f.facing * 0.4, y: f.y + fx.R(0.1, 1.8), vx: -f.facing * 14, life: 0.3, size: 3, streak: 0.06, ramp: 'fire' })
+            fx.dot({ x: f.x - f.facing * 0.3, y: f.y + fx.R(0.1, 1.6), vx: -f.facing * 4, vy: fx.R(0, 3), life: 0.35, size: 4, ramp: 'fire', glow: 0.6 })
+            stage.light(f.x, y, LIGHT[0], 4, 1.2, 0.05)
           }
           if (f.state === 'super' && f.id === 1) {
-            if (f.t < SUPER.beam.start) fx.gather(f.x - f.facing * 0.5, f.y + 0.75, C.p2Light, 1)
-            else if (Math.random() < 0.5) fx.bolt(f.x + f.facing * (1 + Math.random() * 8), f.y + 0.4 + Math.random(), Math.random() * 0.8 - 0.4, 2, '#eaf6ff')
+            if (f.t < SUPER.beam.start) fx.gather(f.x + f.facing * 0.7, f.y + 1.05, 'ice', 2.4, 4)
+            else {
+              const x = f.x + f.facing * fx.R(1, SUPER.beam.length)
+              fx.dot({ x, y: f.y + 0.95 + fx.R(-0.8, 0.8), vx: f.facing * 16, life: 0.3, size: 2, streak: 0.06, ramp: 'ice' })
+              if (Math.random() < 0.3) fx.bolt(x, f.y + 0.95, x + f.facing * fx.R(1, 3), f.y + fx.R(-0.6, 2.6))
+              for (const k of [2, 6, 10]) stage.light(f.x + f.facing * k, f.y + 1, LIGHT[1], 4, 1.1, 0.03)
+              stage.shake(0.03)
+            }
           }
-          if (f.state === 'charge') fx.gather(f.x - f.facing * 0.4, f.y + 0.9, f.charge > 0.66 ? C.orange : C.gold, f.charge)
-          if (f.glove > 0 && Math.random() < 0.3) fx.glint(f.x, f.y + 0.8, C.gold)
-          if (f.state === 'attack' && f.move === 'spike' && f.t > MOVES.spike.start) fx.trail(f.x, f.y + 0.8, 0.22, LIGHT[f.id])
-          if (f.state === 'free' && f.ground && Math.abs(f.vx) > 7 && Math.random() < 0.14) fx.dust(f.x - f.facing * 0.3, f.y, 1, 0.5)
+          if (f.state === 'free' && f.ground && Math.abs(f.vx) > 7 && Math.random() < 0.16) fx.puff(f.x - f.facing * 0.3, f.y + 0.05, 0.1, 'dust', { vx: -f.facing * 1.4, life: 0.3 })
         }
-        for (const w of sim.waves) fx.dust(w.x, w.y, 1, 0.7, LIGHT[w.owner])
-        for (const b of sim.bombs) if (b.hot > 0) fx.trail(b.x, b.y, 0.26, b.owner >= 0 ? LIGHT[b.owner] : C.gold)
-        if (over && sim.winner >= 0 && Math.random() < 0.35) fx.confetti()
+        for (const w of sim.waves) { fx.dot({ x: w.x + fx.R(-0.4, 0.4), y: w.y + 0.1, vx: -w.dir * 2, vy: fx.R(3, 8), g: 18, life: 0.35, size: 2, ramp: hue(w.owner) }); stage.light(w.x, w.y + 0.5, LIGHT[w.owner], 2.8, 0.9, 0.03) }
+        for (const b of sim.bombs) {
+          if (b.hot > 0) fx.puff(b.x, b.y, 0.2, b.owner >= 0 ? hue(b.owner) : 'gold', { life: 0.28 })
+          if (Math.random() < 0.5) fx.dot({ x: b.x, y: b.y + 0.6, vx: fx.R(-2, 2), vy: fx.R(1, 4), g: 10, life: 0.3, size: 2, ramp: 'gold' })
+        }
+        if (over && sim.winner >= 0 && Math.random() < 0.4) fx.dot({ x: stage.cam.x + fx.R(-8, 8), y: stage.cam.y + 5, vx: fx.R(-1, 1), vy: -2.4, sway: 8, life: 3.5, size: 3, glow: 0, ramp: [fx.pick(['#ffd45a', '#ff4a5a', '#5fe6ff', '#d9a0ff'])].concat(['#ffb02a', '#c22a3a', '#3a8cff']) })
       }
 
-      perches.forEach((g, i) => {
-        const f = sim.fighters[i]
-        g.visible = f.state === 'perch' && f.respawn <= 0 && !f.out
-        g.position.set(f.x, f.py + (f.y - f.py) * a + Math.sin(clock * 3) * 0.04, 0)
-      })
-      waves.forEach((g, i) => {
+      waves.forEach((m, i) => {
         const w = sim.waves[i]
-        g.visible = !!w
+        m.visible = !!w
         if (!w) return
-        g.position.set(w.px + (w.x - w.px) * a, w.y, 0)
-        g.scale.set(w.dir, 0.85 + Math.sin(clock * 45) * 0.2, 1)
-        g.userData.mat.color.set(LIGHT[w.owner])
+        m.position.set(stage.snap(w.px + (w.x - w.px) * a), stage.snap(w.y + 0.75), 0)
+        m.scale.set(1.9 * w.dir, 1.5, 1)
+        m.material.uniforms.t.value = clock
+        colour(m, w.owner ? '#5fb8ff' : '#ff8a3a')
       })
+
       const b2 = sim.fighters[1]
-      const inSuper = b2.state === 'super'
-      const firing = inSuper && b2.t >= SUPER.beam.start
+      const casting = b2.state === 'super'
+      const firing = casting && b2.t >= SUPER.beam.start
       beam.visible = firing
+      // 被光束打中的人畫在光束前面，才看得清楚
+      fighters[0].body.mesh.renderOrder = firing ? 32.5 : 20
+      orb.visible = casting
+      if (casting) {
+        const u = firing ? 1 : Math.min(1, b2.t / SUPER.beam.start)
+        orb.position.set(stage.snap(b2.x + b2.facing * (firing ? 1.05 : 0.7)), stage.snap(b2.y + 1.05), 0)
+        orb.material.uniforms.t.value = clock
+        orb.material.uniforms.a.value = firing ? 0.85 + Math.sin(clock * 50) * 0.1 : 0.12 + u * 0.5
+        stage.light(orb.position.x, orb.position.y, LIGHT[1], 5, 0.35 + u * 0.45)
+      }
       if (firing) {
         const u = (b2.t - SUPER.beam.start) / SUPER.beam.active
-        const w = Math.min(1, u * 14) * Math.min(1, (1 - u) * 9)
-        beam.position.set(b2.x + b2.facing * 0.9, b2.y + 0.85, 0.15)
-        beamLayers.forEach((m, i) => {
-          const r2 = SUPER.beam.half * m.userData.w * w * (1 + Math.sin(clock * 70 + i * 2) * 0.1)
-          m.scale.set(b2.facing * (SUPER.beam.length - 0.9 + SUPER.beam.half), Math.max(0.001, r2), Math.max(0.001, r2))
-          m.material.side = THREE.DoubleSide
-        })
+        const len = SUPER.beam.length - 0.9 + SUPER.beam.half
+        beam.scale.set(b2.facing * len, 2.9, 1)
+        beam.position.set(b2.x + b2.facing * (0.9 + len / 2), b2.y + 1.0, 0)
+        beam.material.uniforms.s.value.set(len * 40, 2.9 * 40)
+        beam.material.uniforms.t.value = clock
+        beam.material.uniforms.a.value = Math.min(1, u * 12) * Math.min(1, (1 - u) * 8)
       }
-      orb.visible = inSuper
-      if (inSuper) {
-        const u = Math.min(1, b2.t / SUPER.beam.start)
-        orb.position.set(b2.x + b2.facing * (firing ? 1.05 : -0.5), b2.y + (firing ? 0.85 : 0.72), 0.3)
-        orb.scale.setScalar((firing ? 0.75 : 0.08 + u * 0.4) * (1 + Math.sin(clock * 60) * 0.1))
-      }
-      // 必殺技背景淡入淡出
-      const act = sim.fighters.find((f) => ['super', 'superHit'].includes(f.state))
-      const cm = cineMat.uniforms
-      cm.a.value += ((act ? 1 : 0) - cm.a.value) * (1 - Math.exp(-real * (act ? 16 : 7)))
-      cm.t.value = clock
-      if (act) {
-        cm.c.value.set(TINT[act.id])
-        cm.o.value.set(act.x, act.y + 0.8)
-      }
-      cineWall.visible = cm.a.value > 0.02
 
-      bombs.forEach((g, i) => {
+      const act = sim.fighters.find((f) => ['super', 'superHit'].includes(f.state))
+      const cu = cine.material.uniforms
+      cu.a.value = Math.max(0, Math.min(1, cu.a.value + (act ? real * 9 : -real * 4)))
+      cu.t.value = clock
+      cine.visible = cu.a.value > 0.02
+      cine.position.set(stage.cam.x, stage.cam.y, 0)
+      if (act) { colour(cine, act.id ? '#3f8dff' : '#ff4a3a'); cu.o.value.set((act.x - stage.cam.x) * 40, (act.y + 1 - stage.cam.y) * 40) }
+
+      bombs.forEach((s, i) => {
         const b = sim.bombs[i]
-        g.visible = !!b
+        s.show(!!b)
         if (!b) return
-        g.position.set(b.px + (b.x - b.px) * a, b.py + (b.y - b.py) * a, 0)
-        g.rotation.z -= b.vx * dt * 1.4
+        s.at(b.px + (b.x - b.px) * a, b.py + (b.y - b.py) * a)
+        s.u.rot.value -= b.vx * dt * 1.4
         const tick = Math.sin(clock * (b.fuse < 1.5 ? 32 : b.fuse < 3 ? 16 : 6)) > 0.4
-        g.userData.mat.emissive.set(tick ? '#d8302a' : '#000000')
-        g.scale.setScalar(tick && b.fuse < 3 ? 1.12 : 1)
-        g.userData.mat.color.set(b.owner < 0 ? '#5b4a78' : TINT[b.owner])
+        s.flash(tick ? '#ff4a2a' : '#ffffff', tick ? 0.6 : 0)
+        s.edge(b.owner >= 0 ? LIGHT[b.owner] : '#ffd45a', b.hot > 0 ? 1 : 0.35)
       })
       const p = sim.pickups[0]
-      pickup.visible = !!p && (p.life > 2.5 || Math.sin(clock * 20) > -0.2)
+      glove.show(!!p && (p.life > 2.5 || Math.sin(clock * 20) > -0.2))
       if (p) {
-        pickup.position.set(p.x, p.py + (p.y - p.py) * a + 0.12 + Math.sin(clock * 4) * 0.08, 0)
-        pickup.rotation.y = clock * 2.6
+        glove.at(p.x, p.py + (p.y - p.py) * a + 0.15 + Math.sin(clock * 4) * 0.08).edge('#ffe27a', 0.6 + 0.4 * Math.sin(clock * 8))
+        stage.light(p.x, p.y, '#ffd45a', 2.4, 0.7)
       }
 
-      // 鏡頭：框住兩位玩家，頓幀與結束時推近
+      // 鏡頭：框住兩位玩家
       const live = sim.fighters.filter((f) => !f.out && f.respawn <= 0)
-      let x0 = -4, x1 = 4, y0 = 0.3, y1 = 4
+      let x0 = -3.6, x1 = 3.6, y0 = 0.2, y1 = 4
+      if (live.length) { x0 = y0 = 99; x1 = y1 = -99 }
       for (const f of live) {
         const lx = f.x + f.vx * 0.08
-        x0 = Math.min(x0, lx - 2.1)
-        x1 = Math.max(x1, lx + 2.1)
-        y0 = Math.min(y0, f.y - 1)
-        y1 = Math.max(y1, f.y + 3)
+        x0 = Math.min(x0, lx - 2.4); x1 = Math.max(x1, lx + 2.4); y0 = Math.min(y0, f.y - 1.4); y1 = Math.max(y1, f.y + 4)
       }
-      if (over && live.length === 1) {
-        ({ x: x0, y: y0 } = live[0])
-        // 勝利者放在畫面左側，右側留給結算
-        x1 = x0 + 4.2
-        x0 += 0.8
-        y1 = y0 + 3.4
-      }
-      x0 = Math.max(-14, x0); x1 = Math.min(14, x1); y0 = Math.max(-5.5, y0); y1 = Math.min(12, y1)
-      const tan = Math.tan((camera.fov * Math.PI) / 360)
-      let d = Math.max((x1 - x0) / 2 / tan / camera.aspect, (y1 - y0) / 2 / tan) * 1.12 + 2
-      d = Math.max(over ? 12 : 16, d)
+      x0 = Math.max(-13.5, x0); x1 = Math.min(13.5, x1); y0 = Math.max(-5.5, y0); y1 = Math.min(12, y1)
+      const asp = stage.vw / stage.vh
       let tx = (x0 + x1) / 2
       let ty = (y0 + y1) / 2
-      cam.zt -= real
-      if (cam.zt > 0 && !calm) {
-        d *= cam.zoom
-        tx = cam.zx
-        ty = cam.zy + 0.4
-      }
-      const kc = 1 - Math.exp(-real * (cam.zt > 0 ? 13 : over ? 2.4 : 4.5))
-      cam.x += (tx - cam.x) * kc
-      cam.y += (ty - cam.y) * kc
-      cam.d += (d - cam.d) * kc
-      cam.trauma = Math.max(0, cam.trauma - real * 1.9)
-      const s = cam.trauma ** 2 * cam.d * 0.022
-      const n = performance.now() / 1000
-      const sx = Math.sin(n * 71) * s
-      const sy = Math.sin(n * 83 + 2) * s
-      camera.position.set(cam.x * 0.94 + sx, cam.y + cam.d * 0.13 + sy, cam.d)
-      camera.lookAt(cam.x + sx, cam.y + sy, 0)
-      camera.rotation.z += Math.sin(n * 59) * cam.trauma ** 2 * 0.02
+      let view = Math.max(((x1 - x0) / asp) * 40, (y1 - y0) * 40) * 1.04
+      if (over && live.length === 1) { tx = live[0].x + 2.2; ty = live[0].y + 1.5; view = 250 }
+      // 靠近戰場中心，畫面不會因為小移動就晃
+      else { tx *= 0.8; ty = Math.max(1.6, ty) * 0.85 + 0.45 }
+      if (live.some((f) => f.y < -1.5)) ty = Math.min(ty, (y0 + y1) / 2)
+      stage.look(tx, ty, over ? view : Math.max(340, view), over ? 2.4 : 4.5)
 
-      const hh = cam.d * tan
-      const hw = hh * camera.aspect
+      const hw = stage.vw / 80
+      const hh = stage.vh / 80
       sim.fighters.forEach((f, i) => {
-        const g = arrows[i]
-        const ax = f.x - cam.x
-        const ay = f.y + 0.8 - cam.y
-        g.visible = cam.zt <= 0 && !f.out && f.respawn <= 0 && (Math.abs(ax) > hw + 0.3 || Math.abs(ay) > hh + 0.3)
-        if (g.visible) {
-          g.position.set(cam.x + Math.max(-hw + 1.3, Math.min(hw - 1.3, ax)), cam.y + Math.max(-hh + 1.3, Math.min(hh - 1.3, ay)), 1)
-          g.rotation.z = Math.atan2(ay, ax)
-        }
+        const ax = f.x - stage.cam.x
+        const ay = f.y + 0.9 - stage.cam.y
+        const m = arrows[i]
+        m.visible = stage.cam.ft <= 0 && !f.out && f.respawn <= 0 && (Math.abs(ax) > hw + 0.3 || Math.abs(ay) > hh + 0.5)
+        if (!m.visible) return
+        m.position.set(stage.cam.x + Math.max(0.8 - hw, Math.min(hw - 0.8, ax)), stage.cam.y + Math.max(0.8 - hh, Math.min(hh - 0.8, ay)), 0)
+        m.rotation.z = Math.atan2(ay, ax)
       })
-
+      api.shown = sim.fighters.map((f) => f.damage)
       fx.update(dt)
-      renderer.render(scene, camera)
+      stage.render(dt, real)
     },
-    dispose() {
-      scene.traverse((o) => {
-        o.geometry?.dispose()
-        for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.dispose() }
-      })
-      renderer.dispose()
-      renderer.forceContextLoss()
-    },
+    dispose: stage.dispose
   }
   return api
 }
