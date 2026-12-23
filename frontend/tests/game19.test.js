@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSim, DT, RULES, kosOf } from '../src/games/game19/sim.js'
+import { ARENAS, createSim, DT, RULES, kosOf } from '../src/games/game19/sim.js'
 import { createBot } from '../src/games/game19/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
@@ -253,6 +253,116 @@ test('上勾拳與地面衝擊波', () => {
   faceOff(sim, 4)
   ev = run(sim, 0.8, press({ powerPress: true, down: true }))
   assert.ok(ev.some((e) => e.type === 'hit' && e.source === 'wave'))
+})
+
+const tap = (sim, x, id = 0) => {
+  const go = (o) => (id === 0 ? [press(o), none()] : [none(), press(o)])
+  return [...run(sim, 0.05, ...go({ x })), ...run(sim, 0.05), ...run(sim, 0.05, ...go({ x }))]
+}
+
+test('點兩下方向在地上衝刺，按住或慢慢點不會', () => {
+  let sim = ready()
+  assert.ok(tap(sim, 1).some((e) => e.type === 'dash' && !e.air))
+  sim = ready()
+  assert.ok(!run(sim, 0.6, press({ x: 1 })).some((e) => e.type === 'dash'))
+  sim = ready()
+  const ev = [...run(sim, 0.05, press({ x: 1 })), ...run(sim, 0.4), ...run(sim, 0.05, press({ x: 1 }))]
+  assert.ok(!ev.some((e) => e.type === 'dash'))
+})
+
+test('衝刺中攻擊是衝刺斬', () => {
+  const sim = ready()
+  faceOff(sim, 3.4)
+  tap(sim, 1)
+  assert.ok(run(sim, 0.4, press({ x: 1, attackPress: true })).some((e) => e.type === 'hit' && e.source === 'dashHit'))
+})
+
+test('空中閃避途中打不到，落地前只能用一次', () => {
+  const sim = ready()
+  const f = sim.fighters[0]
+  Object.assign(f, { x: 0, y: 6, ground: null, jumps: 0 })
+  assert.ok(tap(sim, 1).some((e) => e.type === 'dash' && e.air))
+  assert.ok(f.safe > 0)
+  run(sim, 0.35)
+  assert.ok(!f.ground)
+  assert.ok(!tap(sim, -1).some((e) => e.type === 'dash'))
+})
+
+test('抓人能破防禦，方向決定丟去哪裡', () => {
+  const grab = (hold) => {
+    const sim = ready({ arena: 0 })
+    const [, b] = faceOff(sim)
+    const guard = press({ down: true, downPress: true })
+    const ev = run(sim, 0.2, press({ attackPress: true, powerPress: true }), guard)
+    ev.push(...run(sim, 0.45, press(hold), press({ down: true })))
+    assert.ok(ev.some((e) => e.type === 'throw'), JSON.stringify(hold))
+    return b
+  }
+  assert.ok(grab({ x: 1 }).vx > 4)
+  assert.ok(grab({ x: -1 }).vx < -4)
+  const up = grab({ jump: true })
+  assert.ok(up.vy > 5 && Math.abs(up.vx) < 3)
+})
+
+test('被抓的瞬間按攻擊可以掙脫，暈眩時不行；抓空有破綻', () => {
+  const go = (dizzy) => {
+    const sim = ready()
+    const [a, b] = faceOff(sim)
+    if (dizzy) Object.assign(b, { state: 'dizzy', t: 0, stun: 2 })
+    const ev = []
+    ev.push(...run(sim, 0.01, press({ attackPress: true, powerPress: true })))
+    while (a.state !== 'throw') ev.push(...run(sim, DT))
+    ev.push(...run(sim, 0.7, none(), press({ attackPress: true })))
+    return ev
+  }
+  assert.ok(go(false).some((e) => e.type === 'throwBreak'))
+  assert.ok(go(true).some((e) => e.type === 'throw'))
+  const sim = ready()
+  faceOff(sim, 4)
+  run(sim, 0.2, press({ attackPress: true, powerPress: true }))
+  assert.equal(sim.fighters[0].state, 'attack')
+})
+
+test('能量滿時同時按仍是必殺技', () => {
+  const sim = ready()
+  const [a] = faceOff(sim)
+  a.gauge = 100
+  assert.ok(run(sim, 0.1, press({ attackPress: true, powerPress: true })).some((e) => e.type === 'super'))
+})
+
+test('致命一擊：預告之後真的會飛出場', () => {
+  let s = 3
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+  let told = 0
+  let right = 0
+  for (let i = 0; i < 40; i += 1) {
+    const sim = createSim({ seed: i })
+    const bots = [createBot(0, { rnd }), createBot(1, { rnd })]
+    const at = [null, null]
+    while (sim.phase !== 'over') {
+      sim.step([bots[0](sim), bots[1](sim)])
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'fatal') { told += 1; at[e.id] = sim.time }
+        if (e.type === 'ko' && at[e.id] !== null) { if (sim.time - at[e.id] < 1) right += 1; at[e.id] = null }
+      }
+    }
+  }
+  assert.ok(told > 40 && right / told > 0.9, `${right} / ${told}`)
+})
+
+test('三種戰場：平台不會重疊，也都跳得上去', () => {
+  ARENAS.forEach((a, arena) => {
+    const sim = ready({ arena })
+    for (let i = 0; i < 120 * 30; i += 1) {
+      sim.step([none(), none()])
+      const p = sim.platforms.slice(1)
+      p.forEach((q, j) => p.slice(j + 1).forEach((r) => {
+        assert.ok(Math.abs(q.x - r.x) > q.half + r.half - 0.2 || Math.abs(q.y - r.y) > 1.6, `${a.name} 平台重疊`)
+      }))
+      // 二段跳可以上升 5.3 公尺
+      for (const q of p) assert.ok(q.y - 5 < Math.max(0, ...p.filter((r) => r !== q && r.y < q.y).map((r) => r.y)))
+    }
+  })
 })
 
 test('100 場電腦對戰都能正常結束，勝率沒有偏向任何一方', () => {

@@ -4,7 +4,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
-import { createSim, kosOf, RULES } from './sim'
+import { ARENAS, createSim, kosOf, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
@@ -22,21 +22,23 @@ const game = {
   goText: '開打！',
   overText: 'K.O.！',
   controls: [
-    ['left right', '移動'],
+    ['left right', '移動，快點兩下是衝刺；空中是閃避'],
     ['up', '跳躍，空中可再跳一次'],
     ['attack', '攻擊，連按三下是連段'],
     ['power', '按住蓄力，放開出重斬'],
     ['down', '防禦'],
     ['down attack', '地面上挑，空中下刺'],
     ['down power', '地面衝擊波'],
-    ['attack power', '能量滿時同時按：必殺技']
+    ['attack power', '近身抓起對手，方向決定往哪丟；能量滿時變成必殺技']
   ],
   tips: [
     '對手出招的瞬間按「下」是完美格擋，會讓對手暈眩。',
+    '對手一直防禦就抓起來丟：按住前、後、上、下，丟的方向不同。被抓到的瞬間按攻擊可以掙脫。',
+    '空中閃避的瞬間打不到你，每次離地只能用一次。地上衝刺中按攻擊是衝刺斬。',
     '蓄滿的重斬能打破防禦，但蓄力時容易被快攻打斷。',
     '打人和挨打都會累積能量，集滿後同時按攻擊和重斬放必殺技。能量在掉命後會保留。',
     '掉到島邊會抓住邊緣：往內推爬上去，按跳躍跳上去，按「下」放手。',
-    '飛得更遠時，用二段跳加重斬往上衝回來。掉到畫面底部就少一條命，再從光盤上重新登場。'
+    '飛得更遠時，用二段跳、空中閃避和重斬衝回來。掉到畫面底部就少一條命，再從光盤上重新登場。'
   ],
   createSim,
   createBot,
@@ -63,8 +65,19 @@ const game = {
     }
   },
   // 音量與手把震動都依打擊強度變化
-  onEvent(e, { say, sfx: s, slowMo, rumble, combo, cutin, audio }) {
+  onEvent(e, ctx) {
+    const { say, sfx: s, slowMo, rumble, combo, cutin, audio } = ctx
     switch (e.type) {
+      case 'go': say(ARENAS[ctx.sim.arena].name, 'start', 1000); break
+      case 'dash': s.swing(); s.jump(); break
+      case 'grabbed': s.grab(); rumble(e.id, 0.4, 90); break
+      case 'throw': s.bigSwing(); break
+      case 'throwBreak': s.clash(); break
+      case 'fatal':
+        s.guardBreak()
+        slowMo(e.last ? 0.14 : 0.25, e.last ? 0.7 : 0.4)
+        rumble(e.id, 1, 300)
+        break
       case 'jump': e.air ? s.doubleJump() : s.jump(); break
       case 'land': s.land(); break
       case 'swing': e.move === 'smash' || e.move === 'jab3' ? s.bigSwing() : s.swing(); break

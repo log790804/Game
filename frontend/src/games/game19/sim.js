@@ -28,6 +28,36 @@ export const SUPER = {
   finish: { dmg: 12, kb: 15, grow: 0.11, angle: 40 }
 }
 
+// 快速點兩下方向：地上衝刺，空中閃避（每次離地一次，途中打不到）
+export const DASH = { time: 0.17, speed: 17, airTime: 0.2, airSpeed: 13, safe: 0.16, tap: 0.22, cd: 0.3 }
+// 近身同時按攻擊和重斬：抓起對手，依按住的方向丟出去。防禦擋不住，但對手可以搶按攻擊掙脫
+export const THROW = {
+  reach: 1.55, hold: 0.3, escape: 0.14,
+  forward: { dmg: 8, kb: 11, grow: 0.075, angle: 40 },
+  back: { dmg: 8, kb: 11.5, grow: 0.08, angle: 38 },
+  up: { dmg: 7, kb: 13, grow: 0.045, angle: 86 },
+  down: { dmg: 6, kb: 9.5, grow: 0.012, angle: 80 }
+}
+
+// 三種戰場，只差在浮空平台的位置與移動方式。base 是中心，sway 是移動幅度，rate 是快慢
+export const ARENAS = [
+  { name: '月光遺跡', plats: [
+    { base: [-5, 3], half: 1.75, sway: [0, 0.7], rate: 0.7, phase: 0 },
+    { base: [5, 3], half: 1.75, sway: [0, 0.7], rate: 0.7, phase: Math.PI },
+    { base: [0, 5.6], half: 1.9, sway: [2.6, 0], rate: 0.55, phase: 0 }] },
+  // 兩側平台盪到島外，掉下去時可以接住人
+  { name: '霞光鐘擺', plats: [
+    { base: [-7.6, 2.5], half: 1.75, sway: [2.4, 0], rate: 0.6, phase: 0 },
+    { base: [7.6, 2.5], half: 1.75, sway: [2.4, 0], rate: 0.6, phase: Math.PI },
+    { base: [0, 3.4], half: 1.9, sway: [0, 0.5], rate: 0.8, phase: 0 }] },
+  // 高低交錯的升降梯
+  { name: '極光高塔', plats: [
+    { base: [-3.4, 3.9], half: 1.75, sway: [0, 1.5], rate: 0.5, phase: 0 },
+    { base: [3.4, 3.9], half: 1.75, sway: [0, 1.5], rate: 0.5, phase: Math.PI },
+    { base: [0, 7.1], half: 1.9, sway: [0.8, 0], rate: 0.6, phase: 0 }] }
+]
+const platAt = (d, t) => [d.base[0] + Math.sin(t * d.rate + d.phase) * d.sway[0], d.base[1] + Math.sin(t * d.rate + d.phase) * d.sway[1]]
+
 // 時間單位秒；kb = 基礎擊飛速度，grow = 每 1% 傷害增加的擊飛速度，angle = 擊飛角度
 export const MOVES = {
   jab1: { start: 0.045, active: 0.07, end: 0.12, dmg: 3, kb: 3, grow: 0.008, angle: 20, reach: 0.95, r: 0.5, y: 0.85, lunge: 4, next: 'jab2' },
@@ -37,7 +67,9 @@ export const MOVES = {
   spike: { start: 0.12, active: 9, end: 0.26, dmg: 11, kb: 10, grow: 0.08, angle: -72, reach: 0, r: 0.85, y: 0.15, lunge: 0 },
   upper: { start: 0.07, active: 0.13, end: 0.27, dmg: 7, kb: 12.5, grow: 0.045, angle: 84, reach: 0.6, r: 0.6, y: 1.25, lunge: 3 },
   wave: { start: 0.17, active: 0, end: 0.26, dmg: 5, kb: 6, grow: 0.03, angle: 62, reach: 0, r: 0, y: 0, lunge: 0 },
-  smash: { start: 0.07, active: 0.12, end: 0.34, dmg: 10, kb: 11, grow: 0.1, angle: 34, reach: 1.2, r: 0.72, y: 0.85, lunge: 11 }
+  smash: { start: 0.07, active: 0.12, end: 0.34, dmg: 10, kb: 11, grow: 0.1, angle: 34, reach: 1.2, r: 0.72, y: 0.85, lunge: 11 },
+  dashHit: { start: 0.055, active: 0.12, end: 0.24, dmg: 7, kb: 9.5, grow: 0.06, angle: 58, reach: 1.1, r: 0.62, y: 0.8, lunge: 14 },
+  grab: { start: 0.06, active: 0.07, end: 0.27, lunge: 5, box: false }
 }
 
 function mulberry(seed) {
@@ -64,14 +96,17 @@ function makeFighter(id, x) {
     airPower: true, guard: GUARD_MAX, guardAge: 9, parryLock: 0, slide: 0,
     damage: 0, stocks: RULES.stocks, invul: 0, respawn: 0, glove: 0, out: false,
     stun: 0, combo: 0, lastHitBy: -1, hurtBy: '', safe: 0,
+    tapDir: 0, tapAge: 9, lastX: 0, dashCd: 0, airDash: true, dir: 0,
     gauge: 0, attackAge: 9, powerAge: 9, waveCd: 0, hangs: 2, hangLock: 0, side: 0, grip: 0,
     stats: { hits: 0, best: 0, parries: 0, dealt: 0, maxCombo: 0, bombs: 0, falls: 0, lost: 0, supers: 0 }
   }
 }
 
-export function createSim({ seed = 1 } = {}) {
+export function createSim({ seed = 1, arena = seed % ARENAS.length } = {}) {
   const rnd = mulberry(seed)
+  const layout = ARENAS[arena].plats
   const sim = {
+    arena,
     time: 0,
     left: RULES.seconds,
     freeze: 0,
@@ -83,9 +118,7 @@ export function createSim({ seed = 1 } = {}) {
     fighters: [makeFighter(0, -3.4), makeFighter(1, 3.4)],
     platforms: [
       { x: 0, y: 0, half: MAIN.half, main: true, dy: 0, dx: 0 },
-      { x: -5, y: 3, half: 1.75, base: [-5, 3], dy: 0, dx: 0 },
-      { x: 5, y: 3, half: 1.75, base: [5, 3], dy: 0, dx: 0 },
-      { x: 0, y: 5.6, half: 1.9, base: [0, 5.6], dy: 0, dx: 0 }
+      ...layout.map((d) => { const [x, y] = platAt(d, 0); return { x, y, half: d.half, def: d, dy: 0, dx: 0 } })
     ],
     bombs: [],
     pickups: [],
@@ -141,7 +174,7 @@ export function createSim({ seed = 1 } = {}) {
   function hitbox(f) {
     if (f.state !== 'attack' || !f.move) return null
     const m = MOVES[f.move]
-    if (f.t < m.start || f.t >= m.start + m.active) return null
+    if (m.box === false || f.t < m.start || f.t >= m.start + m.active) return null
     const big = f.glove > 0 ? 0.35 : 0
     // 膠囊形判定：從身體延伸到拳頭，貼身與拳尖都打得到
     const reach = m.reach + big
@@ -185,7 +218,7 @@ export function createSim({ seed = 1 } = {}) {
     target.move = null
     target.charge = 0
     target.facing = -dir
-    target.airPower = true
+    target.airPower = target.airDash = true
     target.launch = speed
     target.hurtBy = source
     setState(target, 'hitstun')
@@ -201,6 +234,10 @@ export function createSim({ seed = 1 } = {}) {
       s.maxCombo = Math.max(s.maxCombo, attacker.combo)
     }
     emit('hit', { id: target.id, by: attacker?.id ?? -1, x, y, dir, k, speed, heavy: !!heavy, source, angle: a, combo: attacker?.combo ?? 0 })
+    if (sim.phase === 'fight' && isFatal(target)) {
+      sim.freeze = Math.max(sim.freeze, 0.26)
+      emit('fatal', { id: target.id, by: attacker?.id ?? -1, x: target.x, y: target.y + 0.9, last: target.stocks <= 1 })
+    }
   }
 
   function stunFighter(f, seconds) {
@@ -244,6 +281,60 @@ export function createSim({ seed = 1 } = {}) {
     return true
   }
 
+  // 雙方彈開，誰都不受傷
+  function bounceApart(type) {
+    const [a, b] = sim.fighters
+    const dir = a.x <= b.x ? 1 : -1
+    for (const [f, d] of [[a, -dir], [b, dir]]) {
+      f.vx = d * 11
+      f.vy = 5
+      f.ground = null
+      f.move = null
+      f.stun = 0.2
+      f.launch = 0
+      setState(f, 'hitstun')
+    }
+    sim.freeze = Math.max(sim.freeze, 0.17)
+    emit(type, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 0.9 })
+  }
+
+  const GRABBABLE = ['free', 'guard', 'charge', 'dizzy', 'land', 'attack']
+  const reaching = (f) => f.state === 'attack' && f.move === 'grab' && !f.hit && f.t >= MOVES.grab.start && f.t < MOVES.grab.start + MOVES.grab.active
+  function resolveGrabs() {
+    for (const f of sim.fighters) {
+      const o = sim.fighters[1 - f.id]
+      const dx = (o.x - f.x) * f.facing
+      if (!reaching(f) || !targetable(o) || !GRABBABLE.includes(o.state) || dx < -0.3 || dx > THROW.reach || Math.abs(o.y - f.y) > 0.9) continue
+      f.hit = true
+      if (o.move === 'grab' && o.state === 'attack') { bounceApart('throwBreak'); return }
+      o.helpless = o.state === 'dizzy'
+      hold(f, o)
+      f.vx = 0
+      f.dir = 0
+      setState(f, 'throw')
+      sim.freeze = Math.max(sim.freeze, 0.06)
+      emit('grabbed', { id: o.id, by: f.id, x: o.x, y: o.y + 1 })
+      return
+    }
+  }
+
+  // 被打飛後不碰到任何平台、直接飛出場外，就是致命一擊
+  function isFatal(f) {
+    let { x, y, vx, vy } = f
+    for (let t = 0; t < f.stun; t += DT) {
+      const old = y
+      // 就算全力往回推也救不回來才算
+      vx = approach(vx, 0, 9 * DT) * Math.exp(-0.9 * DT)
+      vy -= GRAVITY * 0.62 * DT
+      x += vx * DT
+      y += vy * DT
+      if (Math.abs(x) > BLAST.x || y > BLAST.top || y < BLAST.bottom) return true
+      if (vy < 0 && sim.platforms.some((p) => Math.abs(x - p.x) < p.half + 0.3 && old >= p.y - 0.1 && y <= p.y + 0.1)) return false
+      if (Math.abs(x) < MAIN.half && y < 0 && y > MAIN.bottom) return false
+    }
+    return false
+  }
+
   function resolveHits() {
     const [a, b] = sim.fighters
     const ha = hitbox(a)
@@ -254,21 +345,10 @@ export function createSim({ seed = 1 } = {}) {
     const cb = canHit(b, a, hb)
     if ((ca && cb) || (boxesMeet && (ca || cb))) {
       // 拚招：蓄力差距很大時強的一方壓過，否則雙方彈開
-      const power = (f) => (f.move === 'smash' ? 1 + f.charge * 2 : f.move === 'jab3' || f.move === 'spike' ? 0.9 : 0.6)
+      const power = (f) => (f.move === 'smash' ? 1 + f.charge * 2 : f.move === 'dashHit' || f.move === 'jab3' || f.move === 'spike' ? 0.9 : 0.6)
       if (Math.abs(power(a) - power(b)) < 1) {
         a.hit = b.hit = true
-        const dir = a.x <= b.x ? 1 : -1
-        for (const [f, d] of [[a, -dir], [b, dir]]) {
-          f.vx = d * 11
-          f.vy = 5
-          f.ground = null
-          f.move = null
-          f.stun = 0.2
-          f.launch = 0
-          setState(f, 'hitstun')
-        }
-        sim.freeze = Math.max(sim.freeze, 0.17)
-        emit('clash', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 0.9 })
+        bounceApart('clash')
         return
       }
       if (power(a) > power(b)) strike(a, b, ha)
@@ -294,7 +374,7 @@ export function createSim({ seed = 1 } = {}) {
       kb: (m.kb + c * 7) * boost,
       grow: (m.grow + c * 0.075) * boost,
       angle: m.angle,
-      heavy: f.move === 'smash' || f.move === 'jab3' || f.move === 'spike',
+      heavy: f.move === 'smash' || f.move === 'dashHit' || f.move === 'jab3' || f.move === 'spike',
       source: f.move
     })
     if (f.move === 'spike') {
@@ -376,7 +456,7 @@ export function createSim({ seed = 1 } = {}) {
         f.ground = sim.platforms[0]
         f.jumps = 1
         f.hangs = 2
-        f.airPower = true
+        f.airPower = f.airDash = true
         leave(f)
         emit('land', { id: f.id, x: f.x, y: 0, v: 6 })
         if (f.climbHit) startMove(f, 'jab3')
@@ -403,6 +483,38 @@ export function createSim({ seed = 1 } = {}) {
       f.vy = 0
       f.stun -= DT
       if (f.stun <= 0) leave(f)
+      return true
+    }
+    if (f.state === 'throw') {
+      f.vx = f.vy = 0
+      if (o.state !== 'caught') { leave(f); return true }
+      // 搶按攻擊或重斬就能掙脫；暈眩時不行
+      if (!o.helpless && f.t < THROW.escape && Math.min(o.attackAge, o.powerAge) < 0.09) {
+        o.attackBuf = o.powerBuf = 0
+        bounceApart('throwBreak')
+        return true
+      }
+      o.stun = 0.2
+      const lift = Math.min(1, f.t / 0.16)
+      o.x += (f.x + f.facing * 0.8 - o.x) * 0.25
+      o.y = f.y + lift * 0.75
+      if (inp.x) f.dir = Math.sign(inp.x)
+      f.aim = inp.down ? 'down' : inp.jump ? 'up' : f.dir === -f.facing ? 'back' : 'forward'
+      if (f.t >= THROW.hold) {
+        if (f.aim === 'back') f.facing = -f.facing
+        f.jumpBuf = 0
+        const c = THROW[f.aim]
+        const dir = f.facing
+        setState(f, 'throwEnd')
+        emit('throw', { id: o.id, by: f.id, x: f.x, y: f.y, aim: f.aim, facing: dir })
+        o.x = f.x + dir * 0.7
+        hurt(o, f, { ...c, dir, heavy: true, source: 'throw', x: o.x, y: o.y + 0.9 })
+      }
+      return true
+    }
+    if (f.state === 'throwEnd') {
+      f.vx = approach(f.vx, 0, 40 * DT)
+      if (f.t >= (f.aim === 'down' ? 0.12 : 0.2)) leave(f)
       return true
     }
     if (f.state === 'super') {
@@ -454,7 +566,7 @@ export function createSim({ seed = 1 } = {}) {
     sim.freeze = Math.max(sim.freeze, 0.24)
   }
 
-  const grab = (f, o) => {
+  const hold = (f, o) => {
     o.move = null
     o.charge = 0
     o.ground = null
@@ -480,7 +592,7 @@ export function createSim({ seed = 1 } = {}) {
       }
       f.whiff = false
       f.ground = null
-      grab(f, o)
+      hold(f, o)
       setState(f, 'superHit')
       return
     }
@@ -506,7 +618,7 @@ export function createSim({ seed = 1 } = {}) {
         if (o.state === 'guard') {
           tryGuard(o, f, 3.4, 1, o.x, o.y + 0.9)
         } else {
-          if (o.state !== 'caught') grab(f, o)
+          if (o.state !== 'caught') hold(f, o)
           o.stun = c.gap + 0.05
           o.vx = f.facing * 2.6
           superTick(f, o, c.dmg)
@@ -547,12 +659,50 @@ export function createSim({ seed = 1 } = {}) {
     let want = inp.x * RUN
     let turn = false
 
+    // 快速點兩下同一方向
+    f.dashCd -= DT
+    f.tapAge += DT
+    const push = Math.abs(inp.x) > 0.5 ? Math.sign(inp.x) : 0
+    let dashTo = 0
+    if (push && push !== f.lastX) {
+      if (push === f.tapDir && f.tapAge < DASH.tap) { dashTo = push; f.tapDir = 0 } else { f.tapDir = push; f.tapAge = 0 }
+    }
+    f.lastX = push
+
     if (specialState(f, inp)) return
 
     // 能量滿時，攻擊與重擊同時按下就發動必殺技
     const canSuper = ['free', 'charge', 'guard'].includes(f.state) || (f.state === 'attack' && !f.hit && f.t < 0.12)
     if (f.gauge >= GAUGE_MAX && canSuper && f.attackAge < 0.12 && f.powerAge < 0.12) {
       startSuper(f)
+      return
+    }
+    // 能量沒滿時同時按下是抓人
+    if (f.gauge < GAUGE_MAX && f.ground && canSuper && f.move !== 'grab' && f.attackAge < 0.1 && f.powerAge < 0.1) {
+      f.attackBuf = f.powerBuf = 0
+      f.attackAge = f.powerAge = 9
+      f.charge = 0
+      startMove(f, 'grab')
+      return
+    }
+    if (dashTo && f.state === 'free' && f.dashCd <= 0 && (f.ground || f.airDash)) {
+      f.dashAir = !f.ground
+      f.facing = f.dir = dashTo
+      f.dashCd = DASH.cd
+      if (f.dashAir) { f.airDash = false; f.safe = DASH.safe }
+      setState(f, 'dash')
+      emit('dash', { id: f.id, x: f.x, y: f.y, dir: dashTo, air: f.dashAir })
+    }
+    if (f.state === 'dash') {
+      f.vx = f.dir * (f.dashAir ? DASH.airSpeed : DASH.speed)
+      if (f.dashAir) f.vy = 0
+      else if (f.attackBuf > 0 && f.ground) {
+        f.attackBuf = 0
+        startMove(f, 'dashHit')
+        return
+      }
+      if (f.jumpBuf > 0 && !f.dashAir) { setState(f, 'free'); doJump(f) }
+      else if (f.t >= (f.dashAir ? DASH.airTime : DASH.time)) { f.vx = f.dir * RUN; setState(f, 'free') }
       return
     }
 
@@ -716,7 +866,7 @@ export function createSim({ seed = 1 } = {}) {
 
   function moveFighter(f, inp) {
     if (HELD.includes(f.state)) return
-    if (['caught', 'superHit', 'super'].includes(f.state)) {
+    if (['caught', 'superHit', 'super', 'throw'].includes(f.state)) {
       f.x += f.vx * DT
       if (f.ground) {
         f.x += f.ground.dx
@@ -758,7 +908,7 @@ export function createSim({ seed = 1 } = {}) {
           f.vy = 0
           f.ground = p
           f.jumps = 1
-          f.airPower = true
+          f.airPower = f.airDash = true
           f.hangs = 2
           if (f.state === 'hitstun' && f.launch > 9) {
             setState(f, 'down')
@@ -795,7 +945,7 @@ export function createSim({ seed = 1 } = {}) {
       f.side = side
       f.hangs -= 1
       f.jumps = 1
-      f.airPower = true
+      f.airPower = f.airDash = true
       f.vx = f.vy = 0
       f.safe = 0.4
       setState(f, 'hang')
@@ -955,12 +1105,10 @@ export function createSim({ seed = 1 } = {}) {
 
   function movePlatforms() {
     for (const p of sim.platforms) {
-      if (!p.base) continue
+      if (!p.def) continue
       const ox = p.x
       const oy = p.y
-      const t = sim.time
-      if (p.base[0] === 0) p.x = Math.sin(t * 0.55) * 2.6
-      else p.y = p.base[1] + Math.sin(t * 0.7 + (p.base[0] > 0 ? Math.PI : 0)) * 0.7
+      ;[p.x, p.y] = platAt(p.def, sim.time)
       p.dx = p.x - ox
       p.dy = p.y - oy
     }
@@ -1026,7 +1174,7 @@ export function createSim({ seed = 1 } = {}) {
       b.x += push
     }
 
-    if (sim.phase === 'fight') resolveHits()
+    if (sim.phase === 'fight') { resolveHits(); resolveGrabs() }
     updateItems()
 
     for (const f of sim.fighters) {
