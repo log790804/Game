@@ -466,11 +466,11 @@ canvas { display: block; width: 100%; height: 100%; }
 .pixel :is(.chip, .go, .panel, .stage, .keys section, kbd, .gauge) { border-radius: 0; }
 .pixel .stage { border-width: 3px; box-shadow: 0 0 0 3px #6a4ab0, 0 0 0 6px var(--ink); }
 .pixel .plate {
-  bottom: auto; top: 2.4cqh; min-width: 0; width: 58cqh; padding: 1.2cqh 1.4cqh; grid-template: 'face name pct' auto 'face gauge pct' auto 'face lives pct' auto / 12cqh 1fr auto; gap: 0.7cqh 1.4cqh; align-items: center; justify-items: start;
+  bottom: auto; top: 2.4cqh; min-width: 0; width: 58cqh; padding: 1.2cqh 1.4cqh; grid-template: 'face name pct' auto 'face gauge pct' auto 'face lives pct' auto / 12cqh minmax(0, 1fr) auto; gap: 0.7cqh 1.4cqh; align-items: center; justify-items: start;
   background: rgb(18 10 36 / 0.78); border: 0.5cqh solid var(--ink); box-shadow: inset 0 0 0 0.35cqh var(--c);
 }
 .pixel .plate-1 { left: 2.4cqh; }
-.pixel .plate-2 { right: 2.4cqh; grid-template: 'pct name face' auto 'pct gauge face' auto 'pct lives face' auto / auto 1fr 12cqh; justify-items: end; }
+.pixel .plate-2 { right: 2.4cqh; grid-template: 'pct name face' auto 'pct gauge face' auto 'pct lives face' auto / auto minmax(0, 1fr) 12cqh; justify-items: end; }
 .portrait { grid-area: face; width: 12cqh; height: 12cqh; object-fit: cover; image-rendering: pixelated; }
 .pixel .portrait { background: linear-gradient(var(--c), var(--ink)); border: 0.5cqh solid var(--ink); }
 .pixel .plate-name { grid-area: name; font-size: 2.7cqh; white-space: nowrap; }
@@ -481,8 +481,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .pixel .gauge.full { height: 3.4cqh; }
 .pixel .gauge.full i { background: linear-gradient(#fff6c8 0 22%, var(--gold) 22% 70%, #d8842a 70%); }
 .pixel .gauge span { font-size: 2.2cqh; line-height: 2.4cqh; white-space: nowrap; }
-.pixel .lives { grid-area: lives; gap: 0.8cqh; }
-.pixel .lives i { width: 2.2cqh; height: 2.2cqh; border-radius: 0; transform: rotate(45deg) scale(0.86); border-width: 0.4cqh; }
+.pixel .lives { grid-area: lives; width: 100%; gap: min(0.8cqh, 3%); }
+.pixel .plate-2 .lives { justify-content: flex-end; }
+.pixel .lives i { flex: 0 1 2.2cqh; min-width: 0; height: auto; aspect-ratio: 1; border-radius: 0; transform: rotate(45deg) scale(0.86); border-width: 0.4cqh; }
 .pixel .lives i.gone { background: #3a2a5a; transform: rotate(45deg) scale(0.6); }
 .pixel :is(.callout, .cutin, .combo, .clock) { font-family: 'Arial Black', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
 .pixel .callout { font-size: 14cqh; letter-spacing: 0.06em; text-shadow: 0 1cqh 0 var(--ink); }
