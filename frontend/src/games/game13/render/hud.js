@@ -59,37 +59,43 @@ export function createLabels(stage) {
   }
 }
 
-// 每位玩家三個圖示：封印、破石（自己的回合）與催促（對手的回合）
+// 每位玩家三個圖示：封印、推石、破石；對手的回合時，第三格換成催促
 export function createTray(kit, quad, colour, label, art) {
-  const list = [...SKILLS, { id: 'rush', name: '催促', cost: RULES.rushCost }]
-  const items = [0, 1].map((id) => list.map((s, k) => {
+  const RUSH = { id: 'rush', name: '催促', cost: RULES.rushCost }
+  const items = [0, 1].map((id) => SKILLS.map((s, k) => {
     const x = (id ? 1 : -1) * TRAY.x + (k - 1) * TRAY.gap
     const box = quad(1.02, 1.02, 44, { hot: { value: 0 }, fill: { value: 0 } }, `
       void main(){ vec2 d = abs(p) - s*.5; float e = max(d.x, d.y); vec3 k = e > -2. ? vec3(.07,.04,.14) : e > -4. ? c*(.45 + .55*hot) : (p.y/s.y + .5 < fill ? c*.36 : vec3(.11,.07,.2)); gl_FragColor = vec4(k*.94, .94); }`)
     colour(box, id ? '#4aa8ff' : '#ff5a5a')
     box.position.set(x, TRAY.y, 0)
     box.visible = true
-    return { s, k, x, box, icon: kit.image(art(`icon_${s.id}`), 40, 40, { z: 45 }), name: label(46), key: label(47) }
+    const icon = (n) => kit.image(art(`icon_${n}`), 40, 40, { z: 45 })
+    return { s, k, x, box, icons: [icon(s.id), k === 2 ? icon('rush') : null], name: label(46), key: label(47) }
   }))
   return function update(sim, clock) {
     items.forEach((row, id) => {
       const p = sim.players[id]
       const mine = sim.turn === id && sim.mode === 'turn'
       for (const it of row) {
-        const rush = it.k === 2
-        const can = p.gauge >= it.s.cost && !(rush && p.rushed)
-        const usable = can && sim.mode === 'turn' && mine !== rush
+        const rush = it.k === 2 && sim.turn !== id
+        const what = rush ? RUSH : it.s
+        const icon = it.icons[rush ? 1 : 0]
+        if (it.icons[1]) it.icons[rush ? 0 : 1].show(false)
+        icon.show(true)
+        if (it.k === 1) icon.u.flip.value = id ? -1 : 1
+        const can = p.gauge >= what.cost && !(rush && p.rushed)
+        const usable = can && sim.mode === 'turn' && mine !== rush && (mine || it.k === 2)
         const chosen = !rush && mine && p.skill === it.k
         const bright = usable ? 1 : can ? 0.62 : 0.4
         const lift = chosen ? 0.12 + Math.round(Math.sin(clock * 9) * 2) / 40 : 0
         const u = it.box.material.uniforms
         u.hot.value = chosen ? 1 : usable ? 0.7 : 0
-        u.fill.value = Math.min(1, p.gauge / it.s.cost)
+        u.fill.value = Math.min(1, p.gauge / what.cost)
         it.box.position.y = TRAY.y + lift
-        it.icon.at(it.x, TRAY.y + lift + 0.03).u.mul.value.setScalar(bright)
-        if (chosen) it.icon.flash('#ffffff', Math.max(0, Math.sin(clock * 9)) * 0.25)
-        else it.icon.flash('#ffffff', 0)
-        it.name.set(it.s.name, it.x, TRAY.y - 0.72, { size: 12, dim: Math.max(0.72, bright), color: chosen ? '#ffe27a' : '#fff4e0' })
+        icon.at(it.x, TRAY.y + lift + 0.03).u.mul.value.setScalar(bright)
+        if (chosen) icon.flash('#ffffff', Math.max(0, Math.sin(clock * 9)) * 0.25)
+        else icon.flash('#ffffff', 0)
+        it.name.set(what.name, it.x, TRAY.y - 0.72, { size: 12, dim: Math.max(0.72, bright), color: chosen ? '#ffe27a' : '#fff4e0' })
         if (usable) it.key.set(KEYS[id][it.k], it.x - 0.36, TRAY.y + 0.44 + lift, { size: 12, color: '#ffe27a' })
         else it.key.hide()
       }
