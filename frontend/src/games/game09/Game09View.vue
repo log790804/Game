@@ -39,11 +39,13 @@ const game = {
   tips: [
     '炸彈要在引信燒完前敲回對手那邊，每來回一次就燒得更快。在誰那邊爆炸，誰就扣分又頭暈。',
     '地鼠王會同時出現在兩邊的同一個位置，先敲到的人得分。敲中比較多次的人再拿一筆獎金。',
-    '地鼠剛冒出來就敲中是「快槌」，分數多一半。',
+    '洞口的土開始震動就可以搶先敲，猜中地鼠是「神預判」，分數加倍；猜到小雞照樣扣分。剛冒出來就敲中是「快槌」，分數多一半。',
+    `每 ${RULES.thiefEvery} 連擊會派一隻小偷鑽到對面。對手沒敲到，就偷走 ${RULES.thiefSteal} 分給你。`,
+    '用金鎖鏈相連的雙胞胎要接連敲中，有「雙響砲」獎金。',
     '繫著紅蝴蝶結的小雞不能打，打錯會扣分並中斷連擊。戴鐵盔的地鼠要敲兩下。',
     '亂按會揮空，連擊減半，槌子也會慢半拍。',
     '能量滿了可以先留著。對手的搗蛋飛過來時再按，就能原封不動彈回去。',
-    `最後 ${RULES.frenzyAt} 秒是狂熱時間，地鼠變多、分數加倍。同分時搶敲一隻黃金地鼠決勝負。`,
+    `最後 ${RULES.frenzyAt} 秒是狂熱時間，地鼠變多、分數和被偷的分都加倍。同分時搶敲一隻黃金地鼠決勝負。`,
     '玩家 2 也可以用右側數字鍵盤 1 到 9 敲洞，0 是搗蛋。按 Esc 暫停。'
   ],
   createSim,
@@ -77,9 +79,10 @@ const game = {
         { label: '分數', a: sim.sides[0].score, b: sim.sides[1].score },
         { label: '最長連擊', a: a.maxCombo, b: b.maxCombo },
         { label: '快槌', a: a.perfect, b: b.perfect },
+        { label: '神預判', a: a.early, b: b.early },
         { label: '打回炸彈', a: a.returned, b: b.returned },
         { label: '敲中地鼠王', a: a.king, b: b.king },
-        { label: '搗蛋', a: a.pranks, b: b.pranks }
+        { label: '偷到分數', a: a.stolen, b: b.stolen }
       ]
     }
   },
@@ -88,9 +91,13 @@ const game = {
     switch (e.type) {
       case 'hit':
         sfx.bonk(e.id, e.combo, e.kind !== 'normal')
-        if (e.perfect) sfx.perfect(e.id)
+        if (e.perfect || e.early) sfx.perfect(e.id)
+        if (e.early) sfx.early(e.id)
         if (e.kind === 'gold') sfx.gold()
         break
+      case 'twin': sfx.twin(); break
+      case 'thief': sfx.thief(); break
+      case 'steal': sfx.steal(); break
       case 'helmet': sfx.clang(); break
       case 'chick': sfx.chick(); break
       case 'whiff': sfx.whiff(); break

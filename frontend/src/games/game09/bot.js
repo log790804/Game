@@ -22,6 +22,7 @@ export function createBot(id, { level = 0.5, random = Math.random } = {}) {
       for (const b of sim.bombs) if (b.side === id && b.air <= 0.05) look(`b${b.uid}-${b.rally}`, b.hole, 0.9, random() > 0.93)
       s.holes.forEach((h, i) => {
         if (h.mud > 0) look(`m${i}-${Math.ceil(sim.time / 6)}`, i, 2)
+        else if (h.mole?.state === 'up' && h.mole.age < 0) look(`e${h.mole.uid}`, i, 0.2, random() > 0.02 + level * 0.05) // 偶爾賭一把神預判
         else if (h.mole?.state === 'up') {
           const m = h.mole
           look(`${m.uid}-${m.hp}`, i, 1, m.type === 'chick' && random() > 0.05 + (1 - level) * 0.06)
