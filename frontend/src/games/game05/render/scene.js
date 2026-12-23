@@ -3,7 +3,7 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { assetUrl } from '@/utils/assetUrl'
-import { DT, H, MAPS, W, lengthOf } from '../sim'
+import { DT, H, MAPS, RULES, W, lengthOf } from '../sim'
 import { createEffects, LIGHT, TINT } from './effects'
 import snake0 from './snake0.json'
 import snake1 from './snake1.json'
@@ -87,6 +87,28 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     void main(){ vec2 g = floor(vec2(p.x/36. + ${W / 2}., ${H / 2}. - p.y/29.)); float e = min(min(g.x, ${W - 1}. - g.x), min(g.y, ${H - 1}. - g.y)); if (abs(e - ring) > .1) discard;
       vec2 f = fract(vec2(p.x/36., p.y/29.)) - .5; float b = max(abs(f.x), abs(f.y)); float k = (.5 + .5*sin(t*14.)); float v = b > .42 ? 1. : step(.5, fract((p.x + p.y)/12. + t*1.5))*.55; v *= .55 + .45*k; if (v < .1) discard;
       gl_FragColor = vec4(vec3(1.,.2,.36)*v, v*.7); }`)
+  // 收網的地面記號：平常是淡淡的預告，收網瞬間整片亮起。強度放在矩陣的 z 縮放，玩家編號放在 z 位置
+  const tiles = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { t: { value: 0 } },
+    vertexShader: 'varying vec2 p; varying float k, who; void main(){ p = position.xy; k = instanceMatrix[2][2]; who = instanceMatrix[3][2]; gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position, 1.); }',
+    fragmentShader: `varying vec2 p; varying float k, who; uniform float t; ${GLSL} void main(){ vec3 c = who < .5 ? vec3(1.,.5,.25) : vec3(.35,.8,1.);
+      float e = max(abs(p.x), abs(p.y)); float s = step(.5, fract((gl_FragCoord.x + gl_FragCoord.y)/10. - t*1.6)); float v = ditherStep(k*(e > .44 ? 1. : .35 + .35*s), 6.); if (v < .05) discard; gl_FragColor = vec4(mix(c, vec3(1.), max(0., v - .6))*v, v*.55); }`
+  }), 600)
+  tiles.frustumCulled = false
+  tiles.renderOrder = 3
+  stage.scene.add(tiles)
+  let tileCount = 0
+  let lit = [] // 收網後正在熄滅的格子
+  const tile = (gx, gy, id, k) => {
+    if (tileCount >= 600 || k <= 0.02) return
+    const [x, y] = at(gx, gy)
+    matrix.makeScale(CX, CY, k).setPosition(stage.snap(x), stage.snap(y), id)
+    tiles.setMatrixAt(tileCount, matrix)
+    tileCount += 1
+  }
+  const landing = quad(1.7, 1.37, 3, {}, `
+    void main(){ vec2 q = p/vec2(1., .805); float r = length(q), a = atan(q.y, q.x); float e = mix(12., 33., t); float on = step(abs(r - e), 1.6) + step(abs(r - 11.), 1.)*step(.4, fract(a*1.273 + t*4.)) + step(r, 9.)*step(.0, bayer(gl_FragCoord.xy)); if (on < .5) discard; gl_FragColor = vec4(1., .8, .25, 1.); }`)
   // 落雷瞄準圈
   const aims = [0, 1].map(() => quad(3.2, 2.6, 3, {}, `
     void main(){ vec2 q = p/vec2(1., .805); float r = length(q), e = mix(58., 16., t), a = atan(q.y, q.x); float on = step(abs(r - e), 2.)*step(.35, fract(a*1.9 + t*3.)) + step(abs(r - 14.), 1.); if (on < .5) discard; gl_FragColor = vec4(1., .92, .35, 1.); }`))
@@ -278,6 +300,28 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
   function drawThings(sim, dt) {
     const time = stage.time
+    tileCount = 0
+    for (const s of sim.snakes) {
+      const loop = sim.phase === 'play' ? sim.loopAhead(s.id) : null
+      if (!loop) continue
+      for (const c of loop.inside) tile(c.x, c.y, s.id, 0.58 + 0.14 * Math.sin(time * 10))
+      tile(loop.x, loop.y, s.id, 0.8 + 0.2 * Math.sin(time * 20))
+    }
+    lit = lit.filter((q) => (q.life -= dt) > 0)
+    for (const q of lit) tile(q.x, q.y, q.id, Math.min(1, q.life * 2.6))
+    tiles.count = tileCount
+    tiles.instanceMatrix.needsUpdate = true
+    tiles.material.uniforms.t.value = time
+    landing.visible = !!sim.drop
+    if (sim.drop) {
+      const [x, y] = at(sim.drop.x, sim.drop.y)
+      const u = Math.max(0, Math.min(1, sim.goldIn / RULES.dropSeconds))
+      landing.position.set(stage.snap(x), stage.snap(y), 0)
+      landing.material.uniforms.t.value = u
+      stage.light(x, y + 0.3, '#ffc84a', 2.4, 0.35 + (1 - u) * 0.5)
+      if (Math.random() < dt * 40) fx.dot({ x: x + fx.R(-0.3, 0.3), y: y + fx.R(0, 0.2), vy: fx.R(3, 7), life: 0.4, size: 2, streak: 0.05, ramp: 'gold' })
+      if (u < 0.2) put('gold', sim.drop.x, sim.drop.y, { lift: u * 40, shadow: 0.5 })
+    }
     for (const f of sim.food) {
       const gold = f.kind === 'gold'
       const scrap = f.kind === 'scrap'
@@ -368,6 +412,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       if (e.type === 'eat') { look.bulges.push(0.4); look.mouth = 0.14 }
       if (e.type === 'lose' || e.type === 'crash' || e.type === 'rage') look.white = 1
       if (e.type === 'lose' || e.type === 'crash') look.whip = 0
+      if (e.type === 'net') { e.inside.forEach((c) => lit.push({ x: c.x, y: c.y, id: e.id, life: 0.55 })); look.mouth = 0.3 }
       if (e.type === 'empty') look.empty = 0.25
       if (e.type === 'bite') look.mouth = 0.3
       if (e.type === 'bump' || e.type === 'clash') looks.forEach((l) => { l.white = 0.8; l.whip = 0 })
@@ -375,10 +420,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     reset() {
       looks.forEach((l) => Object.assign(l, { bulges: [], mouth: 0, white: 0, whip: 9, lunge: 0, ghosts: [] }))
       fx.update(9) // 清掉上一局的特效
+      lit = []
       lastBorder = 0
       grown = 1
       Object.assign(stage.cam, { ft: 0, trauma: 0, flash: 0 })
     },
-    dispose() { shadows.dispose(); stage.dispose() }
+    dispose() { shadows.dispose(); tiles.dispose(); stage.dispose() }
   }
 }

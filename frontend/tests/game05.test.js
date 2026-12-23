@@ -155,3 +155,58 @@ test('電腦對打：身體保持連續、不出界，而且一定分得出勝�
     assert.equal(sim.phase, 'over', `seed ${seed}`)
   }
 })
+
+// 玩家 1 繞了一圈，頭在 (6,6) 朝左，前方就是自己的身體 (5,6)
+const LOOP = [[7, 6], [8, 6], [8, 5], [8, 4], [7, 4], [6, 4], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9]]
+function looped() {
+  const sim = ready()
+  place(sim.snakes[0], [[6, 6], ...LOOP], { x: -1, y: 0 })
+  return sim
+}
+
+test('衝刺撞上自己的身體會收網，圈裡的食物全部吃掉；沒衝刺則是撞暈', () => {
+  const sim = looped()
+  sim.food.push({ id: 90, x: 6, y: 5, kind: 'fruit', look: 0 }, { id: 91, x: 7, y: 5, kind: 'fruit', look: 0 }, { id: 92, x: 15, y: 1, kind: 'fruit', look: 0 })
+  assert.equal(sim.loopAhead(0).inside.length, 2)
+  const ev = run(sim, 0.2, { ...none(), bite: true })
+  const net = ev.find((e) => e.type === 'net')
+  assert.equal(net.n, 2)
+  assert.equal(net.caught, false)
+  assert.equal(lengthOf(sim.snakes[0]), 15)
+  assert.ok(sim.food.some((f) => f.id === 92))
+  const slow = looped()
+  assert.ok(types(run(slow, 0.5)).includes('crash'))
+})
+
+test('把對手圍在圈裡收網會重傷他，硬化可以反制', () => {
+  const trap = (guard) => {
+    const sim = looped()
+    place(sim.snakes[1], [[6, 5], [7, 5], [7, 5], [7, 5], [7, 5], [7, 5], [7, 5], [7, 5], [7, 5], [7, 5]], RIGHT)
+    Object.assign(sim.snakes[1], { stun: guard ? 0 : 5, guard, t: -9 })
+    run(sim, 0.08, { ...none(), bite: true })
+    return sim.snakes.map(lengthOf)
+  }
+  const [me, foe] = trap(0)
+  assert.equal(foe, 5)
+  assert.ok(me >= 13)
+  assert.deepEqual(trap(RULES.guard), [10, 10])
+})
+
+test('暈眩快結束時按的衝刺會記住，醒來立刻發動', () => {
+  const sim = ready()
+  sim.snakes[0].stun = 0.1
+  assert.ok(types(run(sim, 0.2, { ...none(), bite: true })).includes('dash'))
+  const early = ready()
+  early.snakes[0].stun = 0.5
+  assert.ok(!types(run(early, 0.7, { ...none(), bite: true })).includes('dash'))
+})
+
+test('金果落地前會先預告位置', () => {
+  const sim = ready()
+  sim.goldIn = RULES.dropSeconds
+  const ev = run(sim, 0.1)
+  const drop = ev.find((e) => e.type === 'drop')
+  assert.ok(drop && sim.drop)
+  const gold = run(sim, RULES.dropSeconds).find((e) => e.type === 'gold')
+  assert.deepEqual([gold.x, gold.y], [drop.x, drop.y])
+})

@@ -3,7 +3,8 @@ import { DIRS, W, H, lengthOf } from './sim.js'
 
 const NAMES = Object.keys(DIRS)
 
-export function createBot(id, { level = 0.55, random = Math.random } = {}) {
+export function createBot(id, { level: base = 0.55, random = Math.random } = {}) {
+  let level = base
   let lastHead = ''
   let sawThreat = 0
   let react = 0.2
@@ -48,6 +49,8 @@ export function createBot(id, { level = 0.55, random = Math.random } = {}) {
     const foe = sim.snakes[1 - id]
     if (sim.phase !== 'play' || !me.alive) return out
     rested -= 1 / 120
+    // 領先就放鬆一點、落後就認真一點，練習時比較有來有往
+    level = Math.max(0.1, Math.min(0.95, base + Math.max(-0.3, Math.min(0.3, (foe.lives - me.lives) * 0.15))))
 
     // 對手衝過來時，反應夠快才擋
     const threat = (foe.dash > 0 && lineOfAttack(sim, foe, me, 5)) || sim.storms.some((z) => z.target === id && z.t < 0.3)
@@ -65,6 +68,14 @@ export function createBot(id, { level = 0.55, random = Math.random } = {}) {
     if (key === lastHead || me.stun > 0) return out
     lastHead = key
 
+    // 往前衝就能圍成一圈，而且圈裡有好東西
+    const loop = rested <= 0 && me.dash <= 0 && me.pips >= 1 ? sim.loopAhead(id) : null
+    if (loop) {
+      const has = (c) => loop.inside.some((q) => q.x === c.x && q.y === c.y)
+      const worth = sim.food.filter(has).length + sim.items.filter(has).length * 2 + (foe.alive && has(foe.cells[0]) ? 6 : 0)
+      if (worth && random() < 0.2 + level * 0.3 + worth * 0.1) { out.bite = true; rested = 0.5; return out }
+    }
+
     if (rested <= 0 && me.dash <= 0 && me.pips >= 1 + (1 - level) && foe.alive && foe.inv <= 0 && lineOfAttack(sim, me, foe, 4) && random() < 0.25 + level * 0.6) {
       out.bite = true
       rested = 0.5
@@ -73,6 +84,7 @@ export function createBot(id, { level = 0.55, random = Math.random } = {}) {
 
     const targets = [
       ...sim.food.map((f) => ({ x: f.x, y: f.y, v: f.kind === 'gold' ? 4 : 1 })),
+      ...(sim.drop ? [{ ...sim.drop, v: 2 + level * 2 }] : []),
       ...sim.items.map((f) => ({ x: f.x, y: f.y, v: 2.2 }))
     ]
     // 有衝刺能量就去找對手的身體
