@@ -23,6 +23,10 @@
           <div :key="hud.bump[p - 1]" class="pct" :class="{ jolt: hud.bump[p - 1] }" :style="{ color: pctColor(hud.dmg[p - 1]) }">
             {{ hud.dmg[p - 1] }}<small>%</small>
           </div>
+          <div class="gauge" :class="{ full: hud.gauge[p - 1] >= 100 }" role="meter" aria-label="必殺技能量" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="hud.gauge[p - 1]">
+            <i :style="{ transform: `scaleX(${hud.gauge[p - 1] / 100})` }" />
+            <span v-if="hud.gauge[p - 1] >= 100">必殺 {{ SUPER_KEYS[p - 1] }}</span>
+          </div>
           <div class="lives" :aria-label="`剩餘 ${hud.stocks[p - 1]} 條命`">
             <i v-for="n in RULES.stocks" :key="n" :class="{ gone: n > hud.stocks[p - 1] }" />
           </div>
@@ -31,6 +35,7 @@
         <div v-if="hud.combo > 1" :key="`c${hud.combo}${hud.comboId}`" class="combo" :class="`combo-${hud.comboId + 1}`">
           {{ hud.combo }} 連擊
         </div>
+        <div v-if="cutin.name" :key="`s${cutin.key}`" class="cutin" :class="`cutin-${cutin.id + 1}`">{{ cutin.name }}</div>
         <div v-if="callout.text" :key="callout.key" class="callout" :class="callout.kind">{{ callout.text }}</div>
       </template>
 
@@ -87,8 +92,9 @@
         <ul>
           <li>對手揮拳的瞬間按「下」是<strong>完美格擋</strong>，會讓對手暈眩。</li>
           <li>蓄滿的重拳能打破防禦，但蓄力時容易被快拳打斷。</li>
-          <li>炸彈可以打回去，每次來回都會更快。</li>
-          <li>飛出場外時，用二段跳加重拳往上衝回島上。</li>
+          <li>打人和挨打都會累積能量，集滿後同時按攻擊和重拳放<strong>必殺技</strong>。能量在掉命後會保留。</li>
+          <li>掉到島邊會<strong>抓住邊緣</strong>：往內推爬上去，按跳躍跳上去，按「下」放手。</li>
+          <li>飛得更遠時，用二段跳加重拳往上衝回來。掉到畫面底部就少一條命，再從雲朵上重新登場。</li>
         </ul>
       </div>
       <div>
@@ -121,9 +127,12 @@ const BINDINGS = [
   { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], attack: ['Period', 'Numpad1'], power: ['Slash', 'Numpad2'] }
 ]
 const CONTROLS = [
-  [[['A', 'D'], '移動'], [['W'], '跳躍，空中可再跳一次'], [['F'], '攻擊，連按三下是連段'], [['G'], '按住蓄力，放開出重拳'], [['S'], '防禦'], [['S', 'F'], '在空中同時按：下踩']],
-  [[['←', '→'], '移動'], [['↑'], '跳躍，空中可再跳一次'], [['.'], '攻擊，連按三下是連段'], [['/'], '按住蓄力，放開出重拳'], [['↓'], '防禦'], [['↓', '.'], '在空中同時按：下踩']]
+  [[['A', 'D'], '移動'], [['W'], '跳躍，空中可再跳一次'], [['F'], '攻擊，連按三下是連段'], [['G'], '按住蓄力，放開出重拳'], [['S'], '防禦'], [['S', 'F'], '地面上勾拳，空中下踩'], [['S', 'G'], '地面衝擊波'], [['F', 'G'], '能量滿時同時按：必殺技']],
+  [[['←', '→'], '移動'], [['↑'], '跳躍，空中可再跳一次'], [['.'], '攻擊，連按三下是連段'], [['/'], '按住蓄力，放開出重拳'], [['↓'], '防禦'], [['↓', '.'], '地面上勾拳，空中下踩'], [['↓', '/'], '地面衝擊波'], [['.', '/'], '能量滿時同時按：必殺技']]
 ]
+
+const SUPER_KEYS = ['F+G', '.+/']
+const SUPER_NAMES = ['櫻花百裂拳', '蒼雷光砲']
 
 const rootRef = ref(null)
 const stageRef = ref(null)
@@ -140,8 +149,9 @@ const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEn
 const records = ref([])
 const streak = reactive([0, 0])
 const result = reactive({ winner: -1, title: '', rows: [] })
+const cutin = reactive({ name: '', id: 0, key: 0 })
 const callout = reactive({ text: '', kind: '', key: 0 })
-const freshHud = () => ({ left: RULES.seconds, frenzy: false, sudden: false, dmg: [0, 0], stocks: [RULES.stocks, RULES.stocks], bump: [0, 0], combo: 0, comboId: 0 })
+const freshHud = () => ({ left: RULES.seconds, frenzy: false, sudden: false, dmg: [0, 0], stocks: [RULES.stocks, RULES.stocks], gauge: [0, 0], bump: [0, 0], combo: 0, comboId: 0 })
 const hud = reactive(freshHud())
 
 let sim = createSim()
@@ -177,6 +187,7 @@ function start(bot) {
   bots = [null, bot ? createBot(1, { level: 0.55 }) : null]
   Object.assign(hud, freshHud())
   callout.text = ''
+  cutin.name = ''
   input.clear()
   loop.reset()
   loop.paused = false
@@ -248,7 +259,30 @@ function handle(e) {
     case 'slam': case 'bounce': s.hit(0.3); break
     case 'frenzy': say('狂熱時間！', 'hot', 1500); audio.setHot(true); s.go(); break
     case 'sudden': say('驟死戰！', 'hot', 1700); s.go(); break
+    case 'super': {
+      s.superStart()
+      cutin.name = SUPER_NAMES[e.id]
+      cutin.id = e.id
+      cutin.key += 1
+      const key = cutin.key
+      later(() => { if (cutin.key === key) cutin.name = '' }, 1000)
+      break
+    }
+    case 'superTick':
+      s.rush(e.n)
+      hud.bump[e.id] += 1
+      hud.combo = e.combo
+      hud.comboId = e.by
+      break
+    case 'beam': s.beam(); break
+    case 'gaugeFull': s.full(); break
+    case 'wave': s.bigSwing(); s.hit(0.2); break
+    case 'hang': s.grab(); break
+    case 'armor': s.guard(); break
+    case 'downed': s.hit(0.25); break
     case 'ko':
+      if (!e.last) say(e.fell ? '掉出場外！' : '擊飛出場！', 'lost', 1000)
+      if (e.fell) s.fall()
       s.ko()
       input.rumble(e.id, 1, 500)
       if (e.last) loop.slowMo(0.22, 1.3)
@@ -272,7 +306,7 @@ function finish() {
     { label: '總傷害', a: Math.round(a.dealt), b: Math.round(b.dealt) },
     { label: '最長連擊', a: a.maxCombo, b: b.maxCombo },
     { label: '完美格擋', a: a.parries, b: b.parries },
-    { label: '炸彈命中', a: a.bombs, b: b.bombs }
+    { label: '必殺技', a: a.supers, b: b.supers }
   ]
   if (w >= 0) {
     streak[w] += 1
@@ -323,6 +357,7 @@ function frame(dt, alpha, real) {
   hud.sudden = sim.sudden
   sim.fighters.forEach((f, i) => {
     hud.dmg[i] = Math.round(f.damage)
+    hud.gauge[i] = Math.floor(f.gauge)
     hud.stocks[i] = Math.max(0, f.stocks)
   })
 }
@@ -441,6 +476,18 @@ canvas { display: block; width: 100%; height: 100%; }
 .pct { font-size: 14cqh; letter-spacing: -0.03em; font-style: italic; font-variant-numeric: tabular-nums; --w: 2.2cqh; }
 .pct small { font-size: 0.45em; margin-left: 0.08em; }
 .pct.jolt { animation: jolt 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.gauge { position: relative; width: 25cqh; height: 2.6cqh; border: 0.6cqh solid var(--ink); border-radius: 2cqh; background: #6d5a80; overflow: hidden; }
+.gauge i { position: absolute; inset: 0; background: var(--c); transform-origin: left; transition: transform 0.15s; }
+.plate-2 .gauge i { transform-origin: right; }
+.gauge.full { height: 4.4cqh; animation: ready 0.45s infinite alternate; }
+.gauge.full i { background: var(--gold); }
+.gauge span { position: relative; display: block; text-align: center; font-size: 2.7cqh; line-height: 3.2cqh; font-weight: 900; color: var(--ink); }
+.cutin {
+  position: absolute; left: -10%; right: -10%; top: 9%; padding: 1.5cqh 0; text-align: center; font-size: 13cqh; line-height: 1.1; font-weight: 900; font-style: italic; letter-spacing: 0.08em;
+  color: var(--paper); -webkit-text-stroke: 2cqh var(--ink); paint-order: stroke fill; border-block: 1cqh solid var(--ink); transform: rotate(-4deg); pointer-events: none; animation: cutin 1s both cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+.cutin-1 { background: var(--p1); --from: -100%; }
+.cutin-2 { background: var(--p2); --from: 100%; }
 .lives { display: flex; gap: 1cqh; }
 .lives i { width: 3cqh; height: 3cqh; border-radius: 50%; background: var(--c); border: 0.6cqh solid var(--ink); transition: transform 0.3s, background 0.3s; }
 .lives i.gone { background: #6d5a80; transform: scale(0.65); }
@@ -450,6 +497,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .callout { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 22cqh; font-size: 17cqh; --w: 2.6cqh; pointer-events: none; animation: slam 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .callout.count { font-size: 24cqh; }
 .callout.start { color: var(--gold); }
+.callout.lost { font-size: 9cqh; }
 .callout.hot { color: #ff8a3c; }
 
 .panel {
@@ -464,7 +512,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .keys-1 { background: #ffd7e3; }
 .keys-2 { background: #d3e8ff; }
 .keys h3 { margin: 0 0 8px; font-size: 17px; font-weight: 900; }
-.keys dl { margin: 0; display: grid; gap: 6px; }
+.keys dl { margin: 0; display: grid; gap: 4px; }
 .keys dl div { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 8px; }
 .keys dt { display: flex; gap: 3px; }
 .keys dd { margin: 0; font-size: 14px; }
@@ -500,6 +548,8 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 
 @keyframes jolt { 0% { transform: scale(1.55) rotate(-7deg); } 40% { transform: scale(0.94) rotate(3deg); } }
 @keyframes slam { 0% { transform: scale(2.4); opacity: 0; } }
+@keyframes ready { to { filter: brightness(1.25); } }
+@keyframes cutin { 0% { transform: translateX(var(--from)) rotate(-4deg); } 25%, 80% { transform: rotate(-4deg); opacity: 1; } 100% { transform: rotate(-4deg) scaleY(0.2); opacity: 0; } }
 @keyframes throb { to { transform: translateX(-50%) scale(1.12); } }
 @media (max-width: 760px) {
   .below, .keys { grid-template-columns: 1fr; }
@@ -507,6 +557,6 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
   .panel { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pct.jolt, .callout, .combo, .clock.hurry { animation: none; }
+  .pct.jolt, .callout, .combo, .clock.hurry, .cutin, .gauge.full { animation: none; }
 }
 </style>

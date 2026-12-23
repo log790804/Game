@@ -1,7 +1,7 @@
 // 角色模型與程式化動畫。手腳是分離的大手套與鞋子，出拳輪廓才看得清楚。
 // 之後若改用 Blender 模型，只要維持 update(f, dt, time) 介面即可替換。
 import { COLORS as C } from './kit'
-import { MOVES } from '../sim'
+import { MOVES, SUPER } from '../sim'
 
 export function createFighterModel(kit, id) {
   const { THREE, part, toon, flat, roundedBox } = kit
@@ -110,6 +110,33 @@ export function createFighterModel(kit, id) {
     }
   }
   face.add(dizzyEyes)
+  // 受擊瞬間瞇起的眼睛（> <）
+  const hurtEyes = new THREE.Group()
+  for (const s of [1, -1]) {
+    for (const r of [1, -1]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.17), flat('#33204a'))
+      b.position.set(0.42, r * 0.04, 0.17 * s)
+      b.rotation.set(r * s * 0.55, -0.4 * s, 0)
+      hurtEyes.add(b)
+    }
+  }
+  face.add(hurtEyes)
+  // 傷痕隨傷害 % 逐步出現
+  const scuffs = []
+  const patch = new THREE.Group()
+  for (const a of [0.7, -0.7]) patch.add(part(roundedBox(0.03, 0.07, 0.24, 0.014, 2), C.white, { ink: 0.014, shadow: false, rot: [a, 0, 0] }))
+  patch.position.set(0.37, -0.16, 0.24)
+  patch.rotation.y = -0.6
+  face.add(patch)
+  scuffs.push([45, patch])
+  const wrap = part(new THREE.TorusGeometry(0.45, 0.05, 8, 28), C.white, { ink: 0.02, pos: [0.0, 0.17, 0], rot: [Math.PI / 2, 0.16, 0], scale: [1, 1, 1.5] })
+  head.add(wrap)
+  scuffs.push([90, wrap])
+  const bruise = new THREE.Mesh(sphere, flat('#b56aa8'))
+  bruise.scale.set(0.02, 0.07, 0.1)
+  bruise.position.set(0.4, 0.13, -0.17)
+  face.add(bruise)
+  scuffs.push([135, bruise])
 
   // 手套與鞋
   const makeGlove = () => {
@@ -131,6 +158,10 @@ export function createFighterModel(kit, id) {
   }
   const footF = makeShoe()
   const footB = makeShoe()
+
+  // 出拳殘影：從肩膀拉到拳頭的長條
+  const smear = new THREE.Mesh(sphere, flat(light, { transparent: true, opacity: 0, depthWrite: false }))
+  pivot.add(smear)
 
   // 防禦罩
   const shieldMat = new THREE.ShaderMaterial({
@@ -166,10 +197,21 @@ export function createFighterModel(kit, id) {
   let yaw = id === 0 ? 0.45 : Math.PI - 0.45
   let runPhase = 0
   let trailA = 0
+  let snapHead = 0
+  let snapV = 0
+  let hurtT = 0
+  let smearA = 0
+  let depth = 0
 
   const api = {
     root,
-    hit(k) { flash = 1; squashV -= 5 + k * 8 },
+    hit(k, source) {
+      flash = 1
+      hurtT = 0.28 + k * 0.3
+      squashV -= 5 + k * 8
+      // 上勾拳讓頭往後仰，下踩則壓下去
+      snapV = source === 'spike' ? -14 : source === 'upper' ? 30 : 15 + k * 16
+    },
     impulse(v) { squashV += v },
     guardFlash() { shieldMat.uniforms.flash.value = 1 },
     dispose() {},
@@ -179,16 +221,20 @@ export function createFighterModel(kit, id) {
       root.visible = !f.out && f.respawn <= 0
       // 頓幀時被打的人高頻顫動
       const jitter = frozen && f.state === 'hitstun' ? Math.sin(time * 190) * 0.09 : 0
-      root.position.set(x + jitter, y, 0)
+      // 在島邊下方時往鏡頭靠，才不會被島擋住
+      const front = Math.abs(x) > 7.4 && y < -0.1 && y > -7 ? 1.9 : 0
+      depth += (front - depth) * (1 - Math.exp(-14 * dt))
+      root.position.set(x + jitter, y, depth)
       if (!root.visible) return
 
       const blink = f.invul > 0 && Math.sin(time * 34) > 0.35
       root.visible = !blink
 
       const T = { hf: [0.42, -0.02, 0.3], hb: [0.12, -0.05, -0.36], ff: [0.12, -0.65, 0.17], fb: [-0.12, -0.65, -0.17], rot: 0, sq: 1, hx: 0, tw: 0 }
+      const tired = Math.max(0, Math.min(1, (f.damage - 80) / 60))
       let snap = 18
       let spin = 0
-      const breathe = Math.sin(time * 4.2 + id) * 0.02
+      const breathe = Math.sin(time * (4.2 + tired * 4) + id) * (0.02 + tired * 0.025)
       const speed = Math.abs(f.vx)
       const m = MOVES[f.move]
 
@@ -209,6 +255,19 @@ export function createFighterModel(kit, id) {
             T.hf[1] += breathe * 2.4
             T.hb[1] += breathe * 2.4
             T.sq = 1 + breathe
+            // 傷得越重越站不穩
+            T.rot = -0.2 * tired
+            T.hf[1] -= tired * 0.22
+            T.hb[1] -= tired * 0.22
+            // 站在島邊時揮手保持平衡
+            const lip = f.ground.half - Math.abs(f.x - f.ground.x)
+            if (lip < 0.3) {
+              const w = Math.sin(time * 17)
+              T.hf = [0.25, 0.42 + w * 0.3, 0.48]
+              T.hb = [-0.25, 0.42 - w * 0.3, -0.48]
+              T.rot = (Math.sign(f.x - f.ground.x) === f.facing ? -1 : 1) * (0.2 + w * 0.09)
+              snap = 26
+            }
           }
           if (f.state === 'land') { T.sq = 0.72; T.hf = [0.5, -0.4, 0.4]; T.hb = [-0.4, -0.4, -0.4] }
         } else {
@@ -232,27 +291,137 @@ export function createFighterModel(kit, id) {
         T.tw = -0.7
         T.sq = 0.9 - q * 0.06
       } else if (f.state === 'attack' && m) {
+        // 三段式：預備 → 命中 → 收招
         const t = f.t
         const on = t >= m.start
-        snap = on ? 60 : 38
-        if (f.move === 'jab1') { T.hf = on ? [1.12, 0.12, 0.12] : [-0.2, 0.1, 0.34]; T.rot = on ? -0.16 : 0.08; T.tw = on ? 0.45 : -0.3 }
-        if (f.move === 'jab2') { T.hb = on ? [1.18, 0.16, -0.05] : [-0.2, 0.1, -0.34]; T.hf = [0.1, 0.05, 0.38]; T.rot = on ? -0.2 : 0.08; T.tw = on ? -0.5 : 0.3 }
-        if (f.move === 'jab3') { T.ff = on ? [1.05, 0.1, 0.05] : [-0.3, -0.4, 0.16]; T.hf = [-0.3, 0.2, 0.45]; T.hb = [-0.3, 0.1, -0.45]; T.rot = on ? 0.5 : -0.2 }
-        if (f.move === 'smash') { T.hf = on ? [1.45, 0.14, 0.05] : [-0.65, 0.2, 0.42]; T.hb = [-0.4, 0, -0.4]; T.ff = [0.42, -0.62, 0.16]; T.fb = [-0.55, -0.6, -0.16]; T.rot = on ? -0.34 : 0.2; T.sq = on ? 1.12 : 0.9; T.tw = on ? 0.7 : -0.7 }
-        if (f.move === 'spin') { T.hf = [0.95, 0.05, 0.05]; T.hb = [-0.95, 0.05, -0.05]; T.ff = [0.25, -0.5, 0.2]; T.fb = [-0.25, -0.5, -0.2]; api.yawSpin = (api.yawSpin ?? 0) + dt * 32 }
-        if (f.move === 'spike') { if (!on) { spin = -26; T.ff = [0.2, -0.3, 0.16]; T.fb = [0.1, -0.3, -0.16] } else { T.ff = [0.06, -0.86, 0.13]; T.fb = [0.0, -0.86, -0.13]; T.hf = [0.3, 0.65, 0.42]; T.hb = [-0.3, 0.65, -0.42]; T.sq = 1.2 } }
+        const back = t > m.start + m.active + 0.03
+        const u = back ? Math.min(1, (t - m.start - m.active) / m.end) : 0
+        snap = back ? 14 : on ? 75 : 42
+        const A = {
+          jab1: [{ hf: [-0.25, 0.1, 0.36], rot: 0.1, tw: -0.4, sq: 0.95 }, { hf: [1.2, 0.3, 0.1], hb: [-0.2, 0.05, -0.36], ff: [0.36, -0.65, 0.17], rot: -0.18, tw: 0.55, sq: 1.05 }],
+          jab2: [{ hb: [-0.3, 0.1, -0.38], hf: [0.3, 0.1, 0.34], rot: 0.1, tw: 0.4, sq: 0.95 }, { hb: [1.26, 0.4, -0.05], hf: [-0.1, 0.05, 0.4], fb: [0.3, -0.65, -0.17], rot: -0.24, tw: -0.6, sq: 1.06 }],
+          jab3: [{ ff: [-0.35, -0.35, 0.16], hf: [0.4, 0.2, 0.4], hb: [0.3, 0.1, -0.4], rot: -0.28, sq: 0.86 }, { ff: [1.18, 0.16, 0.05], hf: [-0.4, 0.3, 0.5], hb: [-0.45, 0.05, -0.5], rot: 0.52, sq: 1.1 }],
+          upper: [{ hf: [0.1, -0.6, 0.3], rot: -0.32, tw: -0.5, sq: 0.72 }, { hf: [0.95, 0.9, 0.12], hb: [-0.3, -0.3, -0.4], ff: [0.25, -0.5, 0.17], fb: [-0.25, -0.72, -0.17], rot: 0.22, tw: 0.6, sq: 1.24 }],
+          wave: [{ hf: [-0.2, 0.75, 0.32], hb: [-0.2, 0.75, -0.32], rot: 0.26, sq: 1.12 }, { hf: [0.72, -0.5, 0.22], hb: [0.72, -0.5, -0.22], ff: [0.4, -0.65, 0.17], rot: -0.42, sq: 0.78 }],
+          smash: [{ hf: [-0.7, 0.2, 0.42], rot: 0.24, tw: -0.8, sq: 0.86 }, { hf: [1.6, 0.7, 0.05], hb: [-0.5, 0, -0.42], ff: [0.5, -0.62, 0.16], fb: [-0.65, -0.6, -0.16], rot: -0.38, tw: 0.8, sq: 1.16 }],
+          spin: [{}, { hf: [1.05, 0.05, 0.05], hb: [-1.05, 0.05, -0.05], ff: [0.25, -0.5, 0.2], fb: [-0.25, -0.5, -0.2] }],
+          spike: [{ ff: [0.2, -0.3, 0.16], fb: [0.1, -0.3, -0.16] }, { ff: [0.06, -0.86, 0.13], fb: [0, -0.86, -0.13], hf: [0.3, 0.65, 0.42], hb: [-0.3, 0.65, -0.42], sq: 1.2 }]
+        }[f.move]
+        const pose = A[on ? 1 : 0]
+        for (const key in pose) {
+          if (!back) T[key] = pose[key]
+          else if (Array.isArray(pose[key])) T[key] = pose[key].map((v, i) => v + (T[key][i] - v) * u)
+          else T[key] += (pose[key] - T[key]) * (1 - u)
+        }
+        if (f.move === 'spin' && !back) api.yawSpin = (api.yawSpin ?? 0) + dt * 32
+        if (f.move === 'spike' && !on) spin = -26
       } else if (f.state === 'guard') {
         T.hf = [0.4, 0.3, 0.17]
         T.hb = [0.4, 0.26, -0.17]
         T.sq = 0.88
       } else if (f.state === 'hitstun') {
-        T.hf = [0.55, 0.32, 0.45]
-        T.hb = [0.45, 0.32, -0.45]
-        T.ff = [0.5, -0.45, 0.2]
-        T.fb = [0.35, -0.62, -0.2]
-        T.rot = 0.45
         snap = 40
-        if ((f.launch ?? 0) > 14) spin = 13 + f.launch * 0.35
+        const flying = (f.launch ?? 0) > 14
+        if (flying) {
+          // 重擊：四肢甩開翻滾
+          T.hf = [0.62, 0.36, 0.5]
+          T.hb = [0.5, 0.36, -0.5]
+          T.ff = [0.55, -0.42, 0.24]
+          T.fb = [0.4, -0.62, -0.24]
+          T.rot = 0.45
+          spin = (f.hurtBy === 'upper' ? 6 : 13) + f.launch * 0.3
+        } else if (f.hurtBy === 'jab2') {
+          // 腹部中拳：身體往前折
+          T.hf = [0.34, -0.2, 0.18]
+          T.hb = [0.34, -0.2, -0.18]
+          T.rot = -0.42
+          T.sq = 0.88
+        } else {
+          // 臉部中拳：上身後仰
+          T.hf = [0.4, 0.15, 0.48]
+          T.hb = [0.2, 0.2, -0.48]
+          T.ff = [0.34, -0.6, 0.17]
+          T.rot = 0.32
+        }
+      } else if (f.state === 'caught') {
+        const w = Math.sin(time * 60)
+        T.hf = [0.35 + w * 0.12, 0.35, 0.5]
+        T.hb = [0.35 - w * 0.12, 0.35, -0.5]
+        T.ff = [0.42, -0.5, 0.2]
+        T.fb = [0.3, -0.62, -0.2]
+        T.rot = 0.3 + w * 0.16
+        T.sq = 0.95 + w * 0.08
+        snap = 60
+      } else if (f.state === 'down') {
+        T.rot = 1.5
+        T.sq = 0.92
+        T.hf = [-0.1, 0.55, 0.5]
+        T.hb = [-0.1, 0.55, -0.5]
+        T.ff = [0.25, -0.62, 0.2]
+        root.position.y -= 0.42
+        snap = 30
+      } else if (f.state === 'getup') {
+        T.hf = [0.3, -0.2, 0.3]
+        T.hb = [0.3, -0.2, -0.3]
+        T.ff = [0.3, -0.4, 0.17]
+        T.sq = 0.75
+        if (f.roll) spin = -24 * f.roll * f.facing
+      } else if (f.state === 'hang' || f.state === 'climb') {
+        const sway = Math.sin(time * 5) * 0.06
+        T.hf = [0.4, 0.78, 0.2]
+        T.hb = [0.4, 0.78, -0.2]
+        T.ff = [0.1 + sway, -0.72, 0.15]
+        T.fb = [-0.05 - sway, -0.66, -0.15]
+        T.rot = -0.06 + sway
+        T.sq = 1.1
+        snap = 45
+        if (f.state === 'climb') { T.sq = 0.82; T.rot = -0.5; T.hf[1] = T.hb[1] = 0.2 }
+      } else if (f.state === 'perch') {
+        T.hf = [0.4, 0.2, 0.34]
+        T.hb = [0.2, 0.2, -0.36]
+        T.sq = 1 + breathe * 2
+      } else if (f.state === 'super') {
+        if (id === 0) {
+          const go = f.t > SUPER.rush.start
+          T.hf = go ? [0.95, 0.25, 0.2] : [-0.6, 0.15, 0.4]
+          T.hb = go ? [0.8, 0.05, -0.25] : [0.4, 0.2, -0.3]
+          T.ff = [0.5, -0.6, 0.16]
+          T.fb = [-0.7, -0.5, -0.16]
+          T.rot = go ? -0.6 : 0.2
+          T.sq = go ? 1.15 : 0.82
+        } else {
+          const go = f.t > SUPER.beam.start
+          const q = Math.sin(time * 90) * 0.03
+          T.hf = go ? [0.98 + q, 0.12, 0.16] : [-0.5 + q, 0, 0.3]
+          T.hb = go ? [0.98 + q, 0.02, -0.16] : [-0.5 + q, -0.1, 0.02]
+          T.ff = [0.45, -0.65, 0.17]
+          T.fb = [-0.5, -0.65, -0.17]
+          T.rot = go ? 0.14 : -0.12
+          T.tw = go ? 0 : -0.8
+          T.sq = 0.92
+        }
+        snap = 40
+      } else if (f.state === 'superHit') {
+        // 百裂拳：左右拳快速交替，最後一拳大蓄力
+        const c = SUPER.rush
+        const last = f.t > c.hits * c.gap
+        const w = Math.sin((f.t / c.gap) * Math.PI)
+        T.hf = last ? [-0.75, 0.3, 0.42] : [0.55 + w * 0.65, 0.2 + w * 0.2, 0.18]
+        T.hb = last ? [0.4, 0.1, -0.3] : [0.55 - w * 0.65, 0.2 - w * 0.2, -0.18]
+        T.ff = [0.42, -0.65, 0.17]
+        T.fb = [-0.5, -0.65, -0.17]
+        T.tw = last ? -0.9 : w * 0.45
+        T.rot = last ? 0.25 : -0.2
+        snap = last ? 26 : 90
+        if (!last) smearA = 0.8
+      } else if (f.state === 'superEnd') {
+        const w = f.whiff ? 0 : Math.max(0, 1 - f.t / 0.3)
+        T.hf = [0.4 + w * 1.2, 0.1 + w * 0.2, 0.2]
+        T.ff = [0.4, -0.65, 0.17]
+        T.fb = [-0.5, -0.65, -0.17]
+        T.rot = f.whiff ? -0.4 : -0.35 * w
+        T.sq = f.whiff ? 0.85 : 1
+        snap = 50
       } else if (f.state === 'dizzy') {
         const s = Math.sin(time * 7)
         T.rot = s * 0.2
@@ -297,31 +466,52 @@ export function createFighterModel(kit, id) {
       pivot.rotation.z = cur.rot + spinA
       torso.rotation.y = cur.tw
       head.position.x = cur.hx - cur.rot * 0.15
-      head.rotation.z = -cur.rot * 0.5
+      // 頭部用獨立彈簧，受擊時甩動
+      for (let left = dt; left > 1e-6; left -= 1 / 120) {
+        const h = Math.min(left, 1 / 120)
+        snapV += (-snapHead * 260 - snapV * 13) * h
+        snapHead += snapV * h
+      }
+      head.rotation.z = -cur.rot * 0.5 + Math.max(-0.7, Math.min(0.9, snapHead))
+      head.position.y = 0.62 - tired * 0.03
       hairSwing.rotation.z = Math.max(-0.35, Math.min(0.35, f.vy * 0.014)) + Math.sin(time * 5) * 0.02
 
       handF.position.set(...cur.hf)
       handB.position.set(...cur.hb)
       footF.position.set(...cur.ff)
       footB.position.set(...cur.fb)
+      // 殘影長條連接肩膀與出招的手腳
+      if (f.state === 'attack' && m && f.t >= m.start && f.t < m.start + 0.05 && !['spin', 'wave', 'spike'].includes(f.move)) smearA = 1
+      smearA = Math.max(0, smearA - dt * 11)
+      const limb = f.move === 'jab2' ? cur.hb : f.move === 'jab3' ? cur.ff : cur.hf
+      const len = Math.hypot(limb[0], limb[1])
+      smear.visible = smearA > 0.02
+      smear.position.set(limb[0] * 0.5, limb[1] * 0.5, limb[2])
+      smear.rotation.z = Math.atan2(limb[1], limb[0])
+      smear.scale.set(Math.max(0.1, len * 0.62), 0.17 * smearA, 0.14)
+      smear.material.opacity = smearA * 0.85
       const gs = f.glove > 0 ? (f.glove < 2 && Math.sin(time * 25) > 0 ? 1.4 : 1.9) : 1
-      const punch = f.move === 'smash' || f.state === 'charge' ? 1.3 + (f.charge || 0) * 0.55 : f.state === 'attack' ? 1.25 : 1
+      const punch = f.state === 'super' || f.state === 'superHit' ? 1.5 : f.move === 'smash' || f.state === 'charge' ? 1.3 + (f.charge || 0) * 0.55 : f.state === 'attack' ? 1.25 : 1
       handF.scale.setScalar(THREE.MathUtils.lerp(handF.scale.x, gs * punch, k))
       handB.scale.setScalar(THREE.MathUtils.lerp(handB.scale.x, gs * (f.move === 'jab2' ? 1.3 : 1), k))
-      footF.scale.setScalar(THREE.MathUtils.lerp(footF.scale.x, f.move === 'jab3' || f.move === 'spike' ? 1.55 : 1, k))
+      footF.scale.setScalar(THREE.MathUtils.lerp(footF.scale.x, f.state === 'attack' && f.move === 'jab3' || f.move === 'spike' ? 1.55 : 1, k))
 
       const wind = Math.min(1, (speed + Math.abs(f.vy) * 0.5) / 8)
       trailA += dt * (5 + wind * 14)
       tails.forEach((j, i) => { j.rotation.z = (1 - wind) * (i ? 0.1 : 1.15) + Math.sin(trailA - i * 1.1) * (0.1 + wind * 0.16) })
 
-      const dizzy = f.state === 'dizzy' || f.state === 'hitstun'
+      const dizzy = f.state === 'dizzy' || f.state === 'down' || (f.state === 'hitstun' && f.launch > 16)
+      hurtT = Math.max(0, hurtT - dt)
+      const wince = !dizzy && (hurtT > 0 || f.state === 'hitstun' || f.state === 'caught')
+      hurtEyes.visible = wince
+      for (const [at, o] of scuffs) o.visible = f.damage >= at
       eyes.forEach((e) => {
-        e.visible = !dizzy
+        e.visible = !dizzy && !wince
         const shut = win || Math.sin(time * 1.3 + id * 2) > 0.992
         e.scale.y = shut ? 0.2 : f.state === 'attack' || f.state === 'charge' ? 0.75 : 1
       })
       dizzyEyes.visible = dizzy
-      const open = dizzy || win || f.state === 'attack'
+      const open = dizzy || wince || win || f.state === 'attack' || f.state.startsWith('super') || (tired > 0.3 && breathe > 0)
       mouth.scale.set(0.03, open ? 0.075 : 0.025, open ? 0.07 : 0.05)
       stars.visible = f.state === 'dizzy'
       stars.rotation.y = time * 5
@@ -333,10 +523,14 @@ export function createFighterModel(kit, id) {
       shieldMat.uniforms.flash.value = Math.max(f.t < 0.14 && f.parryOk ? 0.5 : 0, shieldMat.uniforms.flash.value - dt * 5)
 
       flash = Math.max(0, flash - dt * 7)
-      const glow = f.state === 'charge' ? f.charge * (0.3 + 0.25 * Math.sin(time * 40)) : 0
+      const full = f.gauge >= 100 ? 0.14 + 0.12 * Math.sin(time * 9) : 0
+      const glow = f.state === 'super' ? 0.22 : full || f.state !== 'charge' ? full : 0
+      const chargeGlow = f.state === 'charge' ? f.charge * (0.3 + 0.25 * Math.sin(time * 40)) : 0
       for (const mat of mats) {
-        if (flash > 0) mat.emissive.setRGB(flash, flash, flash)
-        else mat.emissive.setRGB(glow, glow * 0.7, glow * 0.15)
+        // 先閃白、再轉紅，最後恢復
+        const g = Math.max(glow, chargeGlow)
+        if (flash > 0) mat.emissive.setRGB(flash, flash > 0.45 ? flash : flash * 0.25, flash > 0.45 ? flash : flash * 0.25)
+        else mat.emissive.setRGB(g, g * 0.7, g * 0.15)
       }
     },
     // 出拳手或腳的世界位置，供揮擊軌跡使用

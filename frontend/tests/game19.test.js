@@ -143,6 +143,118 @@ test('從場外可用二段跳加空中重拳回到島上', () => {
   assert.equal(f.stats.falls, 0)
 })
 
+test('島邊：站在草皮上不會掉，踩空就會掉，過程沒有瞬移', () => {
+  const sim = ready()
+  const f = sim.fighters[1]
+  f.x = 7.55
+  run(sim, 0.5)
+  assert.ok(f.ground, '草皮上應站得住')
+  f.x = 7
+  let last = f.x
+  let fell = false
+  for (let i = 0; i < 60; i += 1) {
+    sim.step([none(), press({ x: 1 })])
+    assert.ok(Math.abs(f.x - last) < 0.12, `瞬移 ${last} → ${f.x}`)
+    last = f.x
+    fell ||= !f.ground
+  }
+  assert.ok(fell)
+})
+
+test('掉到島邊會抓住邊緣，往內推爬回、按下放手', () => {
+  for (const [input, up] of [[press({ x: -1 }), true], [press({ down: true, downPress: true }), false]]) {
+    const sim = ready()
+    const f = sim.fighters[1]
+    Object.assign(f, { x: 7.9, y: -0.3, ground: null })
+    run(sim, 0.4)
+    assert.equal(f.state, 'hang')
+    run(sim, 0.5, none(), input)
+    assert.equal(!!f.ground, up)
+  }
+})
+
+test('掉出場外後站在雲朵上登場，按方向才下來，能量保留', () => {
+  const sim = ready()
+  const f = sim.fighters[1]
+  f.gauge = 60
+  f.y = -10
+  f.ground = null
+  const ev = run(sim, 1.9)
+  assert.ok(ev.find((e) => e.type === 'ko').fell)
+  assert.equal(f.state, 'perch')
+  assert.equal(f.gauge, 60)
+  run(sim, 1, none(), press({ x: -1 }))
+  assert.notEqual(f.state, 'perch')
+})
+
+test('傷害會累積能量，沒集滿不能放必殺技', () => {
+  const sim = ready()
+  const [a, b] = faceOff(sim)
+  run(sim, 0.4, press({ attackPress: true }))
+  assert.ok(a.gauge > 0 && b.gauge > 0)
+  const ev = run(sim, 0.4, press({ attackPress: true, powerPress: true }))
+  assert.ok(!ev.some((e) => e.type === 'super'))
+})
+
+test('兩位玩家的必殺技傷害相同，落空時沒有傷害', () => {
+  const dealt = [0, 1].map((id) => {
+    const sim = ready()
+    const pair = faceOff(sim, 3)
+    pair[id].gauge = 100
+    const go = press({ attackPress: true, powerPress: true })
+    const ev = run(sim, 3, id === 0 ? go : none(), id === 1 ? go : none())
+    assert.ok(ev.some((e) => e.type === 'hit' && e.source === 'super'), `玩家 ${id + 1} 必殺技應命中`)
+    assert.equal(pair[id].stats.supers, 1)
+    return ev.filter((e) => e.type === 'superTick').length * 1.6 + 12
+  })
+  assert.ok(Math.abs(dealt[0] - dealt[1]) <= 3.3, `${dealt}`)
+  const sim = ready()
+  const [a, b] = faceOff(sim, 3)
+  a.gauge = 100
+  a.facing = -1
+  run(sim, 2.5, press({ attackPress: true, powerPress: true }))
+  assert.equal(b.damage, 0)
+})
+
+test('必殺技可用完美格擋化解', () => {
+  const sim = ready()
+  const [a, b] = faceOff(sim, 3)
+  a.gauge = 100
+  // 前 0.02 秒觸發，再等演出與前搖結束才防禦
+  const ev = run(sim, 0.02, press({ attackPress: true, powerPress: true }))
+  while (!(a.state === 'super' && a.t > 0.12)) ev.push(...run(sim, 1 / 120))
+  ev.push(...run(sim, 0.5, none(), press({ down: true, downPress: true })))
+  assert.ok(ev.some((e) => e.type === 'parry'))
+  assert.equal(b.damage, 0)
+  assert.equal(a.state, 'dizzy')
+})
+
+test('判定：貼身打得到、超出拳頭打不到、背後打不到', () => {
+  const lands = (gap, facing = 1) => {
+    const sim = ready()
+    const [a] = faceOff(sim, gap)
+    a.facing = facing
+    // 只看單發：對手不動
+    return run(sim, 0.25, press({ attackPress: true })).some((e) => e.type === 'hit')
+  }
+  assert.ok(lands(0.5))
+  assert.ok(lands(1.6))
+  assert.ok(!lands(2.6))
+  assert.ok(!lands(1.3, -1))
+})
+
+test('上勾拳與地面衝擊波', () => {
+  let sim = ready()
+  let [, b] = faceOff(sim, 1.2)
+  let ev = run(sim, 0.35, press({ attackPress: true, down: true }))
+  assert.ok(ev.some((e) => e.type === 'hit' && e.source === 'upper'))
+  assert.ok(b.vy > 5 && Math.abs(b.vx) < 3)
+  sim = ready()
+  faceOff(sim, 4)
+  ev = run(sim, 0.8, press({ powerPress: true, down: true }))
+  assert.ok(ev.some((e) => e.type === 'hit' && e.source === 'wave'))
+})
+
 test('100 場電腦對戰都能正常結束，勝率沒有偏向任何一方', () => {
   let s = 7
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647

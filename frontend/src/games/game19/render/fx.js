@@ -166,6 +166,23 @@ export function createFx(kit, scene) {
     return s
   })
 
+  // 地面裂痕：重摔或下踩時留下
+  const crack = shotPool(6, () => new THREE.Mesh(new THREE.ShapeGeometry(starShape(11, 1, 0.24)), flat(C.ink, { transparent: true, depthWrite: false })))
+  // 百裂拳的飛拳
+  const fist = shotPool(14, () => {
+    const g = new THREE.Group()
+    const ball = new THREE.SphereGeometry(0.3, 14, 10)
+    g.add(new THREE.Mesh(ball, flat(C.p1, { transparent: true })), new THREE.Mesh(ball, kit.inkMaterial(0.05)))
+    const tail = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.24), new THREE.Vector2(-1.5, 0), new THREE.Vector2(0, 0.24)])), flat(C.p1Light, { transparent: true, side: THREE.DoubleSide }))
+    g.add(tail)
+    return g
+  })
+  // 閃電折線
+  const bolt = shotPool(12, () => {
+    const s = new THREE.Shape([[0, 0.05], [0.3, 0.2], [0.42, 0.02], [0.75, 0.14], [1, 0], [0.72, 0.02], [0.45, -0.12], [0.3, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)))
+    return new THREE.Mesh(new THREE.ShapeGeometry(s), flat('#fff', { transparent: true, depthTest: false, side: THREE.DoubleSide }))
+  })
+
   const R = (a, b) => a + Math.random() * (b - a)
   const out = (u) => 1 - (1 - u) ** 3
   const fade = (o, a) => o.traverse((m) => { if (m.material) m.material.opacity = a })
@@ -234,6 +251,44 @@ export function createFx(kit, scene) {
         if (full) o.rotation.z = u * 9
         o.material.opacity = 0.9 * (1 - u)
       })
+    },
+    crack(x, y, size) {
+      const a = Math.random() * 6
+      crack(1.6, (o) => {
+        o.position.set(x, y + 0.02, 0.1)
+        o.rotation.set(-Math.PI / 2, 0, a)
+      }, (o, u) => {
+        o.scale.setScalar(size * Math.min(1, 0.5 + u * 12))
+        o.material.opacity = 0.55 * Math.min(1, (1 - u) * 2)
+      })
+    },
+    fist(x, y, dir) {
+      const oy = R(-0.45, 0.55)
+      const z = R(0.2, 0.9)
+      fist(0.11, (o) => { o.scale.set(dir, 1, 1) }, (o, u) => { o.position.set(x - dir * (1.1 - u * 1.2), y + oy, z) })
+    },
+    bolt(x, y, angle, len, color) {
+      bolt(0.13, (o) => {
+        o.position.set(x, y, 0.9)
+        o.rotation.z = angle
+        o.material.color.set(color)
+      }, (o, u) => {
+        o.scale.set(len, len * R(0.6, 1.1) * (Math.random() < 0.5 ? -1 : 1), 1)
+        o.material.opacity = 1 - u * 0.6
+      })
+    },
+    // 汗滴與碎星：每次受擊都有
+    sweat(x, y, dir, n) {
+      for (let i = 0; i < n; i += 1) smoke.add({ x, y: y + R(0, 0.5), z: R(0.2, 0.7), vx: dir * R(1, 6), vy: R(3, 8), g: 24, drag: 0.6, size: R(0.05, 0.1), life: R(0.35, 0.6), color: '#d8f3ff' })
+    },
+    petals(x, y, n, colors, speed = 7) {
+      for (let i = 0; i < n; i += 1) {
+        const a = R(0, 6.28)
+        spark.add({ x, y, z: R(-0.5, 0.9), vx: Math.cos(a) * R(1, speed), vy: Math.sin(a) * R(1, speed) + 1.5, g: 5, drag: 2, size: R(0.1, 0.25), spin: R(-9, 9), life: R(0.4, 1), color: colors[i % colors.length] })
+      }
+    },
+    steam(x, y) {
+      smoke.add({ x: x + R(-0.25, 0.25), y, z: R(-0.2, 0.3), vx: R(-0.4, 0.4), vy: R(1.4, 2.4), drag: 1, size: R(0.09, 0.17), grow: 1, life: 0.55, color: '#ffe9e2' })
     },
     dust(x, y, n, power = 1, color = '#fff3e6') {
       for (let i = 0; i < n; i += 1) {
