@@ -1,372 +1,542 @@
-import { W, H, STEP, RULES, muzzle, speedOf } from './sim'
-import { TEAM, INK, ink, star, drawCart, drawShell, drawIcon } from './art'
-import { createBackdrop } from './backdrop'
-import { mixHex } from '@/shared/arcade2d/paint'
+// 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。只讀模擬狀態，不影響規則。
+import { createPixelStage, GLSL } from '@/shared/pixel/stage'
+import { createSpriteKit } from '@/shared/pixel/sprite'
+import { createPixelFx } from '@/shared/pixel/fx'
+import { STEP, RULES, W, muzzle, speedOf } from './sim'
+import { art, createArena, K, wx, wy } from './arena'
+import { createCart, PIVOT } from './cart'
 
-const TAU = Math.PI * 2
-const MAX_FX = 700
-const rnd = (a, b) => a + Math.random() * (b - a)
-const pick = (l) => l[Math.floor(Math.random() * l.length)]
+const RAMP = ['fire', 'ice']
+const TINT = ['#ff4a5a', '#3f9dff']
+const PALE = ['#ffb070', '#8fe9ff']
+const TRAIL = [['#ffe27a', '#ff9a3a', '#e8443a', '#7a2040'], ['#b8f4ff', '#5ac0ff', '#3a6cf0', '#2a2f94']]
+const FROST = ['#ffffff', '#d8fbff', '#7fdcff', '#3a8cff']
+const { PI } = Math
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-const easeOut = (t) => 1 - (1 - t) ** 3
-const FONT = "900 {}px 'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif"
+// 各種砲彈的圖與大小；有兩色的依玩家換圖
+const SHELL = { normal: ['ball', 28, 28, 1], triple: ['ball', 28, 28, 1], mega: ['mega', 56, 56, 1], ice: ['ice', 36, 36], drill: ['drill', 44, 28], meteor: ['meteor', 48, 48, 1] }
+const ICONS = ['triple', 'mega', 'ice', 'drill', 'heal']
 
-// THREE 參數不使用，這款直接畫在 Canvas 2D 上
-export function createView(_three, canvas, { calm = false } = {}) {
-  const c = canvas.getContext('2d')
-  const back = createBackdrop()
-  let scale = 1
-  let ox = 0
-  let oy = 0
-  let time = 0
-  let fx = []
-  let trauma = 0
-  let flash = 0
-  let flashColor = '#fff'
-  const cam = { x: W / 2, y: H / 2, z: 1.02, focus: null, hold: 0 }
-  const trails = new Map()
-  const anim = [0, 1].map(() => ({ recoil: 0, sq: 0, sqv: 0, tilt: 0, roll: 0, hurt: 0, happy: 0, blink: 2, swell: 0, heat: 0, power: 0, white: 0, spin: 0, hp: 100 }))
+export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 330, maxView: 500 })
+  const kit = createSpriteKit(stage)
+  const fx = createPixelFx(stage)
+  const { R, pick } = fx
+  const arena = createArena(kit, stage, fx)
+  const carts = [0, 1].map((i) => createCart(kit, stage, i))
+  let clock = 0
+  let dark = 0
+  let darkFor = 0
+  const later = [] // 延遲觸發的特效
+  const after = (t, fn) => later.push({ t, fn })
 
-  const add = (p) => { if (fx.length < MAX_FX) fx.push({ t: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0, delay: 0, ...p }) }
-  const shake = (v) => { trauma = Math.min(1, trauma + v * (calm ? 0.25 : 1)) }
-  const whiten = (v, col = '#fff') => { flash = Math.max(flash, v * (calm ? 0.4 : 1)); flashColor = col }
+  const quad = (w, h, z, uniforms, body) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new THREE.Color(1, 1, 1) }, s: { value: new THREE.Vector2(w, h) }, ...uniforms },
+      vertexShader: 'varying vec2 p; uniform vec2 s; void main(){ p = position.xy*s; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 p; uniform float t, a; uniform vec3 c; uniform vec2 s; ${Object.keys(uniforms).map((k) => `uniform float ${k};`).join('')} ${GLSL} ${body}`
+    }))
+    m.scale.set(w / stage.ppm, h / stage.ppm, 1)
+    m.visible = false
+    m.frustumCulled = false
+    m.renderOrder = z
+    m.u = m.material.uniforms
+    m.at = (x, y) => { m.position.set(stage.snap(x), stage.snap(y), 0); m.visible = true; return m }
+    stage.scene.add(m)
+    return m
+  }
+  const colour = (m, hex) => { m.u.c.value.setStyle(hex, THREE.LinearSRGBColorSpace); return m }
 
-  function burst(x, y, r, tint, n) {
-    // 手繪風爆炸：白閃 → 火球 → 煙，加上衝擊環、放射線與火花
-    add({ k: 'flash', x, y, r: r * 1.25, life: 0.13 })
-    add({ k: 'ring', x, y, r: r * 1.5, life: 0.38, col: '#fff', w: 14 })
-    add({ k: 'ring', x, y, r: r * 1.15, life: 0.5, col: tint[0], w: 9, delay: 0.05 })
-    add({ k: 'rays', x, y, r: r * 1.9, life: 0.22, col: '#fff7d6', rot: rnd(0, 3) })
-    for (let i = 0; i < n; i += 1) {
-      const a = (i / n) * TAU + rnd(-0.3, 0.3)
-      const d = rnd(0.15, 0.62) * r
-      add({ k: 'fire', x: x + Math.cos(a) * d * 0.4, y: y + Math.sin(a) * d * 0.4, vx: Math.cos(a) * d * 5, vy: Math.sin(a) * d * 5 - 40, drag: 5, r: rnd(0.26, 0.46) * r, life: rnd(0.32, 0.55), col: tint })
+  // 推近時不超出場地邊界
+  const focus = (x, y, sec, zoom) => {
+    const half = Math.max(0, (W / 2) * K - (Math.max(210, stage.cam.view * zoom) * stage.vw) / stage.vh / 80)
+    stage.focus(clamp(x, -half, half), Math.max(y, (Math.max(210, stage.cam.view * zoom)) / 80), sec, zoom)
+  }
+  // ---- 固定用的小圖形 ----
+  // 頭上血條：白色殘影慢慢追上
+  const bars = [0, 1].map((i) => colour(quad(56, 8, 34, { hp: { value: 1 }, ghost: { value: 1 } }, `
+    void main(){ vec2 q = floor(p + s*.5); if (q.x < 1. || q.y < 1. || q.x > s.x - 2. || q.y > s.y - 2.) { gl_FragColor = vec4(.05,.03,.12,1.); return; }
+      float u = (q.x - 1.)/(s.x - 3.); vec3 k = hp < .31 ? mix(vec3(1.,.2,.2), vec3(1.,.75,.3), step(0., sin(t*14.))) : c;
+      vec3 o = u <= hp ? (q.y > s.y - 4. ? min(k*1.3 + .22, 1.) : q.y < 2.5 ? k*.62 : k) : u <= ghost ? vec3(1.,.96,.86) : vec3(.17,.1,.28); gl_FragColor = vec4(o, 1.); }`), TINT[i]))
+  // 蓄力條：由綠到紅，刻度標在 25/50/75
+  const charge = [0, 1].map(() => quad(72, 12, 34, { v: { value: 0 } }, `
+    void main(){ vec2 q = floor(p + s*.5); if (q.x < 2. || q.y < 2. || q.x > s.x - 3. || q.y > s.y - 3.) { gl_FragColor = vec4(q.x < 1. || q.y < 1. || q.x > s.x - 2. || q.y > s.y - 2. ? vec3(.05,.03,.12) : vec3(1.,.95,.82), 1.); return; }
+      float u = (q.x - 2.)/(s.x - 5.); vec3 k = u < .5 ? mix(vec3(.35,.9,.4), vec3(1.,.86,.25), u*2.) : mix(vec3(1.,.86,.25), vec3(1.,.22,.2), u*2. - 1.);
+      vec3 o = u <= v ? (q.y > s.y - 5. ? min(k + .3, 1.) : q.y < 4. ? k*.7 : k) : vec3(.14,.08,.24);
+      if (abs(u - v) < .022) o = vec3(1.); if (u > v && (abs(u - .25) < .008 || abs(u - .5) < .008 || abs(u - .75) < .008)) o = vec3(.5,.4,.66); gl_FragColor = vec4(o, 1.); }`))
+  const aims = [0, 1].map((i) => Array.from({ length: 12 }, () => colour(quad(7, 7, 33, { r: { value: 2 } }, 'void main(){ vec2 q = floor(p) + .5; float d = length(q); if (d > r + 1.2) discard; gl_FragColor = d > r ? vec4(vec3(.05,.03,.12)*a, a) : vec4((q.y > .6 ? vec3(1.) : c)*a, a); }'), PALE[i])))
+  // 落點警示圈
+  const rings = Array.from({ length: 14 }, () => quad(96, 34, 22, { k: { value: 0 }, r: { value: 26 } }, `
+    void main(){ vec2 q = floor(p) + .5; float d = length(vec2(q.x, q.y*3.)), g = r*(2. - k); float ang = atan(q.y*3., q.x);
+      if (abs(d - r) < 2.6) { gl_FragColor = vec4(abs(d - r) < 1.4 ? c : vec3(.05,.03,.12), 1.); return; }
+      if (abs(d - g) < 1.6 && fract(ang*1.9 + t*1.2) < .62) { gl_FragColor = vec4(1.,1.,.9,1.); return; }
+      if (d < r && bayer(gl_FragCoord.xy) + .5 < .16 + k*.4) { gl_FragColor = vec4(c*.75, .75); return; } discard; }`))
+  // 光柱：流星要落下的位置
+  const beams = Array.from({ length: 10 }, () => quad(40, 520, 21, { k: { value: 0 } }, 'void main(){ float w = 3. + 15.*(1. - k); float d = abs(floor(p.x) + .5); if (d > w) discard; float n = ditherStep((1. - d/w)*(.22 + .4*k), 5.); if (d < 1. ) n = max(n, .35 + .4*k); if (n <= 0.) discard; gl_FragColor = vec4(c*n, 0.); }'))
+  const shields = [0, 1].map((i) => colour(quad(124, 124, 30, { k: { value: 0 } }, `
+    void main(){ vec2 q = floor(p) + .5; float R = 54.*(.72 + .28*min(1., k*5.)); float d = length(q)/R; if (d > 1.) discard;
+      vec2 h = q/9.; vec2 e = vec2(h.x, h.y*1.1547 + mod(floor(h.x), 2.)*.5); vec2 f = abs(fract(e) - .5); float cell = max(f.x, f.y); float id = hash(floor(e) + floor(t*12.));
+      float v = smoothstep(.45, 1., d)*.75 + step(.42, cell)*.35 + step(.86, id)*.3; v *= 1. - k*.55; if (d > .95) v = 1.2; float sw = fract((q.x + q.y)/120. - t*2.2); if (sw < .12) v += .4;
+      v = ditherStep(min(v, 1.), 5.); if (v <= .05) discard; vec3 o = d > .95 ? vec3(1.) : mix(c, vec3(1.), v*.45); gl_FragColor = vec4(o*v, v*.35); }`), PALE[i]))
+  const arrows = Array.from({ length: 6 }, () => quad(18, 16, 60, {}, 'void main(){ vec2 q = floor(p) + .5; float w = (7.5 - q.y)*.56; float d = abs(q.x) - w; if (d > 0.) discard; gl_FragColor = vec4(d > -1.6 || q.y < -6. ? vec3(.05,.03,.12) : c, 1.); }'))
+  const wind = quad(76, 14, 58, { v: { value: 0 } }, `
+    void main(){ float dir = v < 0. ? -1. : 1.; vec2 q = floor(vec2(p.x*dir, p.y)) + .5; float n = floor(q.x/12. + 2.5); if (n < 0. || n > 4.) discard; float x = q.x - (n - 2.)*12.; float d = abs(x + abs(q.y) - 2.);
+      if (abs(q.y) > 5.6 || d > 3.) discard; bool on = n + .5 < abs(v)*5.; vec3 k = d > 1.9 || abs(q.y) > 4.6 ? vec3(.05,.03,.12) : on ? (fract(t*1.6 - n*.2) < .3 ? vec3(1.) : c) : vec3(.3,.2,.46); gl_FragColor = vec4(k, 1.); }`)
+  colour(wind, '#ffe27a')
+
+  // 砲彈池：同一種圖最多同時出現 9 顆
+  const shellPool = {}
+  const shellSprite = (s) => {
+    const [n, w, h, two] = SHELL[s.kind]
+    const name = two ? n + s.owner : n
+    const list = (shellPool[name] ??= { used: 0, items: [], w, h })
+    if (list.used >= list.items.length) list.items.push(kit.image(art(name), w, h, { z: 41, normal: true }))
+    return list.items[list.used++]
+  }
+  for (const [n, w, h, two] of Object.values(SHELL)) for (const id of two ? [0, 1] : ['']) {
+    const name = n + id
+    if (!shellPool[name]) shellPool[name] = { used: 0, w, h, items: Array.from({ length: n === 'ball' ? 6 : n === 'meteor' ? 8 : 3 }, () => kit.image(art(name), w, h, { z: 41, normal: true }).show(false)) }
+  }
+  const box = kit.image(art('crate'), 56, 52, { z: 6, normal: true }).show(false)
+  const chute = kit.image(art('chute'), 104, 64, { z: 5, normal: true }).show(false)
+  const icons = Object.fromEntries(ICONS.map((n) => [n, kit.image(art(`icon${n}`), 24, 24, { z: 7 }).show(false)]))
+  const flyer = Object.fromEntries(ICONS.map((n) => [n, kit.image(art(`icon${n}`), 24, 24, { z: 45 }).show(false)]))
+  let fly = null
+
+  // 碎塊：會翻滾、彈跳的石頭與木板
+  const debris = Array.from({ length: 48 }, (_, i) => ({ s: i % 6 === 5 ? kit.image(art('wood'), 20, 12, { z: 24, normal: true }).show(false) : kit.image(art(`deb${i % 3}`), 16, 16, { z: 24, normal: true }).show(false), wood: i % 6 === 5, life: 0 }))
+  let debAt = 0
+  function chunk(x, y, vx, vy, { wood = false, tint = arena.look.debris, life = 1.4, scale = 1 } = {}) {
+    for (let i = 0; i < debris.length; i += 1) {
+      const d = debris[debAt = (debAt + 1) % debris.length]
+      if (d.wood !== wood) continue
+      Object.assign(d, { x, y, vx, vy, life, spin: R(-14, 14), rot: R(0, 6) })
+      d.s.u.mul.value.set(...tint)
+      d.s.u.scale.value.set(scale, scale)
+      d.s.show(true)
+      return
     }
-    for (let i = 0; i < n; i += 1) add({ k: 'smoke', x: x + rnd(-0.4, 0.4) * r, y: y + rnd(-0.4, 0.2) * r, vx: rnd(-60, 60), vy: rnd(-130, -40), drag: 1.5, r: rnd(0.18, 0.34) * r, life: rnd(0.6, 1.1), delay: rnd(0.14, 0.3) })
-    for (let i = 0; i < n * 2; i += 1) { const a = rnd(0, TAU); const v = rnd(300, 900); add({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 3, g: 500, r: rnd(3, 6), life: rnd(0.25, 0.6), col: pick(tint) }) }
   }
-  const tintOf = (e) => (e.kind === 'ice' ? ['#ffffff', '#b8f4ff', '#5cc8f5'] : e.by === 1 ? ['#fff6c9', '#7fe0ff', '#3f8cf0'] : ['#fff3b0', '#ffb52e', '#ff5f3a'])
-  function chunks(x, y, r, n) {
-    const cols = [...back.soilColors(), back.grassColors()[1]]
-    for (let i = 0; i < n; i += 1) { const a = rnd(-Math.PI * 0.93, -Math.PI * 0.07); const v = rnd(200, 760); add({ k: 'chunk', x: x + rnd(-0.4, 0.4) * r, y: y - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 1500, r: rnd(4, 13), vr: rnd(-12, 12), rot: rnd(0, 6), life: rnd(0.7, 1.2), col: pick(cols) }) }
+
+  // ---- 爆炸 ----
+  const fireball = fx.pool(14, `
+    void main(){ vec2 q = floor(p) + .5; float r = length(q)/R; float n = fbm(q*.075 + seed + vec2(0., -t*2.2)); float grow = 1. - pow(1. - min(1., t*3.4), 3.);
+      float e = grow*(.6 + n*.62); if (r > e) discard; if (t > .3 && n < (t - .3)*1.12 + .12) discard;
+      float heat = 1.28 - t*1.75 - r/e*.62 + (n - .5)*.9 + bayer(gl_FragCoord.xy)*.12;
+      vec3 k = heat > .72 ? c0 : heat > .42 ? c1 : heat > .16 ? c2 : heat > -.12 ? c3 : heat > -.5 ? vec3(.30,.20,.38) : vec3(.18,.11,.27); gl_FragColor = vec4(k, 1.); }`, { R: 40 })
+  const boomAt = (x, y, r, ramp, life = 0.5, delay = 0) => fireball({ x, y, w: r * 40 * 2.6, ramp, life, R: r * 40, delay })
+  function explosion(x, y, r, ramp, { soil = false, big = 1 } = {}) {
+    boomAt(x, y, r * 0.95, ramp, 0.5 + 0.12 * big)
+    fx.star(x, y, r * 1.5, ramp, { n: 14, life: 0.2 })
+    fx.glow(x, y, r * 2.4, ramp, { life: 0.42, power: 0.9, light: 1.5 })
+    fx.ring(x, y, r * 1.55, 'white', { life: 0.3, thick: 5 })
+    fx.ring(x, y, r * 1.2, ramp, { life: 0.46, thick: 4, delay: 0.06 })
+    for (let i = 0; i < 3 + big * 2; i += 1) { const a = R(0, 2 * PI); boomAt(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.45 + 0.1, r * R(0.3, 0.5), ramp, R(0.34, 0.55), R(0.05, 0.2)) }
+    fx.sparks(x, y, Math.round(10 + 12 * big), ramp, { speed: 9 + 5 * big, life: 0.5, size: 2, g: 12 })
+    for (let i = 0; i < 4 + big * 2; i += 1) fx.puff(x + R(-0.5, 0.5) * r, y + R(-0.2, 0.5) * r, r * R(0.16, 0.3), 'dust', { life: R(0.6, 1.1), vx: R(-0.8, 0.8), vy: R(0.7, 1.8), delay: R(0.18, 0.36) })
+    if (soil) {
+      const n = Math.round(6 + 9 * big)
+      for (let i = 0; i < n; i += 1) { const a = PI / 2 + R(-0.95, 0.95); const v = R(4, 11) * (0.8 + 0.3 * big); chunk(x + R(-0.4, 0.4) * r, y + 0.1, Math.cos(a) * v, Math.sin(a) * v, { scale: R(0.7, 1.2) }) }
+      fx.sparks(x, y, 26 + 20 * big, arena.look.soil, { angle: PI / 2, spread: 0.85, speed: 10 + 3 * big, life: 0.75, g: 22, streak: 0.02, size: 3, drag: 1.2 })
+      fx.crack(x, y - 0.05, r * 2.2, ramp, 0.7)
+    }
   }
-  function drops(x, y, n, v = 620) { for (let i = 0; i < n; i += 1) { const a = rnd(-2.6, -0.54); const s = rnd(0.3, 1) * v; add({ k: 'drop', x: x + rnd(-24, 24), y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 1500, r: rnd(4, 10), life: rnd(0.5, 1) }) } }
-  function stars(x, y, n, cols) { for (let i = 0; i < n; i += 1) { const a = rnd(0, TAU); const v = rnd(120, 460); add({ k: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, drag: 2.5, g: 260, r: rnd(7, 15), vr: rnd(-8, 8), life: rnd(0.45, 0.9), col: pick(cols) }) } }
-  const label = (x, y, text, col, size = 34, life = 0.95) => add({ k: 'text', x, y, vy: -70, drag: 2, text, col, r: size, life })
+  function splash(x, y, k = 1) {
+    const ramp = arena.look.ramp
+    fx.sparks(x, y, Math.round(34 * k), ramp, { angle: PI / 2, spread: 0.55, speed: 11 * k, life: 0.8, g: 20, size: 3, streak: 0.02, drag: 0.8 })
+    fx.ring(x, y, 1.9 * k, ramp, { life: 0.5, squash: 0.25, thick: 5 })
+    fx.ring(x, y, 1.1 * k, ramp, { life: 0.6, squash: 0.25, delay: 0.12 })
+    fx.pillar(x, y - 0.3, 2.6 * k, 1.1 * k, PI / 2, ramp, 0.4)
+    fx.glow(x, y, 1.8, ramp, { life: 0.4, light: 1 })
+  }
+  arena.onBreak = (x, y, name, look) => {
+    const woody = name === 'tree' || name === 'pine'
+    for (let i = 0; i < 9; i += 1) chunk(x + R(-0.5, 0.5), y + R(-1, 1), R(-5, 5), R(3, 9), { wood: woody && i % 2 === 0, tint: woody && i % 2 === 0 ? [1, 1, 1] : look.debris, scale: R(0.8, 1.5) })
+    const c = name === 'tree' ? ['#ffc8e0', '#ff9ac8', '#e070b0', '#a04a90'] : name === 'pine' || name === 'icicle' || name === 'totem' ? FROST : 'dust'
+    for (let i = 0; i < 34; i += 1) fx.dot({ x: x + R(-0.9, 0.9), y: y + R(-0.8, 1.4), vx: R(-3, 3), vy: R(-1, 4), g: 5, drag: 1.4, sway: 5, life: R(0.6, 1.5), size: 3, ramp: c, glow: 0 })
+    fx.dust(x, y - 1, 8, 1.6)
+  }
+
+  const number = (x, y, n, crit) => fx.text(String(n), x + R(-0.15, 0.15), y, { size: crit ? (n >= 30 ? 34 : 27) : 19, top: crit ? '#fff3a0' : '#ffffff', bottom: crit ? '#ff5a2a' : '#8fd0ff', ink: crit ? '#5a0a24' : '#16204a', vy: 4.4, g: 8, life: crit ? 1.05 : 0.8 })
+  const label = (x, y, str, top = '#fff3c0', bottom = '#ffb02a', size = 17) => fx.text(str, x, y, { size, top, bottom, vy: 2.2, g: 2.4, life: 1.1 })
 
   function event(e, sim) {
-    const A = anim[e.id]
+    const S = carts[e.id]?.s
+    const x = e.x === undefined ? 0 : wx(e.x)
+    const y = e.y === undefined ? 0 : wy(e.y)
+    const t = sim.tanks[e.id]
+    const tx = t ? wx(t.x) : 0
+    const ty = t ? wy(t.y) : 0
     switch (e.type) {
-      case 'round': back.round(sim); fx = []; trails.clear(); anim.forEach((a) => Object.assign(a, { hurt: 0, happy: 0, spin: 0, sq: 0, sqv: 0, hp: 100 })); cam.focus = null; break
+      case 'round':
+        arena.round(sim)
+        carts.forEach((c, i) => { c.reset(); hp[i] = 1 })
+        later.length = 0
+        fly = null
+        darkFor = 0
+        Object.assign(stage.cam, { x: 0, y: 6.25, view: 500, ft: 0 }) // 新回合直接看全場
+        for (const d of debris) { d.life = 0; d.s.show(false) }
+        break
       case 'fire': {
-        const big = e.kind === 'mega'
-        A.recoil = 1; A.sqv = -7; A.heat = 1
-        shake(big ? 0.35 : 0.13 + e.power * 0.0008)
-        const tint = tintOf({ kind: e.kind, by: e.id })
-        const ang = Math.atan2(e.dy, e.dx)
-        add({ k: 'muzzle', x: e.x, y: e.y, rot: ang, r: (big ? 120 : 62) + e.power * 0.35, life: 0.14, col: tint })
-        for (let i = 0; i < 9; i += 1) { const a = ang + rnd(-0.55, 0.55); const v = rnd(100, 420); add({ k: 'smoke', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 5, r: rnd(9, 22) * (big ? 1.7 : 1), life: rnd(0.35, 0.7) }) }
-        for (let i = 0; i < 8; i += 1) { const a = ang + rnd(-0.35, 0.35); const v = rnd(400, 900); add({ k: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 4, r: 4, life: rnd(0.15, 0.32), col: pick(tint) }) }
-        const t = sim.tanks[e.id]
-        for (let i = 0; i < 5; i += 1) add({ k: 'smoke', x: t.x - t.face * 30, y: t.y - 6, vx: -t.face * rnd(60, 220), vy: rnd(-60, 0), drag: 4, r: rnd(8, 14), life: rnd(0.3, 0.5) })
+        const k = e.power / 100
+        const big = e.kind === 'mega' ? 1.7 : 1
+        const ramp = e.kind === 'ice' ? FROST : RAMP[e.id]
+        const a = Math.atan2(-e.dy, e.dx)
+        const mx = tx + e.dx * 1.3
+        const my = ty + PIVOT - e.dy * 1.3
+        Object.assign(S, { fire: 0, recoil: 0.6 + k * 0.5, heat: 1 })
+        S.sqv -= 3 + k * 4
+        fx.star(mx, my, (0.75 + k * 0.6) * big, ramp, { n: 9, life: 0.13 })
+        fx.glow(mx, my, (1.5 + k) * big, ramp, { life: 0.2, light: 1.3 })
+        fx.sparks(mx, my, 14 + k * 14, ramp, { angle: a, spread: 0.38, speed: 13 + k * 9, life: 0.26, g: 3, size: 2 })
+        fx.ring(mx, my, (0.7 + k * 0.6) * big, ramp, { life: 0.24, thick: 3 })
+        for (let i = 0; i < 6 * big; i += 1) { const b = a + R(-0.5, 0.5); fx.puff(mx, my, R(0.13, 0.26) * big, 'dust', { life: R(0.35, 0.7), vx: Math.cos(b) * R(1, 4), vy: Math.sin(b) * R(1, 4) + 0.4, delay: R(0, 0.07) }) }
+        fx.dust(tx - t.face * 0.6, ty, 5, 0.8 + k * 0.7)
+        stage.shake(0.12 + k * 0.16 + (big > 1 ? 0.2 : 0))
         break
       }
       case 'boom': {
         const mega = e.kind === 'mega'
-        burst(e.x, e.y, e.r, tintOf(e), mega ? 18 : 10)
-        shake(mega ? 0.8 : e.kind === 'triple' ? 0.2 : 0.32)
-        if (mega) whiten(0.5, '#fff3c4')
-        if (e.soil) chunks(e.x, e.y, e.r, mega ? 40 : 18)
-        if (e.water) drops(e.x, e.y, 26, 800)
-        if (e.kind === 'ice') for (let i = 0; i < 16; i += 1) { const a = rnd(0, TAU); add({ k: 'shard', x: e.x, y: e.y, vx: Math.cos(a) * rnd(200, 600), vy: Math.sin(a) * rnd(200, 600), g: 900, r: rnd(8, 18), rot: a, vr: rnd(-6, 6), life: rnd(0.5, 0.9) }) }
+        const r = e.r * K * (mega ? 1.05 : 0.95)
+        const ramp = e.kind === 'ice' ? FROST : RAMP[e.by]
+        explosion(x, y, r, ramp, { soil: e.soil, big: mega ? 2.6 : e.kind === 'triple' ? 0.5 : 1 })
+        stage.shake(mega ? 0.85 : e.kind === 'triple' ? 0.22 : 0.36)
+        if (e.water) splash(x, y, mega ? 1.6 : 1.1)
+        if (e.kind === 'ice') {
+          for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 2 * PI; fx.bolt(x, y, x + Math.cos(a) * r * 1.3, y + Math.sin(a) * r * 1.1, '#d8fbff', { w: 2, life: 0.2 }) }
+          fx.sparks(x, y, 24, FROST, { speed: 8, life: 0.9, streak: 0, size: 3, g: 9 })
+        }
+        if (mega) {
+          fx.pillar(x, y - 0.4, 7, 2.6, PI / 2, ramp, 0.55)
+          stage.flash(0.45, '#fff0c8')
+          stage.split(3)
+          after(0.09, () => explosion(x - r * 0.6, y + 0.3, r * 0.5, ramp, { big: 0.6 }))
+          after(0.17, () => explosion(x + r * 0.6, y + 0.4, r * 0.5, ramp, { big: 0.6 }))
+        }
         break
       }
       case 'hurt': {
-        A.hurt = 0.45 + e.k * 0.5; A.white = 1; A.sqv = -14 * e.k - 4
-        const foe = anim[e.by]
-        if (foe && e.by !== e.id) foe.happy = 0.8
-        digits(e.x, e.y, e.dmg, e.direct)
-        if (e.direct) { add({ k: 'impact', x: e.x, y: e.y + 30, r: 90 + e.k * 90, life: 0.2, rot: rnd(0, 3) }); stars(e.x, e.y + 20, 9, ['#fff', '#ffe27a', TEAM[e.id].light]); shake(0.18 + e.k * 0.3) }
-        if (e.air) label(e.x, e.y - 74, '空中追擊！', '#8ff0ff')
-        else if (e.rally > 1) label(e.x, e.y - 74, `${e.rally} 次反彈！`, '#ffe27a')
+        const by = e.by >= 0 ? e.by : e.id
+        carts[e.id].hurt(e.k)
+        if (e.by >= 0 && e.by !== e.id) carts[e.by].s.cheer = 0.7
+        number(x, y + 0.75, e.dmg, e.direct)
+        const cy = ty + 0.75
+        fx.sparks(tx, cy, Math.round(8 + e.k * 26), RAMP[by], { speed: 9 + e.k * 9, life: 0.4, size: 2 })
+        stage.light(tx, cy, PALE[by], 3 + e.k * 2, 1.4, 0.2)
+        if (e.direct) {
+          fx.star(tx, cy, 1.5 + e.k * 1.4, 'white', { n: 10, life: 0.17 })
+          fx.star(tx, cy, 1.1 + e.k, RAMP[by], { n: 8, life: 0.26, delay: 0.04 })
+          for (let i = 0; i < 3 + e.k * 5; i += 1) chunk(tx, cy, R(-6, 6), R(3, 9), { tint: e.id ? [0.5, 0.8, 1.6] : [1.6, 0.6, 0.5], scale: 0.7 })
+          stage.shake(0.25 + e.k * 0.4)
+          stage.split(1 + e.k * 2.5)
+          if (e.dmg >= 20) focus(tx, Math.max(4, cy + 1), 0.24, 0.84)
+        }
+        if (e.air) label(x, y + 1.5, '空中追擊！', '#ffffff', '#6fe8ff')
+        else if (e.rally > 1) label(x, y + 1.5, `${e.rally} 次反彈！`)
         break
       }
-      case 'parry':
-        add({ k: 'hex', x: e.x, y: e.y + 20, r: 130, life: 0.4, col: TEAM[e.id].light })
-        add({ k: 'ring', x: e.x, y: e.y + 20, r: 190, life: 0.35, col: '#fff', w: 16 })
-        add({ k: 'rays', x: e.x, y: e.y + 20, r: 260, life: 0.25, col: TEAM[e.id].light, rot: rnd(0, 3) })
-        stars(e.x, e.y + 20, 14, ['#fff', '#ffe27a', TEAM[e.id].light])
-        label(e.x, e.y - 60, e.n > 1 ? `反彈 ×${e.n}` : '反彈！', '#ffe27a', 40 + Math.min(4, e.n) * 6)
-        A.happy = 0.6; A.sqv = 9; shake(0.3); whiten(0.22, TEAM[e.id].light); trails.clear()
+      case 'shield':
+        fx.ring(tx, ty + 0.5, 1.3, RAMP[e.id], { life: 0.22, thick: 3 })
+        stage.light(tx, ty + 0.6, PALE[e.id], 3, 0.8, 0.25)
+        S.sqv += 3
         break
+      case 'block':
+        label(tx, ty + 2.3, '擋下！', '#ffffff', PALE[e.id])
+        fx.ring(tx, ty + 0.5, 1.6, 'white', { life: 0.25, thick: 4 })
+        fx.sparks(tx, ty + 0.6, 12, RAMP[e.id], { from: 1, speed: 6 })
+        break
+      case 'parry': {
+        const n = Math.min(4, e.n)
+        fx.star(x, y, 1.9 + n * 0.25, 'white', { n: 12, life: 0.2 })
+        fx.ring(x, y, 2.5 + n * 0.3, 'gold', { life: 0.35, thick: 6 })
+        fx.ring(x, y, 1.7, RAMP[e.id], { life: 0.45, thick: 4, delay: 0.05 })
+        fx.slash(tx, ty + 0.6, { from: -70, to: 110, r: 1.9, width: 0.7, ramp: RAMP[e.id], facing: t.face, life: 0.24 })
+        fx.sparks(x, y, 24 + n * 6, 'gold', { angle: t.face > 0 ? 0.6 : PI - 0.6, spread: 0.8, speed: 16, life: 0.4 })
+        fx.glow(x, y, 3, RAMP[e.id], { life: 0.35, light: 1.6 })
+        label(tx, ty + 2.5, e.n > 1 ? `反彈 ×${e.n}` : '反彈！', '#ffffff', '#ffc83a', 20 + n * 3)
+        S.cheer = 0.6
+        S.sqv += 7
+        stage.shake(0.34)
+        stage.split(2)
+        focus(tx + t.face, Math.max(4, ty + 1.4), 0.3, 0.78)
+        break
+      }
       case 'clash':
-        add({ k: 'flash', x: e.x, y: e.y, r: 130, life: 0.14 })
-        add({ k: 'impact', x: e.x, y: e.y, r: 190, life: 0.24, rot: rnd(0, 3) })
-        for (const id of [0, 1]) add({ k: 'ring', x: e.x + (id ? 14 : -14), y: e.y, r: 150, life: 0.45, col: TEAM[id].main, w: 12, delay: id * 0.05 })
-        stars(e.x, e.y, 18, ['#fff', '#ffe27a', TEAM[0].main, TEAM[1].main])
-        label(e.x, e.y - 50, e.crush ? '輾過去！' : '對撞！', '#fff', 42); shake(0.34); break
-      case 'shield': A.sqv = 5; break
-      case 'block': { const t = sim.tanks[e.id]; label(t.x, t.y - 120, '擋下！', '#c4f3ff'); break }
-      case 'land': A.sqv = -13 * e.k; for (let i = 0; i < 4 + e.k * 9; i += 1) add({ k: 'smoke', x: e.x + rnd(-24, 24), y: e.y - 3, vx: rnd(-160, 160), vy: rnd(-70, 0), drag: 4, r: rnd(6, 13), life: rnd(0.25, 0.5) }); break
-      case 'splash': drops(e.x, e.y, 34, 900); add({ k: 'ring', x: e.x, y: e.y, r: 110, life: 0.5, col: '#fff', w: 8, flat: 0.3 }); shake(0.2); break
+        fx.star(x, y, 2.3, 'white', { n: 16, life: 0.2 })
+        explosion(x - 0.25, y, 0.95, 'fire', { big: 0.6 })
+        explosion(x + 0.25, y, 0.95, 'ice', { big: 0.6 })
+        for (let i = 0; i < 6; i += 1) { const a = (i / 6) * 2 * PI + 0.4; fx.bolt(x, y, x + Math.cos(a) * 2, y + Math.sin(a) * 2, i % 2 ? '#8fe9ff' : '#ffd45a', { life: 0.18 }) }
+        label(x, y + 1.3, e.crush ? '輾過去！' : '對撞！', '#ffffff', '#ffc83a', 22)
+        stage.shake(0.42)
+        stage.split(2.5)
+        break
+      case 'land':
+        S.sqv -= 9 * e.k + 1
+        fx.dust(x, y, Math.round(4 + e.k * 9), 0.7 + e.k)
+        if (e.k > 0.5) stage.shake(0.2 * e.k)
+        break
+      case 'splash': splash(x, y, 1.25); stage.shake(0.3); break
+      case 'drill': fx.sparks(x, y, 18, arena.look.soil, { angle: PI / 2, spread: 0.8, speed: 9, life: 0.5, size: 3, g: 18 }); break
       case 'crate':
-        burst(e.x, e.y, 60, ['#fff', '#ffe27a', '#ffb52e'], 5); stars(e.x, e.y, 16, ['#fff', '#ffe27a', '#ff86b3', '#8fe9ff'])
-        for (let i = 0; i < 9; i += 1) add({ k: 'chunk', x: e.x, y: e.y, vx: rnd(-360, 360), vy: rnd(-460, 60), g: 1100, r: rnd(7, 13), vr: rnd(-9, 9), life: 0.9, col: pick(['#d99a5b', '#a9673f', '#ff6f9c']) })
-        add({ k: 'orb', x: e.x, y: e.y, to: e.id, kind: e.kind, life: 0.55 }); A.happy = 1.1; break
-      case 'peak': A.heat = 1; break
-      case 'frozen': { const t = sim.tanks[e.id]; label(t.x, t.y - 130, '結冰！', '#8fe9ff', 38); break }
-      case 'thaw': { const t = sim.tanks[e.id]; for (let i = 0; i < 12; i += 1) add({ k: 'shard', x: t.x + rnd(-30, 30), y: t.y - rnd(10, 90), vx: rnd(-260, 260), vy: rnd(-360, -60), g: 1100, r: rnd(8, 16), rot: rnd(0, 6), vr: rnd(-8, 8), life: 0.7 }); break }
-      case 'gaugeFull': { const t = sim.tanks[e.id]; add({ k: 'ring', x: t.x, y: t.y - 40, r: 130, life: 0.5, col: '#ffe27a', w: 12 }); label(t.x, t.y - 130, '必殺就緒！', '#ffe27a', 38, 1.2); break }
-      case 'super': {
-        const t = sim.tanks[e.id]
-        A.happy = 1.6; cam.focus = { x: t.x, y: t.y - 60, z: 1.45 }; cam.hold = 0.62; whiten(0.45, TEAM[e.id].light)
-        for (let i = 0; i < 3; i += 1) add({ k: 'ring', x: t.x, y: t.y - 50, r: 260, life: 0.5, col: TEAM[e.id].light, w: 14, delay: i * 0.13 })
-        stars(t.x, t.y - 60, 26, ['#fff', '#ffe27a', TEAM[e.id].light]); break
+        fx.star(x, y, 1.5, 'gold', { n: 12, life: 0.22 })
+        fx.ring(x, y, 1.8, 'gold', { life: 0.4 })
+        fx.glow(x, y, 2.2, 'gold', { life: 0.4, light: 1.3 })
+        fx.sparks(x, y, 26, 'gold', { speed: 9, life: 0.6, g: 10 })
+        for (let i = 0; i < 9; i += 1) chunk(x, y, R(-6, 6), R(1, 7), { wood: true, tint: [1, 1, 1] })
+        fly = { x, y, id: e.id, kind: e.kind, t: 0 }
+        S.cheer = 1
+        break
+      case 'peak': S.heat = 1; fx.glow(S.tipX, S.tipY, 0.9, RAMP[e.id], { life: 0.15 }); fx.ring(S.tipX, S.tipY, 0.6, RAMP[e.id], { life: 0.2, thick: 2 }); break
+      case 'frozen': label(tx, ty + 2.5, '結冰！', '#ffffff', '#6fd0ff', 20); fx.ring(tx, ty + 0.8, 1.7, FROST, { life: 0.4 }); break
+      case 'thaw':
+        fx.star(tx, ty + 0.8, 1.3, FROST, { life: 0.18 })
+        for (let i = 0; i < 9; i += 1) chunk(tx + R(-0.6, 0.6), ty + R(0.3, 1.4), R(-5, 5), R(2, 7), { tint: [0.8, 1.5, 2], scale: R(0.7, 1.3) })
+        break
+      case 'gaugeFull':
+        fx.ring(tx, ty + 0.8, 1.9, 'gold', { life: 0.5, thick: 5 })
+        fx.pillar(tx, ty - 0.1, 3.4, 1.4, PI / 2, 'gold', 0.45)
+        label(tx, ty + 2.5, '必殺就緒！', '#ffffff', '#ffc83a', 20)
+        break
+      case 'super':
+        darkFor = 1.15
+        S.super = 1.25
+        focus(tx, Math.max(3.4, ty + 1.3), 0.8, 0.6)
+        stage.flash(0.4, PALE[e.id])
+        fx.pillar(tx, ty - 0.2, 12, 2.6, PI / 2, RAMP[e.id], 0.95)
+        fx.ring(tx, ty + 0.8, 3.4, RAMP[e.id], { life: 0.5, thick: 6 })
+        fx.ring(tx, ty + 0.1, 3.6, 'white', { life: 0.6, squash: 0.25, thick: 5, delay: 0.1 })
+        fx.glow(tx, ty + 0.9, 4.4, RAMP[e.id], { life: 1, light: 1.6 })
+        for (let i = 0; i < 6; i += 1) after(0.1 + i * 0.12, () => { const a = R(0, 2 * PI); fx.bolt(tx + Math.cos(a) * 2, ty + 3 + R(0, 2), tx + R(-0.5, 0.5), ty + 0.5, PALE[e.id], { life: 0.16 }); fx.ring(tx, ty + 0.8, 2.2, RAMP[e.id], { life: 0.3 }) })
+        break
+      case 'ko': {
+        stage.shake(1)
+        stage.flash(0.75)
+        stage.split(3)
+        focus(tx, Math.max(3.6, ty + 1.6), 1, 0.66)
+        darkFor = 0.5
+        explosion(tx, ty + 0.7, 2.4, 'fire', { big: 2.6 })
+        fx.pillar(tx, ty - 0.2, 9, 3, PI / 2, RAMP[1 - e.id], 0.7)
+        for (let i = 0; i < 14; i += 1) chunk(tx, ty + 0.8, R(-9, 9), R(4, 13), { tint: e.id ? [0.5, 0.8, 1.6] : [1.6, 0.6, 0.5], scale: R(0.8, 1.5), life: 2 })
+        for (let i = 1; i < 7; i += 1) after(i * 0.13, () => { const c = carts[e.id].s; explosion(c.x + R(-0.9, 0.9), c.y + R(0.2, 1.6), R(0.6, 1), pick(['fire', 'gold']), { big: 0.4 }) })
+        break
       }
-      case 'ko':
-        burst(e.x, e.y, 170, ['#fff', '#ffe27a', TEAM[e.id].main], 18); stars(e.x, e.y, 30, ['#fff', '#ffe27a', TEAM[e.id].light])
-        shake(1); whiten(0.7); cam.focus = { x: e.x, y: e.y - 40, z: 1.4 }; cam.hold = 0.9; break
-      case 'roundEnd': if (e.winner >= 0) anim[e.winner].happy = 9; break
+      case 'roundEnd': if (e.winner >= 0) carts[e.winner].s.cheer = 9; break
       default:
     }
   }
 
-  function digits(x, y, n, crit) {
-    const text = String(n)
-    const size = crit ? 58 : 42
-    // 逐位彈出，直擊用暖色、爆風用白藍
-    ;[...text].forEach((ch, i) => add({ k: 'digit', x: x + (i - (text.length - 1) / 2) * size * 0.62 + rnd(-10, 10), y: y - 36 + (i % 2 ? 4 : -3), vy: -52, text: ch, crit, r: size, life: crit ? 1.05 : 0.8, delay: i * 0.045 }))
+  const hp = [1, 1]
+  const pos = [{ x: 0, y: 0 }, { x: 0, y: 0 }]
+  arena.overlay = (x, y) => {
+    // 風向指示固定在畫面上方
+    if (!wind.on) { wind.visible = false; return }
+    wind.at(x, y + stage.vh / 80 - 1.75)
   }
 
-  function drawFx(p, sim) {
-    const u = p.t / p.life
-    c.save()
-    if (p.k === 'orb') {
-      const t = sim.tanks[p.to]
-      const e = u * u
-      c.translate(p.x + (t.x - p.x) * e, p.y + (t.y - 60 - p.y) * e - Math.sin(u * Math.PI) * 90)
-      drawIcon(c, p.kind, 22 + Math.sin(u * Math.PI) * 14); c.restore(); return
-    }
-    c.translate(p.x, p.y)
-    switch (p.k) {
-      case 'flash': c.beginPath(); c.arc(0, 0, p.r * (0.6 + u * 0.4), 0, TAU); c.fillStyle = '#fff'; c.globalAlpha = 1 - u * u; c.fill(); break
-      case 'ring': if (p.flat) c.scale(1, p.flat); c.beginPath(); c.arc(0, 0, p.r * easeOut(u), 0, TAU); c.lineWidth = p.w * (1 - u) + 0.5; c.strokeStyle = p.col; c.globalAlpha = 1 - u * 0.4; c.stroke(); break
-      case 'rays': c.rotate(p.rot); c.fillStyle = p.col; c.globalAlpha = 1 - u; c.beginPath(); for (let i = 0; i < 12; i += 1) { const a = (i / 12) * TAU; const len = p.r * (i % 2 ? 0.65 : 1) * (0.5 + 0.5 * easeOut(u)); const w = 0.07 * (1 - u); c.moveTo(Math.cos(a - w) * p.r * 0.3 * u, Math.sin(a - w) * p.r * 0.3 * u); c.lineTo(Math.cos(a) * len, Math.sin(a) * len); c.lineTo(Math.cos(a + w) * p.r * 0.5, Math.sin(a + w) * p.r * 0.5) } c.fill(); break
-      case 'impact': c.rotate(p.rot); star(c, 0, 0, p.r * (0.55 + easeOut(u) * 0.45), p.r * 0.3 * (1 - u * 0.5), 8); c.globalAlpha = 1 - u * u; ink(c, 9); c.fillStyle = '#fff6c9'; c.fill(); break
-      case 'fire': {
-        const s = p.r * (u < 0.25 ? 0.6 + u * 1.6 : 1.33 * (1 - (u - 0.25) / 0.75))
-        if (s <= 0.5) break
-        c.beginPath(); c.arc(0, 0, s, 0, TAU); c.lineWidth = 3.5; c.strokeStyle = mixHex(p.col[2], '#3a1040', 0.6); c.globalAlpha = 0.95; c.stroke(); c.fillStyle = p.col[2]; c.fill()
-        c.beginPath(); c.arc(-s * 0.12, -s * 0.16, s * 0.72, 0, TAU); c.fillStyle = p.col[1]; c.fill()
-        c.beginPath(); c.arc(-s * 0.2, -s * 0.28, s * 0.4, 0, TAU); c.fillStyle = p.col[0]; c.fill(); break
-      }
-      case 'smoke': { const s = p.r * (0.6 + easeOut(u) * 0.7); c.globalAlpha = 0.85 * (1 - u); c.beginPath(); c.arc(0, 0, s, 0, TAU); c.fillStyle = '#cdbfd0'; c.fill(); c.beginPath(); c.arc(-s * 0.15, -s * 0.2, s * 0.75, 0, TAU); c.fillStyle = '#fff8f2'; c.fill(); break }
-      case 'spark': c.rotate(Math.atan2(p.vy, p.vx)); c.beginPath(); c.moveTo(-p.r * 5 * (1 - u), 0); c.lineTo(0, -p.r * 0.5); c.lineTo(p.r, 0); c.lineTo(0, p.r * 0.5); c.fillStyle = p.col; c.globalAlpha = 1 - u * u; c.fill(); break
-      case 'chunk': c.rotate(p.rot); c.globalAlpha = Math.min(1, (1 - u) * 4); c.beginPath(); c.moveTo(-p.r, -p.r * 0.6); c.lineTo(p.r * 0.5, -p.r); c.lineTo(p.r, p.r * 0.5); c.lineTo(-p.r * 0.4, p.r); c.closePath(); c.fillStyle = p.col; c.fill(); ink(c, 3); break
-      case 'shard': c.rotate(p.rot); c.globalAlpha = Math.min(1, (1 - u) * 3); c.beginPath(); c.moveTo(p.r, 0); c.lineTo(0, p.r * 0.4); c.lineTo(-p.r * 0.6, 0); c.lineTo(0, -p.r * 0.4); c.closePath(); c.fillStyle = '#d6f8ff'; c.fill(); ink(c, 2.6, '#3f8cc9'); break
-      case 'drop': c.rotate(Math.atan2(p.vy, p.vx)); c.globalAlpha = Math.min(1, (1 - u) * 3); c.beginPath(); c.moveTo(-p.r * 2, 0); c.quadraticCurveTo(p.r, -p.r * 1.3, p.r, 0); c.quadraticCurveTo(p.r, p.r * 1.3, -p.r * 2, 0); c.fillStyle = '#bff0ff'; c.fill(); break
-      case 'star': c.rotate(p.rot); { const s = p.r * Math.min(1, (1 - u) * 2.2); star(c, 0, 0, s, s * 0.45); ink(c, 4); c.fillStyle = p.col; c.fill() } break
-      case 'hex': c.rotate(u * 0.8); c.globalAlpha = 1 - u; c.beginPath(); for (let i = 0; i < 6; i += 1) c.lineTo(Math.cos(i * TAU / 6) * p.r * easeOut(u), Math.sin(i * TAU / 6) * p.r * easeOut(u)); c.closePath(); c.fillStyle = p.col; c.fill(); ink(c, 10, '#fff'); break
-      case 'muzzle': c.rotate(p.rot); c.globalAlpha = 1 - u * u; for (const [s, col] of [[1, p.col[2]], [0.74, p.col[1]], [0.48, p.col[0]]]) { const r = p.r * s * (0.7 + u * 0.4); c.beginPath(); c.moveTo(-6, 0); c.lineTo(r * 0.3, -r * 0.42); c.lineTo(r * 0.42, -r * 0.16); c.lineTo(r * 0.8, -r * 0.3); c.lineTo(r * 0.75, -r * 0.08); c.lineTo(r * 1.25, 0); c.lineTo(r * 0.75, r * 0.08); c.lineTo(r * 0.8, r * 0.3); c.lineTo(r * 0.42, r * 0.16); c.lineTo(r * 0.3, r * 0.42); c.closePath(); if (s === 1) ink(c, 6); c.fillStyle = col; c.fill() } break
-      case 'leaf': c.rotate(p.rot + Math.sin(time * 3 + p.r) * 0.7); c.globalAlpha = Math.min(1, u * 6, (1 - u) * 4); c.beginPath(); c.moveTo(-p.r, 0); c.quadraticCurveTo(0, -p.r * 0.8, p.r, 0); c.quadraticCurveTo(0, p.r * 0.8, -p.r, 0); c.fillStyle = p.col; c.fill(); break
-      case 'text': case 'digit': {
-        const pop = u < 0.12 ? 0.4 + (u / 0.12) * 0.95 : u < 0.22 ? 1.35 - ((u - 0.12) / 0.1) * 0.35 : 1
-        c.scale(pop, pop); c.globalAlpha = Math.min(1, (1 - u) * 3.5)
-        c.font = FONT.replace('{}', p.r); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'
-        c.lineWidth = p.r * 0.3; c.strokeStyle = INK; c.strokeText(p.text, 0, 0)
-        if (p.k === 'digit') { c.lineWidth = p.r * 0.13; c.strokeStyle = '#fff'; c.strokeText(p.text, 0, 0); const g = c.createLinearGradient(0, -p.r / 2, 0, p.r / 2); g.addColorStop(0, p.crit ? '#ffe75c' : '#e3fbff'); g.addColorStop(1, p.crit ? '#ff4a2e' : '#5aa8ff'); c.fillStyle = g } else c.fillStyle = p.col
-        c.fillText(p.text, 0, 0); break
-      }
-      default:
-    }
-    c.restore()
-  }
-
-  function reticle(x, y, id, u, big) {
-    const col = TEAM[id].main
-    const r = (big ? 62 : 40) * (0.85 + 0.15 * Math.sin(time * 14))
-    c.save(); c.translate(x, y - 3); c.scale(1, 0.34)
-    c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fillStyle = `rgba(255,70,70,${0.14 + u * 0.3})`; c.fill(); ink(c, 9, INK); ink(c, 5, col)
-    c.beginPath(); c.arc(0, 0, r * (1.7 - u * 0.75), 0, TAU); ink(c, 4, '#fff'); c.restore()
-  }
-
-  function tank(t, sim, dt, a, alpha) {
-    const x = t.px + (t.x - t.px) * alpha
-    const y = t.py + (t.y - t.py) * alpha
-    const slope = t.ground ? Math.atan((sim.topAt(t.x + 22) - sim.topAt(t.x - 22)) / 44) : clamp(t.vx * 0.0006, -0.4, 0.4)
-    a.tilt += (clamp(slope, -0.75, 0.75) - a.tilt) * (1 - Math.exp(-14 * dt))
-    a.sqv += (-a.sq * 260 - a.sqv * 15) * dt
-    a.sq = clamp(a.sq + a.sqv * dt, -0.3, 0.3)
-    a.recoil *= Math.exp(-11 * dt)
-    a.heat = Math.max(0, a.heat - dt * 2.4)
-    a.white = Math.max(0, a.white - dt * 9)
-    a.hurt = Math.max(0, a.hurt - dt)
-    a.happy = Math.max(0, a.happy - dt)
-    a.blink -= dt
-    if (a.blink < -0.12) a.blink = rnd(1.4, 4)
-    a.roll += ((t.x - t.px) / 12) * t.face * (dt / STEP) * 0.5
-    a.swell = t.charging ? t.power / 100 : a.swell * Math.exp(-14 * dt)
-    if (t.ko) a.spin += dt * 9 * -t.face
-    const jitter = t.charging && t.power > 60 ? rnd(-1, 1) * (t.power - 60) * 0.05 : 0
-    const mood = t.ko ? 'ko' : a.hurt > 0 || t.frozen ? 'hurt' : t.charging ? 'aim' : a.happy > 0 ? 'happy' : 'idle'
-
-    if (t.ground) { c.beginPath(); c.ellipse(x, y + 2, 46, 8, a.tilt, 0, TAU); c.fillStyle = 'rgba(40,20,50,.28)'; c.fill() }
+  function drawTank(t, sim, i, dt, alpha) {
+    const x = wx(t.px + (t.x - t.px) * alpha)
+    const y = wy(t.py + (t.y - t.py) * alpha)
+    const slope = t.ground ? -Math.atan((sim.topAt(t.x + 26) - sim.topAt(t.x - 26)) / 52) : clamp(-t.vx * 0.0007, -0.4, 0.4)
+    const c = carts[i]
+    c.update(t, x, y, clamp(slope, -0.7, 0.7), dt, clock, i ? arena.look.shade : 1)
+    pos[i] = { x, y }
+    const s = c.s
     if (t.gauge >= 100 && !t.ko) {
-      c.save(); c.translate(x, y - 46); c.rotate(time * 0.9); c.globalAlpha = 0.5 + Math.sin(time * 9) * 0.15; star(c, 0, 0, 100, 62, 9, 0); c.fillStyle = '#ffe27a'; c.fill(); c.restore()
-      if (Math.random() < dt * 20) add({ k: 'star', x: x + rnd(-46, 46), y: y - rnd(0, 30), vy: rnd(-160, -80), r: rnd(5, 10), vr: 4, life: 0.6, col: '#ffe27a' })
+      stage.light(x, y + 0.8, '#ffd45a', 2.6, 0.45 + 0.15 * Math.sin(clock * 9))
+      if (Math.random() < dt * 40) fx.dot({ x: x + R(-1, 1), y: y + R(0, 0.5), vy: R(2, 5), life: R(0.3, 0.6), size: 3, ramp: 'gold', glow: 0.6 })
     }
-    c.save()
-    c.translate(x + jitter, y - (t.ko ? 34 : 0)); c.rotate(t.ko ? a.spin : a.tilt); c.translate(0, t.ko ? 34 : 0)
-    c.scale(t.face * (1 - a.sq * 0.9), 1 + a.sq)
-    const art = { time, mood, blink: a.blink < 0, move: t.moving * t.face, bob: Math.sin(time * (t.moving ? 17 : 3.4)) * (t.moving ? 2.4 : 1.8), sway: Math.sin(time * 2.2) * 0.04 + (t.moving ? t.moving * t.face * 0.09 : 0) + (mood === 'happy' ? Math.sin(time * 15) * 0.13 : 0), angle: (t.angle * Math.PI) / 180, recoil: a.recoil, swell: a.swell, roll: a.roll, heat: Math.max(a.heat, a.swell * 0.8) }
-    drawCart(c, t.id, art)
-    c.restore()
-    if (a.white > 0.35 || t.frozen > 0) {
-      // 受擊閃白、結冰：蓋一塊圓形色塊
-      c.save(); c.translate(x, y - 46)
-      if (t.frozen > 0) { c.beginPath(); for (let i = 0; i < 9; i += 1) { const an = (i / 9) * TAU; const r = i % 2 ? 56 : 68; c.lineTo(Math.cos(an) * r, Math.sin(an) * r) } c.closePath(); c.fillStyle = 'rgba(170,238,255,.55)'; c.fill(); ink(c, 4, 'rgba(255,255,255,.95)'); c.beginPath(); c.moveTo(-34, -26); c.lineTo(-14, -44); c.moveTo(-34, -10); c.lineTo(-4, -38); ink(c, 5, 'rgba(255,255,255,.8)') } else { c.globalAlpha = 0.65; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(0, 0, 8, 0, 0, 74); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 74, 0, TAU); c.fill() }
-      c.restore()
+    if (t.charging) {
+      const k = t.power / 100
+      if (Math.random() < dt * (18 + k * 60)) fx.gather(s.tipX, s.tipY, RAMP[i], 0.7 + k * 0.7)
+      stage.light(s.tipX, s.tipY, PALE[i], 1.2 + k * 2, 0.4 + k * 0.6)
+      if (k > 0.75 && Math.random() < dt * 20) { const a = R(0, 2 * PI); fx.bolt(s.tipX, s.tipY, s.tipX + Math.cos(a) * 0.8, s.tipY + Math.sin(a) * 0.8, PALE[i], { w: 1.5, life: 0.08 }) }
     }
-    if (!t.ko) {
-      // 頭上的血條，白色殘影會慢慢追上
-      a.hp += (t.hp - a.hp) * (t.hp > a.hp ? 1 : 1 - Math.exp(-(a.hurt > 0.15 ? 0 : 7) * dt))
-      const w = 92
-      c.save(); c.translate(x - w / 2, y - 158)
-      c.beginPath(); c.roundRect(-4, -4, w + 8, 20, 10); c.fillStyle = TEAM[t.id].line; c.fill()
-      c.beginPath(); c.roundRect(0, 0, w, 12, 6); c.clip()
-      c.fillStyle = 'rgba(20,8,30,.5)'; c.fillRect(0, 0, w, 12)
-      c.fillStyle = '#fff'; c.fillRect(0, 0, (w * a.hp) / RULES.hp, 12)
-      const g = c.createLinearGradient(0, 0, 0, 12); const low = t.hp <= 30
-      g.addColorStop(0, low ? '#ff9a7a' : TEAM[t.id].light); g.addColorStop(1, low ? '#ff3a3a' : TEAM[t.id].main)
-      c.fillStyle = g; c.fillRect(0, 0, (w * t.hp) / RULES.hp, 12)
-      c.restore()
-    }
-    if (t.shieldT > 0) {
-      const u = 1 - t.shieldT / RULES.shield
-      c.save(); c.translate(x, y - RULES.tankH); const r = RULES.shieldR * (0.8 + 0.2 * easeOut(Math.min(1, u * 4)))
-      c.beginPath(); c.arc(0, 0, r + 8, 0, TAU); const g = c.createRadialGradient(0, 0, r * 0.4, 0, 0, r + 8); g.addColorStop(0, 'rgba(255,255,255,.05)'); g.addColorStop(1, t.id ? 'rgba(120,215,255,.75)' : 'rgba(255,170,205,.75)'); c.fillStyle = g; c.globalAlpha = 1 - u * 0.5; c.fill(); ink(c, 7, '#fff')
-      c.beginPath(); c.arc(0, 0, r - 8, time * 9, time * 9 + 1.5); ink(c, 6, '#fff'); c.restore()
-    }
-  }
+    if (t.ko && Math.random() < dt * 30) fx.puff(x, y + 0.6, R(0.15, 0.32), 'dust', { life: 0.7, vy: 0.8 })
+    if (t.hp <= 30 && !t.ko && Math.random() < dt * 7) fx.puff(x - t.face * 0.7, y + 1, R(0.1, 0.2), 'dust', { life: 0.8, vy: 1.3, vx: sim.wind * 0.01 })
+    if (t.moving && t.ground && Math.random() < dt * 16) fx.dust(x - t.moving * 0.7, y, 1, 0.5)
 
-  function aimGuide(t, sim) {
-    if (t.ko || sim.phase !== 'fight') return
-    const p = t.charging ? t.power : 45
+    const bar = bars[i]
+    const now = t.hp / RULES.hp
+    hp[i] = now > hp[i] ? now : hp[i] + (now - hp[i]) * (1 - Math.exp(-(s.hurt < 0.35 ? 0 : 6) * dt))
+    bar.visible = !t.ko
+    if (!t.ko) bar.at(x, y + (i ? 2.32 : 2.18))
+    bar.u.hp.value = now
+    bar.u.ghost.value = hp[i]
+    bar.u.t.value = clock
+    const ch = charge[i]
+    ch.visible = t.charging
+    if (t.charging) { ch.at(x, y - 0.42); ch.u.v.value = t.power / 100 }
+
+    const sh = shields[i]
+    sh.visible = t.shieldT > 0
+    if (t.shieldT > 0) { sh.at(x, y + 0.5); sh.u.k.value = 1 - t.shieldT / RULES.shield; sh.u.t.value = clock }
+
+    // 前段彈道提示，後半段要靠經驗
+    const show = sim.phase === 'fight' && !t.ko && !t.frozen
     const m = muzzle(t)
-    const v = speedOf(p) * (t.ammo?.kind === 'mega' ? 0.95 : 1)
-    let x = m.x; let y = m.y; let vx = m.dx * v; let vy = m.dy * v
-    // 只畫出前段彈道，後半段要靠經驗
-    const n = t.charging ? 11 : 5
-    for (let i = 0; i < n; i += 1) {
-      for (let j = 0; j < 7; j += 1) { vy += RULES.gravity * STEP; vx += sim.wind * STEP; x += vx * STEP; y += vy * STEP }
-      const r = 6.5 * (1 - i / (n + 3))
-      c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = t.charging ? '#fff' : 'rgba(255,255,255,.75)'; ink(c, 4, t.charging ? INK : 'rgba(58,36,64,.5)'); c.fill()
-    }
-    if (!t.charging) return
-    // 蓄力條：貼在砲車下方
-    const bw = 104
-    c.save(); c.translate(t.x - bw / 2, t.y + 18)
-    c.beginPath(); c.roundRect(-4, -4, bw + 8, 20, 10); c.fillStyle = INK; c.fill()
-    c.beginPath(); c.roundRect(0, 0, Math.max(10, (bw * t.power) / 100), 12, 6)
-    const g = c.createLinearGradient(0, 0, bw, 0); g.addColorStop(0, '#8ff07a'); g.addColorStop(0.55, '#ffe04a'); g.addColorStop(1, '#ff4a3a'); c.fillStyle = g; c.fill()
-    for (const q of [25, 50, 75]) { c.fillStyle = 'rgba(58,36,64,.55)'; c.fillRect((bw * q) / 100 - 1, 0, 2, 12) }
-    c.restore()
+    const v = speedOf(t.charging ? t.power : 45) * (t.ammo?.kind === 'mega' ? 0.95 : 1)
+    let ax = m.x, ay = m.y, avx = m.dx * v, avy = m.dy * v
+    const n = t.charging ? 11 : 6
+    aims[i].forEach((d, j) => {
+      d.visible = false
+      if (!show || j > n) return
+      if (j) {
+        d.at(wx(ax), wy(ay))
+        d.u.r.value = j < 4 ? 2.6 : j < 8 ? 2 : 1.2
+        d.u.a.value = t.charging ? 1 : 0.8
+      }
+      for (let q = 0; q < 7; q += 1) { avy += RULES.gravity * STEP; avx += sim.wind * STEP; ax += avx * STEP; ay += avy * STEP }
+    })
   }
 
-  function crate(k, sim) {
-    const sw = Math.sin(k.t * 1.9) * 0.1
-    c.save(); c.translate(k.x, k.y); c.rotate(sw + sim.wind * 0.0012)
-    c.save(); c.globalAlpha = 0.35 + Math.sin(time * 5) * 0.1; c.rotate(time * 0.5); star(c, 0, 0, 86, 46, 10); c.fillStyle = '#fff3b0'; c.fill(); c.restore()
-    c.beginPath(); c.moveTo(-22, -20); c.lineTo(-30, -62); c.moveTo(22, -20); c.lineTo(30, -62); c.moveTo(0, -24); c.lineTo(0, -62); ink(c, 3)
-    c.beginPath(); c.moveTo(-54, -62); c.quadraticCurveTo(-50, -132, 0, -134); c.quadraticCurveTo(50, -132, 54, -62); c.quadraticCurveTo(36, -76, 18, -62); c.quadraticCurveTo(0, -76, -18, -62); c.quadraticCurveTo(-36, -76, -54, -62); c.closePath(); c.fillStyle = '#ff6f7f'; c.fill()
-    c.save(); c.clip(); c.fillStyle = '#fff6ea'; c.beginPath(); c.moveTo(0, -136); c.quadraticCurveTo(-26, -110, -18, -56); c.lineTo(18, -56); c.quadraticCurveTo(26, -110, 0, -136); c.fill(); c.restore()
-    c.beginPath(); c.moveTo(-54, -62); c.quadraticCurveTo(-50, -132, 0, -134); c.quadraticCurveTo(50, -132, 54, -62); c.quadraticCurveTo(36, -76, 18, -62); c.quadraticCurveTo(0, -76, -18, -62); c.quadraticCurveTo(-36, -76, -54, -62); c.closePath(); ink(c, 5)
-    c.beginPath(); c.roundRect(-32, -28, 64, 58, 9); c.fillStyle = '#e8a862'; c.fill(); ink(c, 5)
-    c.fillStyle = '#a9673f'; c.fillRect(-29, -25, 58, 9); c.fillRect(-29, 18, 58, 9)
-    c.beginPath(); c.arc(0, 1, 21, 0, TAU); c.fillStyle = '#fff8ee'; c.fill(); ink(c, 3.4); c.translate(0, 1); drawIcon(c, k.kind, 13)
-    c.restore()
+  const last = new Map()
+  function drawShells(sim, dt, alpha) {
+    for (const p of Object.values(shellPool)) p.used = 0
+    let arrow = 0
+    const alive = new Set()
+    const ceil = stage.cam.y + stage.vh / 80
+    for (const s of sim.shells) {
+      alive.add(s.id)
+      const x = wx(s.px + (s.x - s.px) * alpha)
+      const y = wy(s.py + (s.y - s.py) * alpha)
+      const p = shellSprite(s)
+      const ang = Math.atan2(-s.vy, s.vx)
+      p.show(true).at(x, y)
+      const spin = s.kind === 'drill' ? ang : s.kind === 'mega' ? Math.sin(clock * 9) * 0.25 : -Math.sign(s.vx) * clock * (s.kind === 'ice' ? 8 : 14)
+      p.u.rot.value = Math.round(spin / (PI / 8)) * (PI / 8)
+      if (s.kind === 'drill') p.u.rot.value = Math.round(ang / (PI / 16)) * (PI / 16)
+      const size = s.kind === 'triple' ? 0.8 : 1
+      p.u.scale.value.set(size, size)
+      p.edge('#ffe27a', s.rally ? 1 : 0)
+      const ramp = s.kind === 'ice' ? FROST : s.rally > 1 ? 'gold' : TRAIL[s.owner]
+      const r = s.r * K
+      stage.light(x, y, PALE[s.owner], 1.6 + r * 4, 0.75)
+      // 拖尾：沿路徑每 5 像素留一顆，速度快也不會斷
+      const o = last.get(s.id) ?? { x, y }
+      const d = Math.hypot(x - o.x, y - o.y)
+      if (dt > 0) {
+        const n = Math.min(14, Math.ceil(d / 0.12))
+        for (let i = 0; i < n; i += 1) {
+          const u = i / n
+          fx.dot({ x: o.x + (x - o.x) * u + R(-0.4, 0.4) * r, y: o.y + (y - o.y) * u + R(-0.4, 0.4) * r, vx: R(-0.3, 0.3), vy: R(-0.2, 0.5), life: R(0.16, 0.36) * (s.kind === 'mega' ? 1.5 : 1), size: r * 40 * (s.kind === 'mega' ? 1.1 : 1.15) * R(0.45, 1), ramp, glow: 0.3 })
+        }
+        if (Math.random() < dt * 12) fx.puff(x, y, r * R(0.5, 0.9), 'dust', { life: 0.5, vy: 0.3 })
+        last.set(s.id, { x, y })
+      }
+      if (s.digging) fx.sparks(x, wy(sim.topAt(s.x)), 2, arena.look.soil, { angle: PI / 2, spread: 0.6, speed: 7, g: 18, size: 3, life: 0.4 })
+      if (y > ceil && arrow < arrows.length) colour(arrows[arrow++], TINT[s.owner]).at(x, ceil - 0.5 + Math.sin(clock * 12) * 0.06)
+    }
+    for (const id of last.keys()) if (!alive.has(id)) last.delete(id)
+    for (const p of Object.values(shellPool)) for (let i = p.used; i < p.items.length; i += 1) p.items[i].show(false)
+    for (let i = arrow; i < arrows.length; i += 1) arrows[i].visible = false
+  }
+
+  function drawMarks(sim) {
+    let n = 0
+    let b = 0
+    const put = (x, id, k, big) => {
+      if (n >= rings.length) return null
+      const m = colour(rings[n++], TINT[id]).at(wx(x), wy(Math.min(sim.topAt(x), sim.water)) + 0.04)
+      m.u.k.value = clamp(k, 0, 1)
+      m.u.r.value = big ? 30 : 21
+      m.u.t.value = clock
+      return m
+    }
+    for (const q of sim.marks) {
+      const k = 1 - q.wait / q.total
+      const m = put(q.x, q.by, k, true)
+      if (m && b < beams.length) { colour(beams[b], TINT[q.by]).at(m.position.x, m.position.y + 6.5); beams[b++].u.k.value = k }
+    }
+    for (const s of sim.shells) if (s.land && s.kind !== 'meteor') put(s.land.x, s.owner, 1 - s.land.t / 1.6, s.kind === 'mega')
+    for (let i = n; i < rings.length; i += 1) rings[i].visible = false
+    for (let i = b; i < beams.length; i += 1) beams[i].visible = false
+  }
+
+  function drawCrate(sim, dt) {
+    const c = sim.crate
+    box.show(!!c)
+    chute.show(!!c)
+    for (const n of ICONS) { icons[n].show(c?.kind === n); flyer[n].show(fly?.kind === n) }
+    if (c) {
+      const x = wx(c.x)
+      const y = wy(c.y)
+      const sw = Math.sin(c.t * 1.9) * 0.1 - sim.wind * 0.001
+      const top = [x - Math.sin(sw) * 1.55, y + Math.cos(sw) * 1.42]
+      box.at(x, y).edge('#ffe27a', 0.5 + 0.5 * Math.sin(clock * 6))
+      box.u.rot.value = sw
+      chute.at(...top)
+      chute.u.rot.value = sw
+      icons[c.kind].at(x, y)
+      stage.light(x, y, '#ffd45a', 2.4, 0.6 + 0.2 * Math.sin(clock * 6))
+      if (Math.random() < dt * 9) fx.dot({ x: x + R(-0.7, 0.7), y: y + R(-0.6, 0.6), vy: R(-0.6, 0.4), life: 0.5, size: 2.5, ramp: 'gold', glow: 0.6 })
+    }
+    if (fly) {
+      fly.t += dt
+      const u = Math.min(1, fly.t / 0.5)
+      const g = pos[fly.id]
+      const e = u * u
+      const x = fly.x + (g.x - fly.x) * e
+      const y = fly.y + (g.y + 0.9 - fly.y) * e + Math.sin(u * PI) * 1.1
+      flyer[fly.kind].at(x, y)
+      fx.dot({ x, y, vx: R(-0.6, 0.6), vy: R(-0.6, 0.6), life: 0.3, size: 4, ramp: 'gold', glow: 0.5 })
+      if (u >= 1) { fx.ring(g.x, g.y + 0.8, 1.3, 'gold', { life: 0.3 }); fx.star(g.x, g.y + 0.9, 0.9, 'gold', { life: 0.16 }); fly = null }
+    }
   }
 
   function frame(sim, dt, alpha, real) {
-    time += dt
-    // 鏡頭
-    if (cam.hold > 0) { cam.hold -= real; if (cam.hold <= 0) cam.focus = null }
-    const f = calm ? null : cam.focus
-    const k = 1 - Math.exp(-(f ? 11 : 6) * real)
-    cam.z += ((f ? f.z : 1.02) - cam.z) * k
-    const mx = W / 2 / cam.z
-    const my = H / 2 / cam.z
-    cam.x += (clamp(f ? f.x : W / 2, mx, W - mx) - cam.x) * k
-    cam.y += (clamp(f ? f.y : H / 2, my, H - my) - cam.y) * k
-    trauma = Math.max(0, trauma - real * 1.7)
-    const amp = trauma * trauma * 15
-    c.setTransform(1, 0, 0, 1, 0, 0)
-    c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height)
-    const z = scale * cam.z
-    c.setTransform(z, 0, 0, z, ox + (W / 2) * scale - cam.x * z + Math.sin(time * 91) * amp * scale, oy + (H / 2) * scale - cam.y * z + Math.cos(time * 77) * amp * scale)
-
-    back.back(c, sim, time, dt)
-    // 風中的落葉，方向與速度就是風向
-    if (Math.random() < dt * (3 + Math.abs(sim.wind) * 0.09)) add({ k: 'leaf', x: sim.wind < 0 ? rnd(W * 0.2, W + 40) : rnd(-40, W * 0.8), y: rnd(0, 560), vx: sim.wind * 2.6 + rnd(-20, 20), vy: rnd(20, 60), r: rnd(6, 11), vr: rnd(-2, 2), life: 3.2, col: pick(back.leafColors()) })
-    if (sim.crate) crate(sim.crate, sim)
-
-    for (const m of sim.marks) reticle(m.x, Math.min(sim.topAt(m.x), sim.water), m.by, 1 - m.wait / m.total, true)
-    for (const s of sim.shells) if (s.land && s.kind !== 'meteor') reticle(s.land.x, Math.min(sim.topAt(s.land.x), sim.water), s.owner, clamp(1 - s.land.t / 1.6, 0, 1), s.kind === 'mega')
-
-    sim.tanks.forEach((t) => aimGuide(t, sim))
-    sim.tanks.forEach((t, i) => tank(t, sim, dt, anim[i], alpha))
-
-    const alive = new Set()
-    for (const s of sim.shells) {
-      const x = s.px + (s.x - s.px) * alpha
-      const y = s.py + (s.y - s.py) * alpha
-      alive.add(s.id)
-      let tr = trails.get(s.id)
-      if (!tr) trails.set(s.id, (tr = []))
-      if (dt > 0) tr.push({ x, y, t: time })
-      while (tr.length && time - tr[0].t > 0.24) tr.shift()
-      const col = s.kind === 'ice' ? '190,245,255' : TEAM[s.owner].trail
-      if (tr.length > 2) {
-        for (const [w, tone, al] of [[1.7, col, 0.5], [0.95, '255,244,200', 0.85]]) {
-          c.beginPath()
-          const L = []; const R = []
-          tr.forEach((p, i) => { const q = tr[Math.min(tr.length - 1, i + 1)]; const o = tr[Math.max(0, i - 1)]; const a = Math.atan2(q.y - o.y, q.x - o.x) + Math.PI / 2; const h = (i / tr.length) * s.r * w * 0.6; L.push([p.x + Math.cos(a) * h, p.y + Math.sin(a) * h]); R.push([p.x - Math.cos(a) * h, p.y - Math.sin(a) * h]) })
-          ;[...L, ...R.reverse()].forEach(([px, py]) => c.lineTo(px, py)); c.closePath(); c.fillStyle = `rgba(${tone},${al})`; c.fill()
-        }
-      }
-      if (Math.random() < dt * (s.kind === 'normal' ? 34 : 60)) add({ k: s.kind === 'meteor' || s.rally ? 'star' : 'smoke', x: x + rnd(-6, 6), y: y + rnd(-6, 6), vx: rnd(-30, 30), vy: rnd(-30, 30), vr: 5, r: s.r * rnd(0.4, 0.75), life: rnd(0.25, 0.5), col: pick(['#fff', '#ffe27a', TEAM[s.owner].light]) })
-      c.save(); c.translate(x, y)
-      if (s.rally > 0) { c.globalAlpha = 0.6; star(c, 0, 0, s.r * (1.9 + s.rally * 0.2), s.r * 1.2, 9, time * 10); c.fillStyle = '#ffe27a'; c.fill(); c.globalAlpha = 1 }
-      drawShell(c, s, time); c.restore()
-      // 飛出畫面上方時，用箭頭標示位置
-      if (y < 6) { c.save(); c.translate(x, 30 + Math.sin(time * 12) * 4); c.beginPath(); c.moveTo(0, -15); c.lineTo(15, 11); c.lineTo(-15, 11); c.closePath(); c.fillStyle = TEAM[s.owner].main; c.fill(); ink(c, 4); c.restore() }
+    clock += dt
+    darkFor = Math.max(0, darkFor - real)
+    dark += ((darkFor > 0 ? 1 : 0) - dark) * (1 - Math.exp(-real * (darkFor > 0 ? 16 : 5)))
+    for (let i = later.length - 1; i >= 0; i -= 1) { later[i].t -= dt || real * 0.5; if (later[i].t <= 0) later.splice(i, 1)[0].fn() }
+    arena.update(sim, dt, clock, dark)
+    sim.tanks.forEach((t, i) => drawTank(t, sim, i, dt, alpha))
+    drawShells(sim, dt, alpha)
+    drawMarks(sim)
+    drawCrate(sim, dt)
+    for (const d of debris) {
+      if (d.life <= 0) continue
+      d.life -= dt
+      d.vy -= 24 * dt
+      d.x += d.vx * dt
+      d.y += d.vy * dt
+      d.rot += d.spin * dt
+      const g = wy(sim.topAt((d.x / K) + W / 2)) + 0.08
+      if (d.y < g && d.vy < 0) { d.y = g; d.vy *= -0.38; d.vx *= 0.55; d.spin *= 0.4 }
+      d.s.at(d.x, d.y)
+      d.s.u.rot.value = Math.round(d.rot / (PI / 8)) * (PI / 8)
+      d.s.u.alpha.value = Math.min(1, d.life * 3)
+      if (d.life <= 0) d.s.show(false)
     }
-    for (const id of trails.keys()) if (!alive.has(id)) trails.delete(id)
+    wind.on = sim.phase === 'fight' && Math.abs(sim.wind) > 8
+    wind.u.v.value = sim.wind / 130
+    wind.u.t.value = clock
 
-    back.front(c, sim, time)
-    for (const p of fx) {
-      if (p.delay > 0) { p.delay -= dt; continue }
-      const drag = Math.exp(-p.drag * dt)
-      p.vx *= drag; p.vy = p.vy * drag + p.g * dt
-      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.t += dt
-      if (p.t < p.life) drawFx(p, sim)
-    }
-    fx = fx.filter((p) => p.t < p.life)
-
-    if (sim.tide && sim.phase === 'fight') { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.16 + Math.sin(time * 5) * 0.08; c.strokeStyle = '#ff4a5e'; c.lineWidth = 26 * scale; c.strokeRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1 }
-    if (flash > 0.01) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = Math.min(0.8, flash); c.fillStyle = flashColor; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; flash *= Math.exp(-12 * real) }
+    // 鏡頭：框住兩台砲車，砲彈飛高或飛遠時再拉遠
+    let x0 = Math.min(pos[0].x, pos[1].x) - 2.6
+    let x1 = Math.max(pos[0].x, pos[1].x) + 2.6
+    let y1 = Math.max(pos[0].y, pos[1].y) + 4.4
+    for (const s of sim.shells) { x0 = Math.min(x0, wx(s.x) - 1); x1 = Math.max(x1, wx(s.x) + 1); y1 = Math.max(y1, wy(s.y) + 1) }
+    if (sim.crate) y1 = Math.max(y1, wy(sim.crate.y) + 2.6)
+    const asp = stage.vw / stage.vh
+    const edge = (W / 2) * K
+    x0 = Math.max(-edge, x0)
+    x1 = Math.min(edge, x1)
+    const over = sim.phase === 'over' && sim.winner >= 0
+    let view = clamp(Math.max(((x1 - x0) * 40) / asp, y1 * 40), 380, 500)
+    let cx = (x0 + x1) / 2
+    if (over) { view = 330; cx = pos[sim.winner].x }
+    const half = Math.max(0, edge - (view * asp) / 80)
+    stage.look(clamp(cx, -half, half), over ? Math.max(view / 80, pos[sim.winner].y + 1) : view / 80, view, 2.6)
+    fx.update(dt)
+    stage.render(dt, real)
   }
 
+  if (first) arena.round(first)
   return {
-    event, frame,
-    dispose() {},
+    ready: stage.loaded(), event, frame,
+    resize: stage.resize,
     reset(sim) { event({ type: 'round' }, sim) },
-    resize(w, h, dpr) {
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
-      scale = Math.min(canvas.width / W, canvas.height / H)
-      ox = (canvas.width - W * scale) / 2; oy = (canvas.height - H * scale) / 2
-      back.setScale(scale)
-    },
-    get fxCount() { return fx.length }
+    dispose: stage.dispose
   }
 }

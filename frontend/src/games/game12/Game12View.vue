@@ -8,9 +8,10 @@ import { AMMO, createSim, RULES, STAGES } from './sim'
 import { createBot } from './bot'
 import { createView } from './render'
 import { SOUND } from './sound'
+import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['必殺 F+G', '必殺 .+/']
-const SUPER_NAMES = ['櫻火流星雨', '蒼星流星雨']
+const SUPER_NAMES = ['焚天流星雨', '霜星流星雨']
 
 const game = {
   id: 'game12',
@@ -19,8 +20,8 @@ const game = {
   blurb: `兩人同時開火，先贏 ${RULES.wins} 回合獲勝。地形會被炸開，風會改變彈道。`,
   goText: '開火！',
   overText: 'K.O.！',
-  three: false,
-  theme: { page: '#3f6fa8', chip: '#5b8fcb' },
+  theme: { pixel: true, page: '#241640', chip: '#3d2a6e' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G12/pixel/face${i}.png`)),
   keys: [
     { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], fire: ['KeyF', 'Space'], shield: ['KeyG'] },
     { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Period', 'Numpad1'], shield: ['Slash', 'Numpad2'] }
@@ -41,7 +42,7 @@ const game = {
     '砲彈快打到時開護盾就能反彈。來回反彈越多次，砲彈越快越痛。',
     '兩顆砲彈在空中撞到會對消，巨無霸則會直接輾過去。',
     '先打中中央氣球的人，拿走裡面的特殊彈藥或補血。',
-    '把對手腳下的地炸穿，讓他掉進水裡。60 秒後開始漲潮，陸地會越來越少。'
+    '把對手腳下的地炸穿，讓他掉進水裡或岩漿裡。60 秒後開始漲潮，陸地會越來越少。'
   ],
   createSim,
   createBot,
@@ -88,7 +89,6 @@ const game = {
       case 'block': sfx.guard(); break
       case 'parry':
         SOUND.parry(audio, e.n)
-        combo(e.id, e.n, '次反彈')
         slowMo(0.35, 0.28)
         rumble(e.id, 0.8, 140)
         break
@@ -111,12 +111,9 @@ const game = {
 </script>
 
 <style scoped>
-/* 砲車在畫面下半部，所以血量牌移到左右上角 */
-.cannon-duel :deep(.plate) { top: 2.5cqh; bottom: auto; min-width: 25cqh; }
-.cannon-duel :deep(.plate-1) { left: 2.5cqh; justify-items: start; }
-.cannon-duel :deep(.plate-2) { right: 2.5cqh; justify-items: end; }
-.cannon-duel :deep(.pct) { font-size: 10.5cqh; --w: 1.8cqh; }
-.cannon-duel :deep(.gauge) { width: 28cqh; }
-.cannon-duel :deep(.note) { color: var(--gold); font-size: 3.6cqh; }
+/* 砲車在畫面下半部，連擊字往下移，不擋住血量牌 */
+.cannon-duel :deep(.note) { position: absolute; top: calc(100% + 1cqh); color: var(--gold); font-size: 3.4cqh; }
+.cannon-duel :deep(.plate-1 .note) { left: 0; }
+.cannon-duel :deep(.plate-2 .note) { right: 0; }
 .cannon-duel :deep(.combo) { top: 34cqh; }
 </style>

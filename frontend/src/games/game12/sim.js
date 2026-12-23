@@ -15,8 +15,8 @@ export const RULES = {
   move: 200, gravity: 800, tankGravity: 1700,
   angleMin: 8, angleMax: 86,
   chargeRate: 120, minSpeed: 330, speedPerPower: 8.5,
-  reload: 0.55, shield: 0.3, shieldCd: 1.5, shieldR: 66,
-  tankR: 36, tankH: 28
+  reload: 0.55, shield: 0.3, shieldCd: 1.5, shieldR: 74,
+  tankR: 42, tankH: 34
 }
 
 export const AMMO = {
@@ -53,7 +53,7 @@ export function speedOf(power) { return RULES.minSpeed + power * RULES.speedPerP
 
 export function muzzle(t, angle = t.angle) {
   const a = (angle * Math.PI) / 180
-  return { x: t.x + Math.cos(a) * 58 * t.face, y: t.y - 40 - Math.sin(a) * 58, dx: Math.cos(a) * t.face, dy: -Math.sin(a) }
+  return { x: t.x + Math.cos(a) * 66 * t.face, y: t.y - 50 - Math.sin(a) * 66, dx: Math.cos(a) * t.face, dy: -Math.sin(a) }
 }
 
 export function createSim({ seed = 1, stage = null } = {}) {
@@ -196,7 +196,7 @@ export function createSim({ seed = 1, stage = null } = {}) {
     const blast = a.blast * (1 + s.rally * 0.08)
     s.dead = true
     emit('boom', { kind: s.kind, x, y, r: blast, by: s.owner, air: inAir || !!victim, soil: !victim && !inAir && y < sim.water - 4, water: !victim && !inAir && y >= sim.water - 4 })
-    if (y < sim.water + 10) dig(x, y + (victim ? 24 : 0), a.dig)
+    if (y < sim.water + 10) dig(x, y + (victim ? 46 : 0), a.dig)
     for (const t of sim.tanks) {
       const dx = t.x - x
       const dy = t.y - RULES.tankH - y
