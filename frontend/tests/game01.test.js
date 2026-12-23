@@ -126,6 +126,76 @@ test('滑鼠在同時搶牌模式屬於設定的玩家，練習時一律是玩�
   }
 })
 
+test('懸賞牌：先湊成的人打出加倍攻擊，時間到就收走', () => {
+  const sim = begin()
+  const log = run(sim, RULES.bountyWait + 0.1)
+  assert.ok(types(log).includes('bounty'))
+  const a = sim.cards.find(sim.wanted)
+  sim.players[0].hp = 100
+  pick(sim, 0, a)
+  const got = pick(sim, 0, twin(sim, a)).find((e) => e.type === 'match')
+  assert.equal(got.bounty, true)
+  assert.equal(sim.bounty, null)
+  assert.ok(sim.shots[0].big && sim.shots[0].dmg >= RULES.bountyMin)
+  assert.equal(sim.players[0].stats.bounties, 1)
+  const idle = begin()
+  assert.ok(types(run(idle, RULES.bountyWait + RULES.bounty + 0.3)).includes('bountyEnd'))
+})
+
+test('兩人的法術同時在空中會對撞：強的繼續飛，差不多就抵銷', () => {
+  const both = (combo) => {
+    const sim = begin()
+    sim.players[0].combo = combo
+    const [a, b] = sim.cards.filter((c, i, l) => RUNES[c.rune].kind === 'attack' && l.findIndex((o) => o.rune === c.rune) === i)
+    const [a2, b2] = [twin(sim, a), twin(sim, b)]
+    pick(sim, 0, a); pick(sim, 1, b); pick(sim, 0, a2)
+    const log = [...pick(sim, 1, b2), ...run(sim, 2)]
+    return { sim, clash: log.find((e) => e.type === 'clash'), hits: log.filter((e) => e.type === 'hit') }
+  }
+  const even = both(0)
+  assert.equal(even.clash.by, -1)
+  assert.equal(even.hits.length, 0)
+  const strong = both(4)
+  assert.equal(strong.clash.by, 0)
+  assert.deepEqual(strong.hits.map((h) => h.id), [1])
+  assert.ok(strong.sim.players[1].hp > 100 - 9 * 1.8, '只剩下抵銷後的威力')
+})
+
+test('體力剩 30 以下觸發一次背水一戰並補能量', () => {
+  const sim = begin()
+  const hitFor = () => { const a = byKind(sim, 'attack'); pick(sim, 0, a); return [...pick(sim, 0, twin(sim, a)), ...run(sim, 1.4)] }
+  sim.players[1].hp = 35
+  assert.ok(types(hitFor()).includes('last'))
+  assert.ok(sim.players[1].gauge >= RULES.lastGauge)
+  assert.ok(!types(hitFor()).includes('last'))
+})
+
+test('收走半副牌後整排推移：牌不重疊、不出界，仍然成對', () => {
+  for (const size of ['4x4', '6x4', '6x6', '8x8']) {
+    const sim = begin({ size, seed: 5 })
+    while (sim.cards.filter((c) => !c.gone).length > sim.cards.length / 2) { const a = sim.cards.find((c) => !c.gone); a.gone = twin(sim, a).gone = true }
+    const log = run(sim, 40)
+    assert.ok(types(log).filter((t) => t === 'shift').length >= 2, size)
+    const live = sim.cards.filter((c) => !c.gone)
+    assert.equal(new Set(live.map((c) => c.cell)).size, live.length)
+    for (const c of live) {
+      assert.ok(c.cell >= 0 && c.cell < sim.cards.length)
+      if (c.moveT <= 0) assert.deepEqual({ x: c.x, y: c.y }, sim.cellPos(c.cell))
+    }
+  }
+})
+
+test('直式版面只改位置，不影響勝負', () => {
+  const play = (tall) => {
+    const sim = createSim({ seed: 12 })
+    sim.setLayout(tall)
+    const bots = [createBot(0), createBot(1)]
+    while (sim.phase !== 'over') { sim.step(bots.map((b) => b(sim))); sim.events = [] }
+    return [sim.time, sim.players.map((p) => [p.hp, p.stats])]
+  }
+  assert.deepEqual(play(true), play(false))
+})
+
 test('所有盤面與玩法都能打完，雙方勝率接近', () => {
   const wins = [0, 0, 0]
   for (const size in SIZES) for (const mode of ['race', 'turn']) for (let seed = 1; seed <= 12; seed += 1) {

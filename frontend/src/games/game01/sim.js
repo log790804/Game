@@ -6,7 +6,11 @@ export const RULES = {
   hp: 100, seconds: 100, frenzy: 20, turn: 10, decks: 3,
   cellW: 1.15, cellH: 1.3, // 每格大小（公尺）
   miss: 0.65, steal: 4, chain: 0.2, merge: 0.3, flight: 0.85,
-  guard: 0.24, parry: 0.1, guardWait: 0.75, blocked: 0.3
+  guard: 0.24, parry: 0.1, guardWait: 0.75, blocked: 0.3,
+  bounty: 9, bountyWait: 5, bountyMul: 2, bountyMin: 15, // 懸賞牌：停留秒數、間隔、傷害倍率與下限
+  clash: 0.24, clashTie: 2.5, // 法術對撞：飛到中間的秒數、差多少以內算平手
+  last: 30, lastGauge: 40, lastPower: 1.25, // 體力剩多少時背水一戰、補多少能量、之後的攻擊倍率
+  shift: 7, shiftWarn: 1.4 // 收走半副牌之後，每隔幾秒推動一整排、提前幾秒預告
 }
 const REPEAT_FIRST = 0.21
 const REPEAT = 0.085
@@ -17,19 +21,31 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
   const turnBased = mode === 'turn'
   const sim = createCore({ seed, seconds: turnBased ? 0 : RULES.seconds }, {
     mode, size, cols, rows, mouse, cards: [], shots: [], decks: 0, dealing: 0, refill: 0,
-    turn: 0, turnLeft: RULES.turn, frenzy: false, sudden: false, demo: false, vsBot: false
+    turn: 0, turnLeft: RULES.turn, frenzy: false, sudden: false, demo: false, vsBot: false,
+    bounty: null, bountyT: RULES.bountyWait, shift: null, shiftT: RULES.shift
   })
   const halfW = (cols * RULES.cellW) / 2
   const halfH = (rows * RULES.cellH) / 2
   sim.floor = -halfH - 0.55
   sim.cellPos = (c) => ({ x: ((c % cols) - (cols - 1) / 2) * RULES.cellW, y: ((rows - 1) / 2 - Math.floor(c / cols)) * RULES.cellH })
   sim.players = [0, 1].map((id) => ({
-    id, x: (id ? 1 : -1) * (halfW + 2.35), y: sim.floor + 1, hp: RULES.hp, gauge: 0,
+    id, x: 0, y: 0, floor: 0, hp: RULES.hp, gauge: 0,
     cur: Math.floor(rows / 2) * cols + (id ? cols - 1 : 0), first: null, lock: 0, freeze: 0, slow: false,
     guard: 0, guardAge: 9, guardWait: 0, ward: false, combo: 0, want: 0, tap: null, tapAge: 9,
-    hold: '', holdT: 0, aimT: 0, attackAge: 9, powerAge: 9, rush: 0, rushT: 0,
-    stats: { pairs: 0, steals: 0, misses: 0, parries: 0, supers: 0, dealt: 0, maxCombo: 0 }
+    hold: '', holdT: 0, aimT: 0, attackAge: 9, powerAge: 9, rush: 0, rushT: 0, last: false,
+    stats: { pairs: 0, steals: 0, misses: 0, parries: 0, supers: 0, dealt: 0, maxCombo: 0, bounties: 0, clashes: 0 }
   }))
+  // 直式畫面時兩人改站在牌陣上方。只影響位置，不影響規則
+  sim.setLayout = (tall) => {
+    if (sim.tall === tall) return
+    sim.tall = tall
+    for (const p of sim.players) {
+      p.x = (p.id ? 1 : -1) * (tall ? Math.max(1.9, halfW - 0.8) : halfW + 2.35)
+      p.floor = tall ? halfH + 0.6 : sim.floor
+      p.y = p.floor + 1
+    }
+  }
+  sim.setLayout(false)
   const foe = (p) => sim.players[1 - p.id]
   sim.cardAt = (cell) => sim.cards.find((c) => c.cell === cell && !c.gone) ?? null
   sim.isUp = (c) => c.holder >= 0 || c.show > 0
@@ -40,6 +56,9 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
   function deal(show) {
     const faces = pickFaces((cols * rows) / 2, sim.rnd)
     sim.decks += 1
+    sim.bounty = sim.shift = null
+    sim.bountyT = Math.min(sim.bountyT, RULES.bountyWait)
+    sim.shiftT = RULES.shift
     sim.dealing = show + 0.1
     sim.cards = shuffle([...faces, ...faces], sim.rnd).map((f, cell) => {
       const { x, y } = sim.cellPos(cell)
@@ -67,6 +86,55 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
       }
     }
   }
+  // ---- 懸賞牌：公開指定一種牌，先湊成的人打出加倍的攻擊 ----
+  sim.wanted = (c) => !!sim.bounty && c.rune === sim.bounty.rune && c.dark === sim.bounty.dark
+  function tickBounty() {
+    if (sim.bounty) {
+      sim.bounty.t -= DT
+      if (sim.bounty.t <= 0) { sim.bounty = null; sim.bountyT = RULES.bountyWait; sim.emit('bountyEnd') }
+      return
+    }
+    sim.bountyT -= DT
+    if (sim.bountyT > 0) return
+    // 手上正亮著的牌不選，兩人才站在同一條起跑線
+    const list = sim.cards.filter((c) => !c.gone && c.holder < 0 && !sim.cards.some((o) => same(o, c) && o.holder >= 0))
+    if (!list.length) return
+    const { rune, dark } = list[Math.floor(sim.rnd() * list.length)]
+    sim.bounty = { rune, dark, t: RULES.bounty }
+    sim.emit('bounty', { rune })
+  }
+
+  // ---- 推牌：預告後把一整排的牌推一格，最後一張繞回另一頭 ----
+  function tickShift() {
+    sim.shiftT -= DT
+    if (!sim.shift) {
+      if (sim.shiftT > 0) return
+      const lines = []
+      for (let r = 0; r < rows; r += 1) lines.push({ row: true, i: r })
+      for (let c = 0; c < cols; c += 1) lines.push({ row: false, i: c })
+      const ok = lines.filter((l) => onLine(l).length >= 3)
+      sim.shiftT = RULES.shift
+      if (!ok.length) return
+      sim.shift = { ...ok[Math.floor(sim.rnd() * ok.length)], dir: sim.rnd() < 0.5 ? 1 : -1 }
+      sim.shiftT = RULES.shiftWarn
+      sim.emit('shiftWarn')
+      return
+    }
+    if (sim.shiftT > 0) return
+    const { row, dir } = sim.shift
+    const n = row ? cols : rows
+    for (const c of onLine(sim.shift)) {
+      const at = row ? c.cell % cols : Math.floor(c.cell / cols)
+      const to = (at + dir + n) % n
+      c.cell += (to - at) * (row ? 1 : cols)
+      Object.assign(c, { fx: c.x, fy: c.y, moveT: 0.55, arc: Math.abs(to - at) > 1 ? 0.7 : 0 })
+    }
+    sim.shift = null
+    sim.shiftT = RULES.shift
+    sim.emit('shift')
+  }
+  const onLine = ({ row, i }) => sim.cards.filter((c) => !c.gone && (row ? Math.floor(c.cell / cols) : c.cell % cols) === i)
+
   sim.idle = () => { tickCards(); sim.players.forEach((p) => { p.lock = 0 }) }
 
   // ---- 翻牌 ----
@@ -105,18 +173,20 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
     p.stats.maxCombo = Math.max(p.stats.maxCombo, p.combo)
     if (steal) p.stats.steals += 1
     const { kind } = RUNES[a.rune]
+    const bounty = sim.wanted(a)
     const x = (a.x + b.x) / 2
     const y = (a.y + b.y) / 2
-    sim.emit('match', { id: p.id, a: a.id, b: b.id, x, y, rune: a.rune, kind, combo: p.combo, steal })
-    gain(sim, p, 9 + p.combo * 3 + (steal ? 5 : 0))
-    cast(p, kind, x, y, a, steal)
+    sim.emit('match', { id: p.id, a: a.id, b: b.id, x, y, rune: a.rune, kind, combo: p.combo, steal, bounty })
+    if (bounty) { sim.bounty = null; sim.bountyT = RULES.bountyWait; p.stats.bounties += 1 }
+    gain(sim, p, 8 + p.combo * 2 + (steal ? 5 : 0) + (bounty ? 8 : 0))
+    cast(p, kind, x, y, a, steal, bounty)
     sim.turnLeft = RULES.turn
     if (sim.phase === 'fight' && sim.cards.every((c) => c.gone)) sim.refill = 0.9
   }
 
-  function cast(p, kind, x, y, card, steal) {
+  function cast(p, kind, x, y, card, steal, bounty) {
     const k = KINDS[kind]
-    const power = (1 + Math.min(4, p.combo - 1) * RULES.chain) * (sim.frenzy ? 1.5 : 1)
+    const power = (1 + Math.min(4, p.combo - 1) * RULES.chain) * (sim.frenzy ? 1.5 : 1) * (p.last ? RULES.lastPower : 1)
     if (kind === 'heal' && !sim.sudden) {
       const was = p.hp
       p.hp = Math.min(RULES.hp, p.hp + k.heal)
@@ -138,14 +208,36 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
       }
       sim.emit('chaos', { id: p.id, cards: list.map((c) => c.id) })
     }
-    shoot(p, { x, y, kind, rune: card.rune, dmg: k.dmg * power + (steal ? RULES.steal : 0), freeze: k.freeze ?? 0, delay: RULES.merge, dur: RULES.flight, back: 0 })
+    let dmg = k.dmg * power + (steal ? RULES.steal : 0)
+    if (bounty) dmg = Math.max(RULES.bountyMin, dmg * RULES.bountyMul)
+    shoot(p, { x, y, kind, rune: card.rune, big: bounty, dmg, freeze: k.freeze ?? 0, delay: RULES.merge, dur: RULES.flight, back: 0 })
   }
 
   function shoot(p, o) {
     const t = foe(p)
     sim.shots.push({ ...o, id: sim.nextId++, by: p.id, to: t.id, x0: o.x, y0: o.y, px: o.x, py: o.y, t: -o.delay })
   }
-  sim.incoming = (id) => sim.shots.filter((s) => s.to === id).reduce((m, s) => Math.min(m, s.dur - s.t), 9)
+  sim.incoming = (id) => sim.shots.filter((s) => s.to === id && !s.clash).reduce((m, s) => Math.min(m, s.dur - s.t), 9)
+
+  // 兩發方向相反的法術同時在空中：飛到中間對撞，強的那發帶著剩下的威力繼續飛
+  function meet(s) {
+    const o = sim.shots.find((q) => q.to !== s.to && !q.clash && q.t >= 0 && q.dur - q.t > 0.1)
+    if (!o) return
+    const mx = (s.x + o.x) / 2
+    const my = (s.y + o.y) / 2
+    for (const q of [s, o]) Object.assign(q, { clash: q === s ? o : s, x0: q.x, y0: q.y, mx, my, t: 0, dur: RULES.clash })
+  }
+  function collide(a) {
+    const b = a.clash
+    sim.shots = sim.shots.filter((s) => s !== a && s !== b)
+    const [win, lose] = a.dmg >= b.dmg ? [a, b] : [b, a]
+    const left = win.dmg - lose.dmg
+    const tie = left <= RULES.clashTie
+    sim.players.forEach((p) => { p.stats.clashes += 1; gain(sim, p, 5) })
+    sim.hitstop(0.12)
+    sim.emit('clash', { x: a.mx, y: a.my, by: tie ? -1 : win.by, kinds: [a.kind, b.kind], k: Math.min(1, (a.dmg + b.dmg) / 40) })
+    if (!tie) shoot(sim.players[win.by], { x: a.mx, y: a.my, kind: win.kind, rune: win.rune, big: win.big, dmg: left + 2, freeze: win.freeze, delay: 0.12, dur: 0.6, back: win.back, met: true })
+  }
 
   function hurt(p, dmg, by, extra) {
     const n = Math.min(p.hp, sim.sudden ? p.hp : Math.max(1, Math.round(dmg)))
@@ -153,6 +245,11 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
     sim.players[by].stats.dealt += n
     gain(sim, p, n * 0.45)
     sim.emit('hit', { id: p.id, by, n, k: Math.min(1, dmg / 20), x: p.x, y: p.y, ...extra })
+    if (p.hp > 0 && p.hp <= RULES.last && !p.last && !sim.sudden) {
+      p.last = true
+      sim.emit('last', { id: p.id, x: p.x, y: p.y })
+      gain(sim, p, RULES.lastGauge)
+    }
     if (p.hp <= 0 && sim.phase === 'fight') {
       sim.emit('ko', { id: p.id, by, x: p.x, y: p.y })
       sim.players.forEach((q) => { q.rush = 0; q.freeze = 0 })
@@ -172,7 +269,7 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
         gain(sim, p, 10)
         sim.hitstop(0.1)
         sim.emit('parry', { id: p.id, x: p.x, y: p.y, n: s.back + 1 })
-        shoot(p, { ...s, x: p.x, y: p.y, dmg: s.dmg * 1.25, delay: 0, dur: Math.max(0.36, 0.6 - s.back * 0.06), back: s.back + 1 })
+        shoot(p, { ...s, met: false, x: p.x, y: p.y, dmg: s.dmg * 1.25, delay: 0, dur: Math.max(0.36, 0.6 - s.back * 0.06), back: s.back + 1 })
       } else {
         sim.emit('block', { id: p.id, x: p.x, y: p.y })
         if (!sim.sudden) hurt(p, s.dmg * RULES.blocked, s.by, { kind: s.kind, blocked: true })
@@ -293,6 +390,10 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
         deal(1.5)
       }
     }
+    if (sim.dealing <= 0 && sim.refill <= 0) {
+      tickBounty()
+      if (!turnBased && (sim.decks > 1 || sim.cards.filter((c) => c.gone).length * 2 >= sim.cards.length)) tickShift()
+    }
     // 同一瞬間搶同一張時，先後順序隨機，不偏袒任何一方
     const order = sim.rnd() < 0.5 ? [0, 1] : [1, 0]
     for (const i of order) {
@@ -344,9 +445,19 @@ export function createSim({ seed = 1, size = '6x4', mode = 'race', mouse = 0 } =
       }
     }
     for (const s of [...sim.shots]) {
+      if (!sim.shots.includes(s)) continue
       const to = sim.players[s.to]
+      const waiting = s.t < 0
       s.t += DT
       if (s.t < 0) continue
+      if (waiting && !s.met) meet(s)
+      if (s.clash) {
+        const k = Math.min(1, s.t / s.dur)
+        s.x = s.x0 + (s.mx - s.x0) * k * k
+        s.y = s.y0 + (s.my - s.y0) * k * k
+        if (k >= 1) collide(s)
+        continue
+      }
       const k = Math.min(1, s.t / s.dur)
       const e = s.back ? k : k * k * (1.6 - 0.6 * k)
       s.x = s.x0 + (to.x - s.x0) * e
