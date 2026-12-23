@@ -211,7 +211,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const v = veils[i]
       v.position.set(X(i, 0), FIELD.h / 2, 0)
       v.material.uniforms.t.value = time
-      v.material.uniforms.a.value = calm ? 0 : hurtFlash[i] * 0.7
+      v.material.uniforms.a.value = calm ? 0 : hurtFlash[i] * 0.4
       v.material.uniforms.low.value = p.hp === 1 && !p.dead && sim.phase === 'fight' ? 0.6 : 0
 
       for (const e of f.foes) {
