@@ -1,12 +1,13 @@
 // 泡泡、石頭、道具標記與小圖示：執行時畫成像素圖集（含球面法線）。
 // 小龍、砲台、石框與搗蛋球是 Blender 算好的圖，產生方式見 art/pixel/g14_*.py。
-// 影格：b0~b4 泡泡、stone 石頭、mini 小石頭、dot 輔助點、bolt/bomb/ink/ice 道具標記、splat 墨漬、frost 冰塊、frame 底板
+// 影格：b0~b4 泡泡、b5 彩虹泡泡、stone 石頭、mini 小石頭、dot 輔助點、bolt/bomb/ink/ice 道具標記、splat 墨漬、frost 冰塊、frame 底板
 export const COLORS = [
   { hex: '#ff4562', ramp: ['#fff0f0', '#ff97a4', '#ff4562', '#a01c50'] },
   { hex: '#ffc21a', ramp: ['#fffbe0', '#ffe676', '#ffb81a', '#b8601e'] },
   { hex: '#2f9bff', ramp: ['#f0fcff', '#86d8ff', '#2f9bff', '#2646b8'] },
   { hex: '#3ed65c', ramp: ['#f2ffe0', '#a4f58a', '#3ed65c', '#18806a'] },
-  { hex: '#b455ff', ramp: ['#fdf0ff', '#dfa8ff', '#b455ff', '#5a2aa8'] }
+  { hex: '#b455ff', ramp: ['#fdf0ff', '#dfa8ff', '#b455ff', '#5a2aa8'] },
+  { hex: '#fff0c0', ramp: ['#ffffff', '#fff3a0', '#ff9be0', '#7a5cff'] } // 彩虹
 ]
 export const STONE_RAMP = ['#e8e4f4', '#aaa4c4', '#767094', '#454062']
 const INK = [18, 10, 36]
@@ -18,6 +19,7 @@ const MARKS = {
   b2: ['...#...', '..###..', '.#####.', '#######', '#######', '.#####.'],
   b3: ['..###..', '..###..', '#######', '#######', '..###..', '..###..'],
   b4: ['...#...', '..###..', '.#####.', '#######', '.#####.', '..###..', '...#...'],
+  b5: ['.....#.....', '....###....', '....###....', '###########', '.#########.', '..#######..', '..#######..', '.####.####.', '.##.....##.'],
   bolt: ['.....##..', '....##...', '...##....', '..######.', '....##...', '...##....', '..##.....', '..#......'],
   bomb: ['......#.#', '.....#.#.', '..####...', '.######..', '########.', '########.', '.######..', '..####...'],
   ink: ['....#....', '...###...', '..#####..', '.#######.', '.#######.', '.#######.', '..#####..'],
@@ -78,10 +80,15 @@ export function createAtlas(stage) {
       return [...tones[lit + bayer(x, y) * 0.16 > 0.72 ? 1 : lit + bayer(x, y) * 0.16 > 0.24 ? 2 : 3], ...n]
     }
   }
+  // 彩虹泡泡：五種顏色繞著中心排開
+  const rainbow = (x, y) => {
+    const turn = (Math.atan2(y - 13.5, x - 13.5) / (Math.PI * 2) + 1.35) % 1
+    return hex(COLORS[[0, 1, 3, 2, 4][Math.floor(turn * 5)]].ramp[x + y < 22 ? 1 : 2])
+  }
   COLORS.forEach((c, i) => {
     const top = hex(c.ramp[0])
     const low = hex(c.ramp[3])
-    add(`b${i}`, 28, 28, ball(28, c.ramp, (x, y) => (mark(MARKS[`b${i}`], x, y, 28) ? (y < 14 ? top : hex(c.ramp[1])) : mark(MARKS[`b${i}`], x - 1, y - 1, 28) ? low : null)))
+    add(`b${i}`, 28, 28, ball(28, c.ramp, (x, y) => (mark(MARKS[`b${i}`], x, y, 28) ? (y < 14 ? top : hex(c.ramp[1])) : mark(MARKS[`b${i}`], x - 1, y - 1, 28) ? low : i === 5 ? rainbow(x, y) : null)))
   })
   const crack = (x, y) => (Math.abs(x - 14 - Math.sin(y * 0.9) * 2.4) < 0.8 && y > 8 && y < 23) || (y > 13 && y < 20 && Math.abs(x - y - 1) < 0.8)
   add('stone', 28, 28, ball(28, STONE_RAMP, (x, y) => (crack(x, y) ? hex(STONE_RAMP[3]) : null)))

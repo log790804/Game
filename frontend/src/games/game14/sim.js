@@ -7,9 +7,19 @@ export const RULES = {
   cols: 8, colors: 5, rowH: D * 0.866, top: 9.6, danger: 11, hardLimit: 13, startRows: 6,
   wins: 2, muzzleY: 0.95, speed: 17, reload: 0.3, maxAngle: 1.3,
   grace: 2.5, warn: 3, volley: 6, hurryAt: 60, maxAttack: 10,
-  wall: 0.8, orbEvery: 17, orbTime: 11, orbGap: 0.72, orbSteps: 3, orbLoad: 8
+  wall: 0.8, orbEvery: 17, orbTime: 11, orbGap: 0.72, orbSteps: 3, orbLoad: 8,
+  quakeCost: 50, quakeStones: 8, quakeBlock: 4
 }
 export const STONE = -1
+export const RAINBOW = 5
+// 每回合的場地規則；第一回合固定是經典，之後隨機且不重複
+export const MODES = {
+  classic: { name: '經典' },
+  party: { name: '搗蛋派對', orbFirst: 4, orbEvery: 5 },
+  gems: { name: '寶石雨', items: 2 },
+  four: { name: '四色連鎖', colors: 4 },
+  rush: { name: '急速', firstRow: 9, rowPace: 0.7, reload: 0.18 }
+}
 const HIT = D * 0.84
 const ITEMS = ['bolt', 'bomb', 'ink', 'ice']
 
@@ -43,6 +53,24 @@ export function groupAt(b, r, c, color) {
     }
   }
   return list
+}
+// 彩虹泡泡會變成旁邊能湊出最多顆的顏色
+export function settle(b, r, c, color) {
+  if (color !== RAINBOW) return color
+  let best = 0
+  let most = 0
+  for (const [y, x] of neighbors(b, r, c)) {
+    const k = at(b, y, x)?.color ?? STONE
+    if (k === STONE) continue
+    const n = groupAt(b, r, c, k).length
+    if (n > most) { most = n; best = k }
+  }
+  return best
+}
+// 落在 cell 時會破裂的泡泡 id，供瞄準時預告
+export function preview(b, cell, color) {
+  const group = groupAt(b, ...cell, settle(b, ...cell, color))
+  return new Set(group.length < 3 ? [] : group.flatMap(([r, c]) => at(b, r, c)?.id ?? []))
 }
 // 拿掉 gone 之後，沒有連到天花板的泡泡
 export function floating(b, gone = new Set()) {
@@ -118,11 +146,12 @@ export function trace(b, angle, orb = null, x = b.cx) {
 export function createSim({ seed = 1 } = {}) {
   const sim = createCore({ seed })
   sim.round = 0
+  sim.mode = MODES.classic
   sim.between = 0
   sim.orb = null
   sim.boards = [0, 1].map((id) => ({
     id, cx: centerOf(id), left: centerOf(id) - (RULES.cols * D) / 2, wins: 0, gauge: 0, x: centerOf(id), y: RULES.muzzleY,
-    stats: { popped: 0, dropped: 0, sent: 0, cancelled: 0, combo: 0, orbs: 0 }
+    stats: { popped: 0, dropped: 0, sent: 0, cancelled: 0, combo: 0, orbs: 0, banks: 0 }
   }))
   const { boards, emit } = sim
   const other = (b) => boards[1 - b.id]
@@ -134,10 +163,10 @@ export function createSim({ seed = 1 } = {}) {
     while (feedRows.length <= i) {
       let last = -1
       const row = Array.from({ length: RULES.cols }, () => {
-        last = last >= 0 && feed() < 0.3 ? last : Math.floor(feed() * RULES.colors)
+        last = last >= 0 && feed() < 0.3 ? last : Math.floor(feed() * (sim.mode.colors ?? RULES.colors))
         return { color: last, item: '' }
       })
-      if (feed() < 0.5) row[Math.floor(feed() * (RULES.cols - 1))].item = ITEMS[Math.floor(feed() * ITEMS.length)]
+      for (let k = sim.mode.items ?? (feed() < 0.5 ? 1 : 0); k > 0; k -= 1) row[Math.floor(feed() * (RULES.cols - 1))].item = ITEMS[Math.floor(feed() * ITEMS.length)]
       feedRows.push(row)
     }
     return feedRows[i]
@@ -155,17 +184,23 @@ export function createSim({ seed = 1 } = {}) {
     return list.length ? list[Math.floor(sim.rnd() * list.length)] : Math.floor(sim.rnd() * RULES.colors)
   }
 
+  const extras = Object.values(MODES).slice(1)
+  for (let i = extras.length - 1; i > 0; i -= 1) {
+    const k = Math.floor(sim.rnd() * (i + 1));
+    [extras[i], extras[k]] = [extras[k], extras[i]]
+  }
   function startRound() {
     sim.round += 1
+    sim.mode = sim.round === 1 ? MODES.classic : extras[(sim.round - 2) % extras.length]
     sim.elapsed = 0
     sim.hurry = false
     sim.orb = null
-    sim.orbIn = 12
+    sim.orbIn = sim.mode.orbFirst ?? 12
     feed = createRandom(seed * 31 + sim.round * 977)
     feedRows = []
     for (const b of boards) {
       Object.assign(b, {
-        rows: [], parity: 0, slide: 0, fed: 0, angle: 0, turn: 0, shots: [], pending: [], reload: 0, buffer: 0, rowIn: 15, rainIn: 0,
+        rows: [], parity: 0, slide: 0, fed: 0, angle: 0, turn: 0, shots: [], pending: [], reload: 0, buffer: 0, rowIn: sim.mode.firstRow ?? 15, rainIn: 0,
         over: 0, combo: 0, ink: 0, ice: 0, warned: false, dead: false
       })
       for (let i = 0; i < RULES.startRows; i += 1) pushRow(b, false)
@@ -274,17 +309,18 @@ export function createSim({ seed = 1 } = {}) {
   function recolor(b) {
     const has = new Set()
     eachCell(b, (c) => has.add(c.color))
-    for (const k of ['current', 'next']) if (!has.has(b[k])) b[k] = pickColor(b)
+    for (const k of ['current', 'next']) if (b[k] !== RAINBOW && !has.has(b[k])) b[k] = pickColor(b)
   }
 
   function stick(b, s) {
     const cell = snapCell(b, s.x, s.y)
     if (!cell) return
-    const id = put(b, ...cell, s.color)
+    const color = settle(b, ...cell, s.color)
+    const id = put(b, ...cell, color)
     const x = cellX(b, ...cell)
     const y = cellY(b, cell[0])
     emit('stick', { id: b.id, cell: id, x, y, dx: s.vx / RULES.speed, dy: s.vy / RULES.speed })
-    const group = groupAt(b, ...cell, s.color)
+    const group = groupAt(b, ...cell, color)
     if (group.length < 3) { b.combo = 0; return }
     b.combo += 1
     b.stats.combo = Math.max(b.stats.combo, b.combo)
@@ -292,7 +328,9 @@ export function createSim({ seed = 1 } = {}) {
     gain(sim, b, popped * 2.5 + dropped * 3)
     // 開局攻擊較輕，越打越重，讓每回合都有起伏又一定會結束
     const heat = Math.min(1.5, 0.55 + sim.elapsed / 90)
-    const power = (Math.max(0, popped - 3) + dropped * 0.8 + Math.min(4, b.combo - 1)) * heat
+    const power = (Math.max(0, popped - 3) + dropped * 0.8 + Math.min(4, b.combo - 1)) * heat + (s.banked ? 1 : 0)
+    if (s.banked) { b.stats.banks += 1; emit('bank', { id: b.id, x, y }) }
+    if (b.combo % 3 === 0 && b.current !== RAINBOW && b.next !== RAINBOW) { b.next = RAINBOW; emit('rainbow', { id: b.id }) }
     if (power >= 7) sim.hitstop(0.05)
     sim.attack(b, power, x, y)
     refill(b)
@@ -327,7 +365,7 @@ export function createSim({ seed = 1 } = {}) {
   function burstOrb() {
     const o = sim.orb
     sim.orb = null
-    sim.orbIn = RULES.orbEvery
+    sim.orbIn = sim.mode.orbEvery ?? RULES.orbEvery
     const side = Math.sign(o.lane)
     emit('orbBurst', { x: o.x, y: o.y, side })
     if (!side) boards.forEach((b) => sim.attack(other(b), 3, o.x, o.y, 1.2))
@@ -359,11 +397,33 @@ export function createSim({ seed = 1 } = {}) {
     const s = launch(b.cx, b.angle, { color: fire ? 0 : b.current, fire, load: 0, id: sim.nextId, born: sim.time })
     sim.nextId += 1
     b.shots.push(s)
-    b.reload = RULES.reload
+    b.reload = sim.mode.reload ?? RULES.reload
     b.buffer = 0
     if (fire) b.gauge = 0
     else { b.current = b.next; b.next = pickColor(b) }
     emit('shoot', { id: b.id, x: s.x, y: s.y, angle: b.angle, fire, color: s.color })
+  }
+  // 半管能量：震碎自己場上最低的石頭，並擋掉一部分來襲
+  function quake(b) {
+    const stones = []
+    eachCell(b, (c, r, i) => { if (c.color === STONE) stones.push([r, i]) })
+    const incoming = b.pending.reduce((n, p) => n + p.n, 0)
+    if (!stones.length && !incoming) { emit('dud', { id: b.id }); return }
+    b.gauge -= RULES.quakeCost
+    emit('quake', { id: b.id, x: b.cx, y: b.y })
+    let block = Math.min(RULES.quakeBlock, incoming)
+    b.stats.cancelled += block
+    if (block) emit('cancel', { id: b.id, n: block, x: b.cx, y: b.y })
+    while (block > 0) {
+      const p = b.pending[0]
+      const k = Math.min(block, p.n)
+      p.n -= k
+      block -= k
+      if (!p.n) b.pending.shift()
+    }
+    if (stones.length) clear(b, stones.slice(-RULES.quakeStones), b.cx, cellY(b, stones.at(-1)[0]), { fire: true })
+    refill(b)
+    recolor(b)
   }
   function control(b, inp) {
     const dir = Math.sign(inp.x)
@@ -387,6 +447,7 @@ export function createSim({ seed = 1 } = {}) {
       [b.current, b.next] = [b.next, b.current]
       emit('swap', { id: b.id })
     }
+    if (inp.powerPress && b.gauge >= RULES.quakeCost && b.gauge < 100) quake(b)
     if (b.reload > 0) return
     if (inp.powerPress && b.gauge >= 100) shoot(b, true)
     else if (b.buffer > 0 && b.shots.length < 2) shoot(b, false)
@@ -395,6 +456,7 @@ export function createSim({ seed = 1 } = {}) {
     for (const s of [...b.shots]) {
       const hit = advance(b, s, sim.orb)
       const drop = () => { b.shots = b.shots.filter((k) => k !== s) }
+      if (hit === 'bounce') s.banked = true
       if (hit === 'bounce') emit('bounce', { id: b.id, x: s.x, y: s.y })
       if (s.fire) burn(b, s)
       if (hit === 'orb') { hitOrb(b, s); drop(); if (s.fire) endFire(b, s) }
@@ -409,7 +471,7 @@ export function createSim({ seed = 1 } = {}) {
     if (b.rowIn <= 0) {
       pushRow(b)
       b.warned = false
-      b.rowIn = Math.max(4.5, 14 - sim.elapsed * 0.1)
+      b.rowIn = Math.max(4.5, (14 - sim.elapsed * 0.1) * (sim.mode.rowPace ?? 1))
       emit('row', { id: b.id })
     }
     for (const p of b.pending) p.t -= DT
@@ -426,7 +488,10 @@ export function createSim({ seed = 1 } = {}) {
     if (deep > RULES.danger) {
       if (!b.over) emit('danger', { id: b.id })
       b.over += DT
-    } else b.over = 0
+    } else {
+      if (b.over > 0.6) { gain(sim, b, 15); emit('save', { id: b.id, x: b.cx, y: 5 }) }
+      b.over = 0
+    }
     b.dead = b.over > RULES.grace || deep > RULES.hardLimit
   }
 
