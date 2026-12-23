@@ -79,3 +79,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-12-23: game19 round 5: double-tap ground dash / dash slash, one airborne dodge per airtime, throws (attack+power close up; stick picks the direction, mash to escape), three arenas (ARENAS in sim.js, picked by seed), and a slow-motion close-up on hits that are certain to KO ('fatal' event).
 - 2026-12-23: game10 round 2: contested centre quests, skill rally that needs one more line per return, single-line garbage guard, buffered taps during line clears, dig bonus, adaptive practice bot.
 - 2026-12-23: game05 貪食蛇第二輪：衝刺撞上自己的身體可「收網」（圈內食物全拿、困住對手重傷，地面會預告）、金果落地前預告位置、暈眩與衝刺收尾時的按鍵會記住、練習電腦依比分調整強弱。
+- 2026-12-23: game13 round 2: threes / fours fire a spirit bolt the opponent can deflect with a timed press (a hit shortens their next turn, holding attack delays the shot), opening toss decides who starts, new push spell, clearer deny messages, and the practice bot plays all of it.

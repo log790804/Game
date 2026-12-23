@@ -51,24 +51,62 @@ export function chooseCell(sim, id, level, rnd) {
   return best
 }
 
+// 對手有兩個以上的成五點時，找花費最少、又能減到一個以下的術法
+function rescue(sim, id, wins) {
+  const g = sim.players[id].gauge
+  if (wins.length === 2 && g >= SKILLS[0].cost) return { skill: 0, cell: wins[0] }
+  const foe = 2 - id
+  for (const skill of [1, 2]) {
+    if (g < SKILLS[skill].cost) continue
+    for (let i = 0; i < N * N; i += 1) {
+      if (sim.board[i] !== foe) continue
+      const b = [...sim.board]
+      b[i] = 0
+      if (skill === 1) {
+        const to = i + (id ? -1 : 1)
+        if (!inside((i / N) | 0, (i % N) + (id ? -1 : 1)) || b[to] || sim.locks.has(to)) continue
+        b[to] = foe
+        if (fiveAt(b, to, foe)) continue
+      }
+      if (winningCells(b, foe).filter((k) => !sim.locks.has(k) && (skill === 1 || k !== i)).length < 2) return { skill, cell: i }
+    }
+  }
+  return null
+}
+
 export function createBot(id, { level = 0.55, seed = 7 + id } = {}) {
   const rnd = createRandom(seed)
   let key = ''
   let plan = null
+  let toss = null
+  let shot = null
+  let aim = -1
   return (sim) => {
     const inp = noInput()
-    if (sim.phase !== 'fight' || sim.mode !== 'turn' || sim.freeze > 0) return inp
+    if (sim.phase !== 'fight' || sim.freeze > 0) return inp
+    if (sim.mode === 'toss') {
+      if (sim.toss !== toss) { toss = sim.toss; aim = toss.at + (rnd() + rnd() - 1) * (1.1 - level) * 0.5 }
+      if (aim >= 0 && sim.t >= aim) { aim = -1; inp.attackPress = true }
+      return inp
+    }
+    if (sim.mode === 'volley' && sim.volley.by !== id) {
+      const v = sim.volley
+      if (v !== shot) { shot = v; aim = rnd() < 0.15 + level * 0.5 ? 0.05 : 0.2 + rnd() * 0.15 }
+      if (aim >= 0 && v.at >= 0 && v.at + RULES.fly - sim.t <= aim) { aim = -1; inp.attackPress = true }
+      return inp
+    }
+    if (sim.mode !== 'turn') return inp
     const me = sim.players[id]
     const mine = sim.turn === id
-    const k = `${sim.round}.${sim.ply}.${sim.turn}.${sim.locks.size}`
+    const k = `${sim.round}.${sim.ply}.${sim.turn}.${me.stats.skills}`
     if (k !== key) {
       key = k
       if (mine) {
         const foeWins = sim.danger[1 - id].filter((i) => !sim.locks.has(i))
         const canWin = sim.danger[id].some((i) => !sim.locks.has(i))
         // 對手有兩個以上的成五點，擋不住時才用術法
-        const skill = !canWin && foeWins.length > 1 && me.gauge >= SKILLS[0].cost ? 0 : -1
-        plan = { cell: skill === 0 ? foeWins[0] : chooseCell(sim, id, level, rnd), skill, wait: 0.35 + rnd() * (1.5 - level), step: 0 }
+        const save = !canWin && foeWins.length > 1 ? rescue(sim, id, foeWins) : null
+        plan = { cell: save ? save.cell : chooseCell(sim, id, level, rnd), skill: save ? save.skill : -1, wait: 0.35 + rnd() * (1.5 - level), step: 0 }
       } else {
         const b = [...sim.board]
         const guess = rnd() < 0.5 ? winningCells(b, id + 1)[0] ?? chooseCell(sim, 1 - id, level, rnd) : -1

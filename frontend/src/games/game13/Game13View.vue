@@ -19,8 +19,8 @@ const game = {
   theme: { pixel: true, page: '#2a1636', chip: '#4a2a5e' },
   portraits: [1, 2].map((i) => assetUrl(`/assets/G13/pixel/face${i}.png`)),
   heading: '五子連線，靈石出擊',
-  blurb: `先把五顆棋子連成一線的人贏一局，先拿 ${RULES.wins} 局獲勝。等對手下棋時，你也能預判和催促。`,
-  goText: '對弈開始！',
+  blurb: `先把五顆棋子連成一線的人贏一局，先拿 ${RULES.wins} 局獲勝。連成三或四會射出光彈，對手要抓準時機彈開。`,
+  goText: '搶先手！',
   overText: '勝負已分！',
   gaugeName: '靈力',
   ownMusic: true,
@@ -37,14 +37,18 @@ const game = {
   controls: [
     ['move', '移動游標'],
     ['attack', '落子（也可用滑鼠點）'],
-    ['power', '切換術法：封印、破石'],
-    ['attack', '對手回合：預判落點'],
+    ['power', '切換術法：封印、推石、破石'],
+    ['attack', '對手回合：彈開光彈、預判落點'],
     ['power', '對手回合：催促'],
     ['undo', '剛落子後悔棋，每局一次']
   ],
   tips: [
+    '開局搶先手：看棋子落回棋盤的瞬間按落子鍵，最接近的人先下，另一人得到靈力。',
+    `連成三或四會射出光彈。圈縮到底時按落子鍵就能彈開並得到靈力；被打中的話，下一手會少 ${RULES.slow[0]} 到 ${RULES.slow[1]} 秒。`,
+    '出招的人按住落子鍵可以晚一點放出光彈，騙對手太早出手。',
     '下得快、連成三或四、擋住對手，都會累積靈力。',
     '封印（50）讓一個點三手之內誰都不能下，被活四逼住時可以救命。施術後仍然可以落子。',
+    '推石（70）把對手一顆棋往對手那側推一格，後面有東西擋住就推不動。',
     '破石（100）打碎對手一顆棋子，留下的坑洞同樣封住三手。',
     '對手思考時按落子鍵標記一個點。對手真的下在那裡就會被看穿，靈力被你偷走；對手也看得到眼睛，所以也能拿來騙人。',
     `催促（${RULES.rushCost}）會大幅縮短對手這一手的時間，時間到就換人。`
@@ -53,7 +57,7 @@ const game = {
   createBot,
   createView,
   hud: (sim) => ({
-    clock: sim.phase === 'fight' && (sim.mode === 'turn' || sim.mode === 'settle') ? Math.ceil(sim.left) : '',
+    clock: sim.phase === 'fight' && ['turn', 'settle', 'volley'].includes(sim.mode) ? Math.ceil(sim.left) : '',
     hurry: sim.left <= 5,
     plates: sim.players.map((p) => ({ value: Math.floor(p.gauge), heat: 0, gauge: Math.floor(p.gauge), ready: '破石可用', pips: p.wins, pipsMax: RULES.wins }))
   }),
@@ -66,6 +70,7 @@ const game = {
         { label: '活三', a: a.stats.threes, b: b.stats.threes },
         { label: '四連以上', a: a.stats.fours, b: b.stats.fours },
         { label: '擋下攻勢', a: a.stats.blocks, b: b.stats.blocks },
+        { label: '彈開光彈', a: a.stats.parries, b: b.stats.parries },
         { label: '看穿對手', a: a.stats.reads, b: b.stats.reads },
         { label: '使用術法', a: a.stats.skills, b: b.stats.skills }
       ]
@@ -93,6 +98,13 @@ const game = {
         break
       case 'block': if (e.strong) s.parry(); else s.guard(); break
       case 'mark': tone({ f: 520, to: 780, t: 0.12, type: 'triangle', v: 0.14 }); break
+      case 'launch': hiss({ t: 0.3, v: 0.3, f: 900, to: 4200 }); tone({ f: 300, to: 900, t: 0.3, type: 'triangle', v: 0.16 }); break
+      case 'early': tone({ f: 240, to: 120, t: 0.16, type: 'square', v: 0.09 }); break
+      case 'parry': s.parry(); s.clash(); slowMo(0.35, 0.22); rumble(e.id, 0.8, 140); break
+      case 'hit': s.boom(); tone({ f: 190, to: 45, t: 0.3, v: 0.5 }); rumble(e.id, e.big ? 1 : 0.7, 240); break
+      case 'tossPress': tone({ f: 880, t: 0.07, type: 'square', v: 0.1 }); break
+      case 'toss': s.clash(); tone({ f: 170, to: 75, t: 0.2, v: 0.5 }); break
+      case 'push': hiss({ t: 0.2, v: 0.4, f: 3800, to: 600 }); tone({ f: 300, to: 120, t: 0.12, v: 0.45, at: 0.05 }); rumble(1 - e.id, 0.5, 120); break
       case 'read': s.parry(); slowMo(0.4, 0.3); rumble(1 - e.id, 0.7, 200); break
       case 'select': tone({ f: e.skill < 0 ? 380 : 700 + e.skill * 180, t: 0.08, type: 'square', v: 0.07 }); break
       case 'seal': hiss({ t: 0.35, v: 0.3, f: 5200, to: 700 }); [466, 622, 932].forEach((f, i) => tone({ f, t: 0.4, type: 'triangle', v: 0.14, at: i * 0.05 })); break
@@ -112,7 +124,7 @@ const game = {
         break
       case 'strike': s.ko(); rumble(1 - e.id, 1, 450); if (e.last) slowMo(0.25, 1); break
       case 'clear': hiss({ t: 0.7, v: 0.35, f: 500, to: 3000 }); break
-      case 'round': say(`第 ${e.n} 局`, 'start', 1000); s.go(); break
+      case 'round': say(e.decider ? '決勝局，搶先手！' : `第 ${e.n} 局`, 'start', 1000); s.go(); break
       case 'drawRound': say('和局，重新擺棋', 'small', 1500); break
       default:
     }
