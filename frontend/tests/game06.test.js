@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSim, RULES } from '../src/games/game06/sim.js'
-import { buildChart, SONGS } from '../src/games/game06/chart.js'
+import { arrange, buildChart, SONGS } from '../src/games/game06/chart.js'
 import { createBot } from '../src/games/game06/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
-function ready(seed = 1) {
+function ready(seed = 1, choice = {}) {
   const sim = createSim({ seed })
+  sim.choose(choice)
   sim.ready = 0
   sim.step([{}, {}])
   sim.events.length = 0
@@ -181,4 +182,73 @@ test('兩個電腦能打完整場，強的勝率明顯較高', () => {
 test('兩邊都不按不會出錯，平手收場', () => {
   const { sim } = play(5, idle, idle)
   assert.equal(sim.phase, 'over')
+})
+
+test('開場各選各的：同一首歌，難度可以不同', () => {
+  const sim = createSim({ seed: 3 })
+  const tap = (i, l) => { const a = [{}, {}]; a[i][`l${l}Press`] = true; sim.step(a) }
+  tap(0, 1); tap(1, 1); tap(0, 0); tap(1, 2)
+  while (sim.phase === 'pick') sim.step([{}, {}])
+  assert.equal(sim.phase, 'ready')
+  assert.equal(sim.chart.song.name, SONGS[1].name)
+  assert.deepEqual(sim.players.map((p) => p.level), [0, 2])
+  assert.ok(sim.players[0].notes.length < sim.players[1].notes.length)
+  assert.equal(sim.players[0].notes.filter((n) => n.duel).length, sim.players[1].notes.filter((n) => n.duel).length)
+})
+
+test('沒人選歌時，時間到會自動開始', () => {
+  const sim = createSim({ seed: 3 })
+  for (let i = 0; i < (RULES.pick + 2) / STEP; i += 1) sim.step([{}, {}])
+  assert.notEqual(sim.phase, 'pick')
+})
+
+test('三種難度的譜面都打得到', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const c = buildChart(seed)
+    for (const level of [0, 1, 2]) {
+      const list = arrange(c, level, seed)
+      for (const n of list) {
+        const next = list.find((o) => o !== n && o.lane === n.lane && o.t > n.t)
+        if (next) assert.ok(next.t - (n.t + n.len) > 0.19, `難度 ${level} 同一軌間隔過短`)
+        assert.ok(list.filter((o) => Math.abs(o.t - n.t) < 0.01).length <= 2)
+      }
+    }
+  }
+})
+
+test('力拼連打：按得快的人推倒對手', () => {
+  const sim = ready(2)
+  const [a, b] = [ace(0), ace(1)]
+  const w = sim.chart.bars.findIndex((x) => x.mash === 1)
+  let k = 0
+  const events = until(sim, (w + 2) * sim.chart.bar, (s) => {
+    if (!s.mash) return [a(s), b(s)]
+    k += 1
+    return [{ l0Press: k % 12 === 0 }, { l1Press: k % 17 === 0 }]
+  })
+  assert.equal(events.find((e) => e.type === 'mashEnd').winner, 0)
+  assert.ok(events.some((e) => e.type === 'hit' && e.kind === 'mash' && e.id === 1))
+})
+
+test('校正延遲後，穩定晚按的人也能打出完美且不會先被判漏接', () => {
+  const sim = ready()
+  sim.lag = 0.08
+  const n = sim.players[0].notes[0]
+  const events = until(sim, n.t + 0.15)
+  assert.ok(!events.some((e) => e.type === 'miss'))
+  // 實際按下的時刻比音符晚 80 毫秒，但到現在才送達
+  sim.step([{ [`l${n.lane}Press`]: true, [`l${n.lane}At`]: n.t + 0.08 - sim.song - STEP }, {}])
+  assert.equal(sim.events.find((e) => e.type === 'judge').grade, 'perfect')
+})
+
+test('讓分有效：新手選輕鬆，對上選狂熱的高手仍有機會贏', () => {
+  let wins = 0
+  for (let s = 1; s <= 30; s += 1) {
+    const sim = ready(s, { levels: [0, 2] })
+    const [a, b] = [createBot(0, { level: 0.5, seed: s }), createBot(1, { level: 0.8, seed: s + 50 })]
+    until(sim, 1e9, (x) => [a(x), b(x)])
+    if (sim.winner === 0) wins += 1
+  }
+  console.log({ easyWins: wins })
+  assert.ok(wins >= 3 && wins <= 27)
 })

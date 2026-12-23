@@ -75,6 +75,8 @@ export function createPerformer(kit, stage, id) {
         if (!pose) act = null
       }
       const p = sim.players[id]
+      // 力拼連打時持續對轟
+      if (!pose && sim.mash) pose = [id ? 'beam' : 'charge', Math.floor(clock * 16), side * HOME, 12]
       jumpT += dt
       // 演奏動作六格，剛好兩拍一輪
       if (!pose) pose = p.hp < 25 && p.hp > 0 && Math.floor(beats / 4) % 2 ? ['dizzy', Math.floor(beats * 3), side * HOME, 8] : ['play', Math.floor(beats * 3), side * HOME, 8]
