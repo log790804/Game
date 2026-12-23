@@ -145,6 +145,69 @@ test('兩人都不動時，漲潮保證每回合會結束', () => {
   assert.ok(sim.round <= RULES.maxRounds)
 })
 
+test('蓄滿放開是會心砲，威力更高並撞碎普通砲彈', () => {
+  const sim = ready()
+  let hold = true
+  const ev = run(sim, 160, (s) => { if (s.tanks[0].power >= RULES.crit) hold = false; return press({ fire: hold }) })
+  assert.ok(ev.find((e) => e.type === 'fire').crit)
+  assert.equal(sim.tanks[0].stats.crits, 1)
+  const two = ready()
+  const mk = (owner, x, vx, crit) => ({ id: owner + 50, owner, kind: 'normal', x, y: 200, vx, vy: 0, r: 14, scale: 1, rally: 0, age: 1, pierce: 0, land: null, crit })
+  two.shells.push(mk(0, 700, 500, true), mk(1, 900, -500, false))
+  assert.ok(run(two, 30).find((e) => e.type === 'clash').crush)
+  assert.equal(two.shells.length, 1)
+})
+
+test('連點兩下衝刺，按住不放或冷卻中不會', () => {
+  const tap = (s, i) => press({ x: i < 6 || (i >= 12 && i < 40) ? 1 : 0 })
+  const sim = ready()
+  const x = sim.tanks[0].x
+  assert.equal(run(sim, 40, tap).filter((e) => e.type === 'dash').length, 1)
+  assert.ok(sim.tanks[0].x - x > 130)
+  assert.equal(run(sim, 40, tap).filter((e) => e.type === 'dash').length, 0)
+  assert.equal(run(ready(), 200, press({ x: 1 })).filter((e) => e.type === 'dash').length, 0)
+})
+
+test('衝刺離開爆炸範圍算閃過，並補能量', () => {
+  const sim = ready()
+  dropOn(sim, 'normal', 150)
+  const ev = run(sim, 70, IDLE, (s, i) => press({ x: i < 4 || (i >= 8 && i < 40) ? 1 : 0 }))
+  assert.ok(ev.some((e) => e.type === 'evade' && e.id === 1))
+  assert.equal(sim.tanks[1].hp, RULES.hp)
+  assert.ok(sim.tanks[1].gauge > 0)
+})
+
+test('越晚開盾越好：貼身開盾是完美反彈', () => {
+  const at = (n) => {
+    const sim = ready()
+    dropOn(sim)
+    return run(sim, 60, IDLE, (s, i) => press({ shieldPress: i === n })).find((e) => e.type === 'parry')
+  }
+  assert.equal(at(1)?.perfect, false)
+  assert.equal(at(14)?.perfect, true)
+})
+
+test('場地機關兩邊對稱：加速環、落雪、岩漿', () => {
+  for (const [stage, kind] of [[0, 'ring'], [1, 'snow'], [2, 'geyser']]) {
+    const sim = ready({ stage })
+    sim.fightT = 11
+    run(sim, 3)
+    const list = stage ? sim.hazards : sim.rings
+    assert.ok(list.length >= 2 && list.reduce((n, h) => n + h.x - CENTER, 0) === 0)
+    if (stage) {
+      const x = list[0].x
+      const top = sim.topAt(x)
+      assert.ok(run(sim, 300).some((e) => e.type === kind))
+      if (kind === 'snow') assert.ok(sim.topAt(x) < top, '落雪會把地堆高')
+    } else {
+      const g = sim.rings[0]
+      sim.shells.push({ id: 5, owner: 0, kind: 'normal', x: g.x - 60, y: g.y, vx: 700, vy: 0, r: 14, scale: 1, rally: 0, age: 1, pierce: 0, land: null })
+      assert.ok(run(sim, 20).some((e) => e.type === 'ring'))
+      assert.ok(sim.shells[0].crit)
+    }
+  }
+})
+
 test('同樣的操作在 60、120、144Hz 下結果一致', () => {
   const play = (hz) => {
     const sim = ready()
@@ -173,7 +236,7 @@ test('電腦互打：左右公平、互動機制都會出現', () => {
     while (sim.phase !== 'over' && n < 120 * 600) {
       const fightT = sim.fightT
       sim.step(bots.map((b) => b(sim)))
-      for (const e of sim.events) { count[e.type] = (count[e.type] ?? 0) + 1; if (e.type === 'roundEnd') secs.push(fightT) }
+      for (const e of sim.events) { count[e.type] = (count[e.type] ?? 0) + 1; if (e.type === 'fire' && e.crit) count.crit = (count.crit ?? 0) + 1; if (e.type === 'roundEnd') secs.push(fightT) }
       sim.events = []
       for (const t of sim.tanks) assert.ok(Number.isFinite(t.x + t.y) && t.x > 0 && t.x < W)
       n += 1
@@ -184,5 +247,5 @@ test('電腦互打：左右公平、互動機制都會出現', () => {
   const avg = secs.reduce((a, b) => a + b, 0) / secs.length
   console.log({ wins, avg: avg.toFixed(1), count })
   assert.ok(Math.min(wins[0], wins[1]) >= 5, `勝場 ${wins}`)
-  for (const k of ['parry', 'clash', 'crate', 'super', 'splash']) assert.ok(count[k] > 0, k)
+  for (const k of ['crit', 'dash', 'evade', 'hazard', 'parry', 'clash', 'crate', 'super', 'splash']) assert.ok(count[k] > 0, k)
 })

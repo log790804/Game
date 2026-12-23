@@ -32,14 +32,16 @@ const game = {
   ],
   controls: [
     ['left right', '移動，閃開地上的落點圈'],
+    ['left right', '同方向連點兩下：衝刺閃避'],
     ['up down', '調整仰角，輕點可微調'],
     ['fire', '按住蓄力，放開發射'],
     ['shield', '護盾：抓準時機把砲彈彈回去'],
     ['fire shield', '能量滿時同時按：必殺技']
   ],
   tips: [
-    '蓄力會在弱與強之間來回，看準蓄力條再放開。',
-    '砲彈快打到時開護盾就能反彈。來回反彈越多次，砲彈越快越痛。',
+    '蓄力條衝到金色那一格放開，就是會心砲：更痛，還能撞碎普通砲彈。',
+    '砲彈快打到時開護盾就能反彈，越晚開越好：貼身的完美反彈更快更痛。',
+    '草原有加速環、雪地會落雪堆出掩體、火山會噴岩漿，地上的光圈是預告。',
     '兩顆砲彈在空中撞到會對消，巨無霸則會直接輾過去。',
     '先打中中央氣球的人，拿走裡面的特殊彈藥或補血。',
     '把對手腳下的地炸穿，讓他掉進水裡或岩漿裡。60 秒後開始漲潮，陸地會越來越少。'
@@ -64,6 +66,8 @@ const game = {
         { label: '回合', a: sim.wins[0], b: sim.wins[1] },
         { label: '總傷害', a: a.dealt, b: b.dealt },
         { label: '直擊率', a: rate(a), b: rate(b) },
+        { label: '會心砲', a: a.crits, b: b.crits },
+        { label: '閃過', a: a.evades, b: b.evades },
         { label: '反彈', a: a.parries, b: b.parries },
         { label: '搶到空投', a: a.crates, b: b.crates },
         { label: '必殺技', a: a.supers, b: b.supers }
@@ -78,7 +82,7 @@ const game = {
         break
       case 'charge': SOUND.charge(audio); break
       case 'peak': SOUND.peak(audio); break
-      case 'fire': SOUND.fire(audio, e.power / 100, e.kind); SOUND.whistle(audio, e.power / 100); rumble(e.id, 0.35, 90); break
+      case 'fire': SOUND.fire(audio, e.power / 100, e.kind); SOUND.whistle(audio, e.power / 100); if (e.crit) SOUND.crit(audio); rumble(e.id, e.crit ? 0.7 : 0.35, 90); break
       case 'boom':
         SOUND.boom(audio, e.kind)
         if (e.kind === 'ice') SOUND.ice(audio)
@@ -89,9 +93,18 @@ const game = {
       case 'block': sfx.guard(); break
       case 'parry':
         SOUND.parry(audio, e.n)
-        slowMo(0.35, 0.28)
+        slowMo(e.perfect ? 0.22 : 0.35, e.perfect ? 0.42 : 0.28)
         rumble(e.id, 0.8, 140)
         break
+      case 'dash': SOUND.dash(audio); break
+      case 'evade': SOUND.evade(audio); slowMo(0.45, 0.2); break
+      case 'ring': SOUND.ring(audio); break
+      case 'hazard':
+        SOUND.warn(audio)
+        if (e.first) say({ ring: '加速環出現！', snow: '小心落雪！', geyser: '岩漿要噴了！' }[e.kind], 'small', 1000)
+        break
+      case 'geyser': SOUND.geyser(audio); break
+      case 'snow': SOUND.snow(audio); break
       case 'clash': sfx.clash(); rumble(0, 0.6, 130); rumble(1, 0.6, 130); break
       case 'land': if (e.k > 0.3) sfx.land(); break
       case 'splash': SOUND.splash(audio); break
