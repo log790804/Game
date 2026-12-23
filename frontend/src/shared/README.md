@@ -1,0 +1,81 @@
+# 對戰遊戲共用底層
+
+範例：`src/games/game19/`（平台爭霸）。每款遊戲只需要三個部分：規則 `sim.js`、畫面 `view.js`、定義 `GameNNView.vue`。
+
+## 1. 外殼 `arcade/ArcadeGame.vue`
+
+選單、HUD、倒數、暫停、結算、戰績、大廳比分、靜音、全螢幕都由外殼處理。遊戲傳入一個 `game` 物件：
+
+| 欄位 | 說明 |
+|---|---|
+| `id, title, heading, blurb` | `id` 為 `gameNN`，戰績會自動存到同名檔案 |
+| `controls` | `[['left right', '移動'], ['attack', '攻擊']]`，自動換成兩位玩家的按鍵名稱 |
+| `tips` | 字串陣列 |
+| `createSim({ seed })` | 回傳模擬物件 |
+| `createBot(id, { level })` | 回傳 `(sim) => 輸入`；用於單人練習、選單示範與測試 |
+| `createView(THREE, canvas, { calm, sim })` | 回傳 `{ event(e, sim), frame(sim, dt, alpha, real), resize(w, h, ratio), dispose(), reset?(sim) }` |
+| `hud(sim)` | `{ clock, hurry, plates: [{ value, unit?, heat?, gauge?, ready?, pips?, pipsMax?, note? }, …] }` |
+| `result(sim)` | `{ scores: [a, b], rows: [{ label, a, b }] }` |
+| `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), sim }` |
+| 選填 | `goText, overText, theme: { page, chip }, plates: 'sides', gaugeName, ownMusic, onPause` |
+| 選填：不用 Three.js | `three: false`，`createView` 的第一個參數會是 `null` |
+| 選填：自訂按鍵 | `keys`（同 `createInput` 的 bindings）、`keyNames: [{ 動作: '顯示名稱' }, …]`、`pad`（手把對應）、`createInput`（整個換掉，需回傳 `read / rumble / clear / dispose`） |
+
+開發時 `window.__arcade` 提供 `sim, view, loop, start(bot), setBots([a, b]), tick(n)`，方便截圖與測試。
+
+## 2. 規則 `arcade/core.js`
+
+`createCore({ seed, seconds })` 處理倒數、頓幀、亂數與結束。遊戲只寫 `sim.update(inputs)`，每 1/120 秒執行一次，與螢幕更新率無關。
+
+- `sim.emit(type, data)`：畫面與音效都由事件觸發，規則裡不碰畫面。
+- `sim.hitstop(秒)`、`sim.finish(勝者 0/1，平手 -1)`、`sim.rnd()`（不要用 `Math.random`，測試才會穩定）。
+- 選填：`sim.moving()` 回傳需要插值的物件（會自動存 `px, py`）、`sim.timeUp()`、`sim.idle()`、`sim.after()`。
+- 工具：`noInput()`、`gain(sim, p, 量)`（能量條，滿了發 `gaugeFull`）、`chord(p, 輸入)`（同時按攻擊與重擊）。
+
+## 3. 輸入 `arcade/input.js`
+
+`createInput(bindings, { onBlur, pad })`。`bindings` 為每位玩家一個 `{ 動作: [e.code…] }`，**動作名稱可自訂**。`read()` 對每個動作回傳 `動作`（按住）與 `動作Press`（剛按下，不漏快速點按），另有 `x, y`（上為正）。
+
+手把已內建 `left right up down jump attack power skill fire shield` 的對應；其他動作用 `pad: { 動作: [按鈕編號] }` 指定。
+
+## 4. 音效 `arcade/audio.js`
+
+`audio.sfx.*` 是內建音效。自組音效用：
+
+- `audio.tone({ f, to, t, type, v, at })`：頻率、結束頻率、秒數、波形、音量、延遲。
+- `audio.hiss({ t, v, f, to, q, type, at })`：濾波噪音。
+
+## 5. 美術風格：高解析像素風
+
+使用者已選定這個方向，所有遊戲共用。範例：`games/game19/render/`（`scene.js` 場面與特效、`world.js` 場景分層、`fighter.js` 角色動作）。
+
+**規則**
+
+- 世界畫在低解析畫布上（1 公尺 = 40 像素，畫面高 330～500 像素），由 `pixel/stage.js` 銳利放大。不要自己開 canvas 縮放，也不要混入向量圖、emoji 或平滑漸層。
+- 角色與場景用 Blender 建模，算成帶法線圖的像素圖。角色約 90 像素高，全身約 48 色，外框 1 像素深色。
+- 背景偏藍紫、低對比；角色、危險物與特效用高飽和亮色。玩家 1 紅、玩家 2 藍，兩人的輪廓也要不同。
+- 特效用 `pixel/fx.js` 的 `RAMPS` 色階（白、亮、主色、暗），先亮後暗，不要整片蓋住角色。
+- 每次命中至少要有：頓幀、受擊動作、短閃白、火花、數字、光源。大招再加鏡頭推近、壓暗背景與震動。
+
+**`pixel/stage.js`** `createPixelStage(THREE, canvas, { calm })`
+
+- 每格呼叫 `look(x, y, view, rate)` 設定鏡頭（`view` 是畫面高的像素數），最後呼叫 `render(dt, real)`。
+- 效果：`shake(k)`、`flash(k, 色)`、`split(k)`、`focus(x, y, 秒, 倍率)`、`light(x, y, 色, 半徑, 強度, 秒)`（最多 8 盞，自動取最亮的）。
+- 載圖用 `texture(url)`，載完等 `loaded()`。`createView` 回傳 `ready`（Promise），外殼會等圖載完才開始。
+
+**`pixel/sprite.js`** `createSpriteKit(stage)`
+
+- `sheet(url, data)` 載入圖集與 `-n.png` 法線圖；`sprite(sheet, { z })` 產生角色；`image(url, w, h, { z, normal })` 產生單張圖。
+- `frame(名稱, 第幾格)`、`at(x, y)`、`flash(色, 量)`、`edge(色, 量)`、`show(布林)`；`u.flip`、`u.rot`、`u.scale`、`u.alpha` 可直接改。
+
+**`pixel/fx.js`** `createPixelFx(stage)`
+
+- `slash` 刀光、`star` 命中、`ring` 衝擊波、`glow` 光暈、`puff` 煙、`pillar` 光柱、`crack` 地裂、`bolt` 閃電、`sparks` 火花、`gather` 聚氣、`dust` 塵土、`text` 像素字、`dot` 單顆粒子。每格呼叫 `update(dt)`。
+
+**HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。
+
+**素材**：原始檔在 `art/pixel/`（Python + `bpy`），輸出放 `frontend/public/assets/GNN/pixel/`。其他遊戲需要角色、道具或場景時，把清單交給「平台爭霸」討論串製作：名稱、大小（公尺）、需要的動作與格數、配色。
+
+舊的 `arcade2d/`（已被否決的向量手繪風）與 `arcade3d/` 只為了還沒換完的遊戲暫時保留，不要再用在新畫面。
+
+共用底層由「平台爭霸」討論串維護，其他遊戲請不要直接修改，需要時提出需求。
