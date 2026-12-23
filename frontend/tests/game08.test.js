@@ -165,6 +165,63 @@ test('大西瓜可以打破並噴出水果', () => {
   assert.ok(sim.items.length + sim.cats[0].basket.length + sim.cats[1].basket.length >= 8)
 })
 
+test('抱緊籃子會把衝撞的人彈開，但擋不住踩頭，也接不到水果', () => {
+  const down = press({ down: true, downPress: true })
+  let sim = ready()
+  let [a, b] = sim.cats
+  Object.assign(a, { x: 500 })
+  Object.assign(b, { x: 620 })
+  fill(a, 6)
+  fill(b, 8)
+  const events = run(sim, 0.12, press({ attackPress: true }), down)
+  assert.ok(events.some((e) => e.type === 'guard' && e.id === 1))
+  assert.equal(b.basket.length, 8)
+  assert.equal(a.basket.length, 4)
+  assert.ok(a.stun > 0 && b.dashIn === 0)
+
+  sim = ready();
+  [a, b] = sim.cats
+  b.x = W / 2
+  fill(b, 5)
+  Object.assign(a, { x: b.x, y: b.y - RIM - 30, vy: 400, ground: false })
+  assert.ok(run(sim, 0.2, noInput(), down).some((e) => e.type === 'stomp'))
+  assert.equal(b.basket.length, 3)
+
+  sim = ready()
+  drop(sim, { x: sim.cats[0].x, y: GROUND - RIM - 40 })
+  assert.equal(run(sim, 0.4, down).filter((e) => e.type === 'catch').length, 0)
+  run(sim, 1, down)
+  assert.equal(sim.cats[0].guard, 0, '不能一直抱著')
+})
+
+test('衝撞落空會煞車；冷卻快結束時先按的衝撞會接上', () => {
+  const sim = ready()
+  const c = sim.cats[0]
+  const events = run(sim, 0.25, press({ x: 1, attackPress: true }))
+  assert.ok(events.some((e) => e.type === 'skid'))
+  assert.ok(c.skid > 0)
+  c.dashIn = 0.08
+  assert.ok(run(sim, 0.15, press({ attackPress: true })).some((e) => e.type === 'dash'))
+})
+
+test('先送到三顆指定水果的人拿到點單獎金，之後換一張新單', () => {
+  const sim = ready()
+  const [a, b] = sim.cats
+  sim.order = { type: 'grape', got: [0, 0] }
+  b.basket = ['grape', 'grape']
+  b.x = W - 70
+  run(sim, 1)
+  assert.deepEqual(sim.order.got, [0, 2])
+  a.basket = ['grape', 'apple', 'grape', 'grape']
+  a.x = 70
+  const events = run(sim, 1)
+  assert.ok(events.some((e) => e.type === 'orderDone' && e.id === 0))
+  assert.equal(a.score, FRUITS.grape.value * 3 + FRUITS.apple.value + RULES.orderBonus)
+  assert.equal(sim.order, null)
+  run(sim, 3)
+  assert.ok(sim.order)
+})
+
 test('平台可以從下方跳上去，按「下」跳下來', () => {
   const sim = ready()
   const c = sim.cats[0]

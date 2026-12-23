@@ -11,20 +11,27 @@ export const RULES = {
   bombAt: [7, 12, 26, 31, 47, 52],
   kingHp: 12,
   kingSeconds: 8,
-  kingBonus: 80,
+  kingPoints: 40,
+  kingBonus: 200,
   recover: 0.2, // 揮空後的硬直
   stun: 1.1,
-  bombDamage: 40,
-  bombReward: 30,
+  bombDamage: 80,
+  bombReward: 60,
   chickPenalty: 20,
   gaugeFull: 100,
   prankFlight: 0.85,
-  maxRally: 9
+  maxRally: 9,
+  rumble: 0.24, // 冒頭前土堆先震動的時間，這時就能賭一把
+  thiefEvery: 8, // 每幾連擊派一隻小偷到對面
+  thiefFlight: 0.8,
+  thiefSteal: 50,
+  twinWindow: 0.45,
+  twinBonus: 30
 }
 
 export const PRANKS = ['mud', 'chicks', 'rush']
-const POINTS = { normal: 10, gold: 30, helmet: 25 }
-const GAUGE = { normal: 8, gold: 14, helmet: 13 }
+const POINTS = { normal: 10, gold: 30, helmet: 25, twin: 10, thief: 25 }
+const GAUGE = { normal: 8, gold: 14, helmet: 13, twin: 8, thief: 12 }
 
 export const tierOf = (combo) => (combo >= 20 ? 3 : combo >= 10 ? 2 : combo >= 5 ? 1 : 0)
 export const MULT = [1, 1.5, 2, 3]
@@ -42,7 +49,7 @@ function makeSide(id, seed) {
     rush: 0,
     spawnIn: 0.25,
     holes: Array.from({ length: 9 }, () => ({ mole: null, mud: 0, grace: 0 })),
-    stats: { hits: 0, perfect: 0, maxCombo: 0, returned: 0, whiffs: 0, chicks: 0, pranks: 0, king: 0 }
+    stats: { hits: 0, perfect: 0, maxCombo: 0, returned: 0, whiffs: 0, chicks: 0, pranks: 0, king: 0, early: 0, stolen: 0 }
   }
 }
 
@@ -63,6 +70,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     sides,
     bombs: [],
     pranks: [],
+    thieves: [],
     king: null,
     sudden: null,
     winner: -1,
@@ -73,7 +81,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
   const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))]
 
   const bombIn = (id, hole) => sim.bombs.find((b) => b.side === id && b.hole === hole)
-  const isFree = (s, i) => !s.holes[i].mole && !bombIn(s.id, i)
+  const thiefIn = (id, hole) => sim.thieves.some((t) => t.to === id && t.hole === hole)
+  const isFree = (s, i) => !s.holes[i].mole && !bombIn(s.id, i) && !thiefIn(s.id, i)
   const freeHoles = (s) => s.holes.map((_, i) => i).filter((i) => isFree(s, i))
 
   function addScore(s, n) {
@@ -87,9 +96,12 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     if (s.gauge >= RULES.gaugeFull) emit('gaugeFull', { id: s.id })
   }
 
-  function putMole(s, i, type, life) {
-    s.holes[i].mole = { uid: uid++, type, life, age: 0, hp: type === 'helmet' ? 2 : 1, state: 'up', t: 0 }
-    emit('pop', { id: s.id, hole: i, kind: type })
+  // age 小於 0 時還在土裡震動，看不出是地鼠還是小雞
+  function putMole(s, i, type, life, wait = RULES.rumble) {
+    const m = { uid: uid++, type, life, age: -wait, hp: type === 'helmet' ? 2 : 1, state: 'up', t: 0, pair: 0 }
+    s.holes[i].mole = m
+    if (!wait) emit('pop', { id: s.id, hole: i, kind: type })
+    return m
   }
   function hideMoles(s) {
     s.holes.forEach((h) => {
@@ -105,11 +117,37 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     s.spawnIn = sim.frenzy ? 0.24 + a * 0.16 : 0.66 - p * 0.2 + a * 0.22
     const helmet = sim.time > 9 ? 0.15 : 0
     const chick = sim.frenzy ? 0.08 : 0.15
-    const type = b < chick ? 'chick' : b < chick + 0.11 ? 'gold' : b < chick + 0.11 + helmet ? 'helmet' : 'normal'
+    const twin = sim.time > 5 ? 0.1 : 0
+    const type = b < chick ? 'chick' : b < chick + 0.11 ? 'gold' : b < chick + 0.11 + helmet ? 'helmet' : b > 1 - twin ? 'twin' : 'normal'
     const free = freeHoles(s)
     if (!free.length) return
     const life = (1.35 - p * 0.45 + c * 0.25) * (type === 'gold' ? 0.72 : type === 'helmet' ? 1.25 : 1)
-    putMole(s, pick(free, d), type, life)
+    const hole = pick(free, d)
+    if (type !== 'twin') { putMole(s, hole, type, life); return }
+    // 雙胞胎：同時冒出兩隻，要接連敲中才有獎金
+    const rest = free.filter((i) => i !== hole)
+    const a1 = putMole(s, hole, rest.length ? 'twin' : 'normal', life * 1.15)
+    if (!rest.length) return
+    const b1 = putMole(s, pick(rest, (d * 97) % 1), 'twin', life * 1.15)
+    a1.pair = b1.uid
+    b1.pair = a1.uid
+  }
+
+  // 小偷地鼠：連擊的人派出去，從地底鑽到對面，沒被敲到就偷走分數
+  function sendThief(s) {
+    const to = sides[1 - s.id]
+    const free = freeHoles(to)
+    if (!free.length) return
+    const hole = pick(free, rng())
+    sim.thieves.push({ uid: uid++, from: s.id, to: to.id, hole, t: 0 })
+    emit('thief', { id: s.id, to: to.id, hole })
+  }
+  function steal(s, hole) {
+    const n = Math.min(s.score, RULES.thiefSteal * (sim.frenzy ? 2 : 1))
+    addScore(s, -n)
+    addScore(sides[1 - s.id], n)
+    sides[1 - s.id].stats.stolen += n
+    emit('steal', { id: s.id, hole, points: n })
   }
 
   function resetCombo(s) {
@@ -127,6 +165,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
   function hitMole(s, hole) {
     const h = s.holes[hole]
     const m = h.mole
+    const early = m.age < 0 // 還沒冒頭就敲：猜對加倍，猜到小雞照樣扣分
+    m.age = Math.max(0, m.age)
     if (m.type === 'chick') {
       m.state = 'hit'
       m.t = 0
@@ -145,7 +185,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       emit('helmet', { id: s.id, hole })
       return
     }
-    const perfect = m.type !== 'helmet' && m.age <= 0.42
+    const perfect = !early && m.type !== 'helmet' && m.age <= 0.42
     m.state = 'hit'
     m.t = 0
     h.grace = 0.35
@@ -153,11 +193,24 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     s.stats.hits += 1
     s.stats.maxCombo = Math.max(s.stats.maxCombo, s.combo)
     if (perfect) s.stats.perfect += 1
+    if (early) s.stats.early += 1
     const tier = tierOf(s.combo)
-    const points = Math.round(POINTS[m.type] * MULT[tier] * (perfect ? 1.5 : 1) * (sim.frenzy ? 2 : 1))
+    const points = Math.round(POINTS[m.type] * MULT[tier] * (early ? 2 : perfect ? 1.5 : 1) * (sim.frenzy ? 2 : 1))
     addScore(s, points)
-    addGauge(s, GAUGE[m.type] + (perfect ? 3 : 0))
-    emit('hit', { id: s.id, hole, kind: m.type, points, perfect, combo: s.combo, tier })
+    addGauge(s, GAUGE[m.type] + (perfect || early ? 3 : 0))
+    emit('hit', { id: s.id, hole, kind: m.type, points, perfect, early, combo: s.combo, tier })
+    if (m.type === 'twin') {
+      const mate = s.holes.findIndex((o) => o.mole?.uid === m.pair)
+      const other = s.holes[mate]?.mole
+      if (other?.state === 'hit' && sim.time - other.hitAt <= RULES.twinWindow) {
+        const bonus = Math.round(RULES.twinBonus * MULT[tier] * (sim.frenzy ? 2 : 1))
+        addScore(s, bonus)
+        addGauge(s, 10)
+        emit('twin', { id: s.id, hole, mate, points: bonus })
+      }
+    }
+    m.hitAt = sim.time
+    if (s.combo % RULES.thiefEvery === 0) sendThief(s)
     if (s.combo === 5 || s.combo === 10 || s.combo === 20) emit('tier', { id: s.id, tier })
   }
 
@@ -166,7 +219,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     const to = 1 - from
     const s = sides[to]
     const free = freeHoles(s).filter((i) => !s.holes[i].mud)
-    const hole = pick(free.length ? free : s.holes.map((_, i) => i).filter((i) => !bombIn(to, i)), rng())
+    const hole = pick(free.length ? free : s.holes.map((_, i) => i).filter((i) => !bombIn(to, i) && !thiefIn(to, i)), rng())
     const m = s.holes[hole].mole
     if (m) { m.state = 'hide'; m.t = 0; s.holes[hole].grace = 0.25 }
     b.fromHole = b.hole
@@ -215,7 +268,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     if (p.kind === 'rush') { s.rush = 4.5; return }
     const order = s.holes.map((_, i) => ({ i, r: rng() })).sort((a, b) => a.r - b.r).map((o) => o.i)
     if (p.kind === 'mud') order.slice(0, 4).forEach((i) => { s.holes[i].mud = 6 })
-    else order.filter((i) => isFree(s, i)).slice(0, 4).forEach((i) => putMole(s, i, 'chick', 1.7))
+    else order.filter((i) => isFree(s, i)).slice(0, 4).forEach((i) => putMole(s, i, 'chick', 1.7, 0))
   }
 
   function startKing() {
@@ -264,9 +317,9 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
         hitters.forEach((id) => {
           k.hits[id] += 1
           sides[id].stats.king += 1
-          addScore(sides[id], 20)
+          addScore(sides[id], RULES.kingPoints)
         })
-        emit('kingHit', { ids: hitters, hole: k.hole, points: 20, hp: k.hp })
+        emit('kingHit', { ids: hitters, hole: k.hole, points: RULES.kingPoints, hp: k.hp })
         k.state = 'gap'
         k.t = 0.34
       } else if (k.t <= 0) {
@@ -343,11 +396,18 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       const m = h.mole
       if (!m) continue
       if (m.state === 'up') {
-        m.age += dt * speed
-        if (m.age >= m.life) { m.state = 'hide'; m.t = 0; h.grace = 0.15 }
+        const under = m.age < 0
+        m.age += dt * (under ? 1 : speed)
+        if (under && m.age >= 0) emit('pop', { id: s.id, hole: s.holes.indexOf(h), kind: m.type })
+        if (m.age >= m.life) {
+          m.state = 'hide'
+          m.t = 0
+          h.grace = 0.15
+          if (m.type === 'thief') steal(s, s.holes.indexOf(h))
+        }
       } else {
         m.t += dt
-        if (m.t >= (m.state === 'hit' ? 0.42 : 0.14)) h.mole = null
+        if (m.t >= (m.age < 0 ? 0 : m.state === 'hit' ? RULES.twinWindow : 0.14)) h.mole = null
       }
     }
   }
@@ -389,7 +449,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
 
     // 地鼠王要等場上的炸彈和搗蛋招式結束才登場
     const kingDue = kingAt.length && sim.time >= kingAt[0]
-    if (kingDue && !sim.bombs.length && !sim.pranks.length) {
+    if (kingDue && !sim.bombs.length && !sim.pranks.length && !sim.thieves.length) {
       kingAt.shift()
       startKing()
       return
@@ -426,6 +486,13 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       }
     }
     sim.bombs = sim.bombs.filter((b) => !b.dead)
+    for (const t of sim.thieves) {
+      t.t += DT
+      if (t.t < RULES.thiefFlight) continue
+      t.done = true
+      putMole(sides[t.to], t.hole, 'thief', sim.frenzy ? 1.05 : 1.25, 0)
+    }
+    sim.thieves = sim.thieves.filter((t) => !t.done)
     for (const p of sim.pranks) {
       p.t += DT
       if (p.t >= RULES.prankFlight) { p.done = true; landPrank(p) }
@@ -437,6 +504,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
         sides.forEach((s) => { hideMoles(s); s.holes.forEach((h) => { h.mud = 0 }); s.stun = 0 })
         sim.bombs = []
         sim.pranks = []
+        sim.thieves = []
         sim.sudden = { state: 'wait', t: 2, hole: -1, round: 0 }
         emit('sudden', {})
       } else finish()
