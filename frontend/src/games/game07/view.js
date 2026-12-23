@@ -7,7 +7,7 @@ import { createSway } from '@/shared/pixel/swing'
 import { clip } from '../game19/render/clips'
 import p1 from '../game19/render/p1.json'
 import p2 from '../game19/render/p2.json'
-import { BUMPERS, R, RINK } from './sim.js'
+import { BUMPERS, R, RINK, SWEET, TARGET } from './sim.js'
 
 const art = (n) => assetUrl(`/assets/G07/pixel/${n}.png`)
 const RAMP = ['fire', 'ice']
@@ -21,7 +21,7 @@ const KMH = 5 // 場上速度換算成顯示用的時速
 const CORE = 0.12 // 球桿圖的中心比底座高一點
 const { w: W, h: H, goal: G } = RINK
 const { PI } = Math
-const ITEM = { multi: ['三顆球！', 'fire', '#ffb070'], big: ['巨大球桿！', 'gold', '#ffe27a'], wall: ['球門護牆！', 'leaf', '#7affc8'] }
+const ITEM = { multi: ['三顆球！', 'fire', '#ffb070'], big: ['巨大球桿！', 'gold', '#ffe27a'], wall: ['球門護牆！', 'leaf', '#7affc8'], ice: ['對手結冰！', 'ice', '#8fe9ff'] }
 // 場邊鬥士的動作：[動畫, 每秒格數, 持續秒數]
 const POSE = {
   hit: ['jab1', 18, 0.28], perfect: ['jab3', 18, 0.38], shot: ['smash', 16, 0.42], check: ['upper', 16, 0.4], catch: ['guard', 8, 0.24], super: [null, 14, 0.8],
@@ -113,8 +113,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     field: quad(4.4, 4.4, 9, `void main(){ vec2 q = floor(p) + .5; float r = length(q)/(s.x*.5); if (r > 1. || r < .3) discard; float g = atan(q.y, q.x); float w = fract(g/6.2831853*5. + r*1.4 - t*1.6);
       float k = ditherStep((smoothstep(.55, 1., w)*.8 + smoothstep(.93, .97, r)*.9)*a, 5.); if (k <= 0.) discard; gl_FragColor = vec4(mix(c, vec3(1.), k*.35)*k, k*.35); }`).color(LIGHT[i]),
     // 瞄準箭頭：一節一節往前推，蓄滿時變金色
-    aim: quad(5, 1.1, 12, `uniform float n; void main(){ vec2 q = floor(p); float u = q.x/s.x + .5; float len = .35 + n*.65; if (u > len) discard; float k = fract((q.x - abs(q.y)*-1.0)/24. - t*2.2); float w = s.y*.30*(1. - u*.45);
-      if (abs(q.y) > w || k > .5) discard; vec3 h = mix(c, vec3(1.,.86,.3), step(.98, n)); gl_FragColor = vec4(abs(q.y) > w - 2. ? h*.55 : k < .16 ? vec3(1.) : h, 1.); }`, { n: { value: 0 } }).color(TINT[i]),
+    aim: quad(5, 1.1, 12, `uniform float n, gold; void main(){ vec2 q = floor(p); float u = q.x/s.x + .5; float len = .35 + n*.65; if (u > len) discard; float k = fract((q.x - abs(q.y)*-1.0)/24. - t*2.2); float w = s.y*.30*(1. - u*.45);
+      if (abs(q.y) > w || k > .5) discard; vec3 h = mix(c, vec3(1.,.86,.3), gold); gl_FragColor = vec4(abs(q.y) > w - 2. ? h*.55 : k < .16 ? vec3(1.) : h, 1.); }`, { n: { value: 0 }, gold: { value: 0 } }).color(TINT[i]),
+    // 射門時機圈：縮到圓盤邊緣變金色時放開，就是會心射門
+    timer: quad(4.2, 4.2, 18, `uniform float n, gold; void main(){ float r = length(floor(p) + .5); float e = mix(80., 25., n); float w = 1.6 + gold*1.6; if (abs(r - e) > w) discard; gl_FragColor = vec4(mix(mix(c, vec3(1.), .4), vec3(1.,.86,.3), gold), 1.); }`, { n: { value: 0 }, gold: { value: 0 } }).color(LIGHT[i]),
     aura: quad(3.2, 3.6, 14, `void main(){ vec2 q = floor(p); q.y += 10.; float r = length(q)/(s.x*.5); float g = atan(q.y, q.x); float n = fbm(vec2(g*2.2, r*3. - t*3.2)) ; float e = .62 + n*.55 + max(0., q.y/s.y)*.35;
       float d = r/e; if (d > 1.) discard; vec3 k = d > .88 ? c : d > .74 ? mix(c, vec3(1.,.85,.4), .55) : vec3(1.,.96,.8); gl_FragColor = vec4(k*.9, .75); }`).color(i ? '#3a8cff' : '#ff5a1e')
   }))
@@ -192,7 +194,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       for (let i = 0; i < 3; i += 1) fx.ring(e.x, e.y, 1.6 + i * 1.1, i % 2 ? RAMP[e.id] : 'gold', { life: 0.35 + i * 0.1, thick: 5, delay: i * 0.05 })
       for (const s of [-1, 1]) fx.slash(e.x, e.y, { from: deg - s * 100, to: deg + s * 60, r: 2.1, width: 0.75, ramp: 'gold', life: 0.28 })
       spark(e.x, e.y, 34, 'gold', { angle: e.angle, spread: 0.6, speed: 24, streak: 0.06, life: 0.4 })
-      label('完美回擊！', e.x, e.y + 1.5, 2, 26, { life: 1.1 })
+      label(e.heat > 1 ? `火球對拉 ×${e.heat}` : '完美回擊！', e.x, e.y + 1.5, 2, 24 + Math.min(4, e.heat) * 2, { life: 1.1 })
+      if (e.heat > 1) fx.ring(e.x, e.y, 2.4 + e.heat * 0.6, RAMP[e.id], { life: 0.5, thick: 6 + e.heat })
       if (e.fire) jet(e.x, e.y, 6, 1.6, e.angle, RAMP[e.id], 0.4)
       cheer = Math.max(cheer, 1)
     },
@@ -218,6 +221,22 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       fx.ring(e.x, e.y, 1.3, RAMP[e.id], { life: 0.25, thick: 4 })
       for (let i = 0; i < 5; i += 1) fx.puff(e.x - Math.cos(a) * 0.5 + fx.R(-0.4, 0.4), e.y - Math.sin(a) * 0.5 + fx.R(-0.4, 0.4), fx.R(0.1, 0.24), 'dust', { vx: -Math.cos(a) * fx.R(1, 3), vy: -Math.sin(a) * fx.R(1, 3), life: 0.35 })
       spark(e.x, e.y, 8, RAMP[e.id], { angle: a + PI, spread: 0.6, speed: 10 })
+    },
+    field(e) { fx.ring(e.x, e.y, 1.9, RAMP[e.id], { life: 0.24, thick: 3 }) },
+    sweet(e) {
+      fx.star(e.x, e.y, 1, 'gold', { n: 8, life: 0.16 })
+      fx.glow(e.x, e.y, 1.6, 'gold', { life: 0.2, light: 0.9 })
+    },
+    save(e) {
+      act(e.id, 'perfect')
+      cheer = Math.max(cheer, 1.4)
+      fx.star(e.x, e.y, 2, 'white', { n: 14, life: 0.26 })
+      fx.ring(e.x, e.y, 2.6, RAMP[e.id], { life: 0.4, thick: 7 })
+      label('神救援！', e.x, e.y + 1.4, e.id, 28, { life: 1.2 })
+      stage.shake(0.4); stage.split(2)
+    },
+    matchPoint(e) {
+      for (const x of [-W, W]) if (x > 0 === (e.id === 0)) for (let i = 0; i < 3; i += 1) fx.ring(x, 0, 2.5 + i, 'gold', { life: 0.7, thick: 7, delay: 0.5 + i * 0.12 })
     },
     catch(e) {
       act(e.id, 'catch')
@@ -267,7 +286,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       fx.ring(e.x, e.y, 1.2 + e.k * 1.4, c, { life: 0.3, thick: 5 })
       spark(e.x, e.y, 10 + Math.round(e.k * 20), c, { angle: a, spread: 0.4, speed: 22, streak: 0.06 })
       stage.shake(0.15 + e.k * 0.35)
-      if (e.k > 0.95) { stage.split(2.4); label('全力射門！', e.x, e.y + 1.2, e.id, 22) }
+      if (e.sweet) {
+        stage.split(3); stage.flash(0.2, '#ffe27a')
+        fx.star(e.x, e.y, 2.4, 'gold', { n: 16, life: 0.28 })
+        fx.ring(e.x, e.y, 2.6, 'gold', { life: 0.35, thick: 7 })
+        label('會心射門！', e.x, e.y + 1.3, 2, 26, { life: 1 })
+      }
     },
     super(e) {
       const c = RAMP[e.id]
@@ -298,7 +322,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       mallets[e.id].flash = 1
       zoom(e.x, e.y, 0.35, 0.78)
       stage.flash(0.3, LIGHT[1 - e.id]); stage.shake(0.85); stage.split(3)
-      fx.star(e.x, e.y, 3, c, { n: 18, life: 0.34 })
+      fx.star(e.x, e.y, 2.7 + e.heat * 0.4, c, { n: 18, life: 0.34 })
       fx.star(e.x, e.y, 1.7, 'white', { n: 12, life: 0.2 })
       fx.ring(e.x, e.y, 3.4, c, { life: 0.45, thick: 8 })
       fx.glow(e.x, e.y, 4, c, { life: 0.5, light: 1.6 })
@@ -331,14 +355,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       dim(0.35, 0.3)
       if (e.kind === 'multi') return
       // 能量從道具飛到球桿或球門，再在那裡展開
-      const x = e.kind === 'big' ? p.x : e.id ? W : -W
-      const y = e.kind === 'big' ? p.y : 0
+      const m = e.kind === 'big' ? p : e.kind === 'ice' ? mallets[1 - e.id] : null
+      const x = m ? m.x : e.id ? W : -W
+      const y = m ? m.y : 0
       for (let i = 0; i < 3; i += 1) fx.bolt(e.x, e.y, x, y, tone, { w: 4 - i, life: 0.3 })
       fx.ring(x, y, 3, c, { life: 0.5, thick: 7, delay: 0.1 })
       fx.star(x, y, 2.4, c, { n: 16, life: 0.34, delay: 0.08 })
       fx.glow(x, y, 3.6, c, { life: 0.6, light: 1.3 })
-      if (e.kind === 'big') p.flash = 1
-      else guardHit[e.id] = 1
+      if (m) m.flash = 1
+      if (e.kind === 'ice') { act(1 - e.id, 'hurt'); for (let i = 0; i < 14; i += 1) { const a = (i / 14) * PI * 2; fx.puff(x + Math.cos(a) * 0.8, y + Math.sin(a) * 0.8, fx.R(0.15, 0.35), 'ice', { vx: Math.cos(a) * 2.4, vy: Math.sin(a) * 2.4, life: 0.6 }) } }
+      if (m) return
+      guardHit[e.id] = 1
     },
     nudge(e) { fx.ring(e.x, e.y, 1, 'white', { life: 0.3, thick: 3 }) },
     gaugeFull(e) {
@@ -407,18 +434,25 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     if (m.flash > 0.05) s.flash(m.flash > 0.55 ? '#ffffff' : LIGHT[i], m.flash > 0.55 ? 0.8 : m.flash)
     else if (ending) s.flash('#ffffff', 0.45)
     else if (p.stun > 0) s.flash('#3a2a6a', 0.35)
+    else if (p.ice > 0 && (p.ice > 1.2 || Math.floor(clock * 10) % 2)) s.flash('#a8f0ff', 0.5)
     else s.flash('#ffffff', 0)
     const full = p.gauge >= 100 || p.fire
-    s.edge(p.fire ? '#ffffff' : '#ffe27a', full ? 0.55 + 0.45 * Math.sin(clock * 12) : 0)
+    if (p.ice > 0) s.edge('#e8fcff', 0.9)
+    else s.edge(p.fire ? '#ffffff' : '#ffe27a', full ? 0.55 + 0.45 * Math.sin(clock * 12) : 0)
     m.aura.show(p.fire).size(big ? 4.4 : 3.2, big ? 5 : 3.6).at(x, y + 0.1)
     if (p.fire) stage.light(x, y, LIGHT[i], 4, 1)
     m.field.show(p.reach > 0).at(x0, y0)
     m.field.u.a.value = p.reach
     if (p.reach > 0) stage.light(x0, y0, LIGHT[i], 3, 0.5 * p.reach)
     m.aim.show(!!p.hold)
+    m.timer.show(!!p.hold && p.holdT <= SWEET[1])
     if (p.hold) {
       const ang = Math.atan2(p.aimY, p.aimX)
-      const n = Math.min(1, p.holdT / 0.7)
+      const n = Math.min(1, p.holdT / SWEET[0])
+      const gold = p.holdT >= SWEET[0] && p.holdT <= SWEET[1] ? 1 : 0
+      m.timer.u.n.value = n
+      m.aim.u.gold.value = m.timer.u.gold.value = gold
+      m.timer.at(p.hold.x, p.hold.y)
       const off = (big ? 1.2 : 0.82) + R.puck * 2 + 2.6
       m.aim.u.n.value = n
       m.aim.at(x0 + Math.cos(ang) * off, y0 + Math.sin(ang) * off, ang)
@@ -473,10 +507,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       else v.s.flash(c >= 0 ? TINT[c] : '#ffffff', c >= 0 ? 0.12 : 0)
       v.s.edge(c >= 0 ? LIGHT[c] : '#d9c8ff', 0.9)
       const lit = q.fire > 0
-      v.flame.show(lit)
-      if (lit) {
+      const sharp = !lit && q.sharp > 0 && sp > 8
+      const k = lit ? 1 + (q.heat - 1) * 0.16 : 0.75
+      v.flame.show(lit || sharp)
+      if (lit || sharp) {
         const g = Math.atan2(q.vy, q.vx)
-        v.flame.color(c === 1 ? '#2f7dff' : '#ff5a1e').at(x - Math.cos(g) * 1.55, y - Math.sin(g) * 1.55, g)
+        v.flame.color(sharp ? '#ffb81e' : c === 1 ? '#2f7dff' : '#ff5a1e').size(4.6 * k, 2.2 * k).at(x - Math.cos(g) * (2.3 * k - 0.75), y - Math.sin(g) * (2.3 * k - 0.75), g)
       }
       stage.light(x, y, c >= 0 ? LIGHT[c] : '#e0d0ff', lit ? 5 : 2.2, lit ? 1.3 : 0.35 + Math.min(0.5, sp / 40))
       v.ghostT -= dt
@@ -546,7 +582,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     }
     for (const i of [0, 1]) {
       glowGoal[i] = Math.max(0, glowGoal[i] - dt * 0.7)
-      const base = 0.16 + 0.06 * Math.sin(clock * 3 + i) + hot * 0.15
+      // 賽末點：快被攻破的球門會急促閃爍
+      const edge = sim.phase !== 'over' && sim.score[1 - i] === TARGET - 1
+      const base = 0.16 + 0.06 * Math.sin(clock * 3 + i) + hot * 0.15 + (edge ? 0.3 + 0.3 * Math.sin(clock * 9) : 0)
       mouths[i].u.t.value = clock
       mouths[i].u.a.value = base + glowGoal[i] * 1.3
       mouths[i].show(true)
@@ -593,10 +631,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     for (const p of sim.players) {
       const c = RAMP[p.id]
       if (p.hold) {
-        fx.gather(p.hold.x, p.hold.y, p.holdT > 0.7 ? 'gold' : c, 1 + Math.min(1, p.holdT), 1 + (p.holdT > 0.7))
-        if (p.holdT > 0.7 && tick % 7 === 0) fx.bolt(p.hold.x, p.hold.y, p.hold.x + fx.R(-1.2, 1.2), p.hold.y + fx.R(-1.2, 1.2), LIGHT[p.id], { w: 2, life: 0.08 })
+        fx.gather(p.hold.x, p.hold.y, p.holdT > SWEET[0] ? 'gold' : c, 1 + Math.min(1, p.holdT), 1 + (p.holdT > SWEET[0]))
+        if (p.holdT > SWEET[0] && tick % 7 === 0) fx.bolt(p.hold.x, p.hold.y, p.hold.x + fx.R(-1.2, 1.2), p.hold.y + fx.R(-1.2, 1.2), LIGHT[p.id], { w: 2, life: 0.08 })
       } else if (p.reach > 0) fx.gather(p.x, p.y, c, 2.2, 1)
       if (p.fire) for (let i = 0; i < 2; i += 1) fx.dot({ x: p.x + fx.R(-0.9, 0.9), y: p.y + fx.R(-0.6, 0.9), vx: fx.R(-0.8, 0.8), vy: fx.R(2, 5), life: fx.R(0.3, 0.6), size: 3, ramp: c, glow: 0.8 })
+      if (p.ice > 0 && tick % 3 === 0) fx.dot({ x: p.x + fx.R(-0.9, 0.9), y: p.y + fx.R(-0.9, 0.9), vx: fx.R(-0.5, 0.5), vy: fx.R(-0.8, 0.3), life: 0.6, size: 3, ramp: 'ice', glow: 0.7 })
       if (p.big > 0 && tick % 5 === 0) fx.dot({ x: p.x + fx.R(-1, 1), y: p.y + fx.R(-1, 1), vy: 1.4, life: 0.5, size: 2, ramp: 'gold', glow: 0.8 })
       if (p.dash > 0) fx.dot({ x: p.x + fx.R(-0.7, 0.7), y: p.y + fx.R(-0.7, 0.7), vx: p.vx * 0.2, vy: p.vy * 0.2, life: 0.22, size: 2, streak: 0.06, ramp: c })
     }
