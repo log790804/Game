@@ -7,7 +7,14 @@ export const HIDDEN = 4
 export const RULES = {
   wins: 2, seconds: 100, frenzy: 40, tide: 5, rest: 2.6,
   das: 0.15, arr: 0.032, soft: 0.03, lock: 0.5, resets: 15,
-  warn: 1.5, maxRise: 8, next: 5, flight: 1.1, dropGuard: 0.12
+  warn: 1.5, maxRise: 8, next: 5, flight: 1.4, dropGuard: 0.12,
+  questFirst: 12, questGap: 14, questTime: 18, questSend: 3, questGauge: 25
+}
+// 爭奪任務：兩人同時搶，先完成的人送出垃圾行並補充能量
+export const QUESTS = {
+  lines: { goal: 4, text: '先消 4 行' },
+  combo: { goal: 3, text: '先 3 連消' },
+  multi: { goal: 1, text: '一次消 2 行' }
 }
 export const SKILLS = {
   quake: { name: '地裂', time: 0 },
@@ -72,7 +79,7 @@ export function attackOf({ rows, spin, combo, b2b, perfect, frenzy }) {
 }
 
 export function createSim({ seed = 1 } = {}) {
-  const sim = createCore({ seed, seconds: RULES.seconds }, { round: 1, rest: 0, elapsed: 0, tideT: 0, shots: [], frenzy: false, tide: false })
+  const sim = createCore({ seed, seconds: RULES.seconds }, { round: 1, rest: 0, elapsed: 0, tideT: 0, shots: [], frenzy: false, tide: false, quest: null, questIn: 0 })
   const shuffle = (a) => {
     for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(sim.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }
     return a
@@ -85,7 +92,7 @@ export function createSim({ seed = 1 } = {}) {
 
   sim.sides = [0, 1].map((id) => ({
     id, wins: 0, gauge: 0, skillIndex: 0, skill: skillAt(0),
-    stats: { lines: 0, sent: 0, combo: 0, big: 0, counters: 0, skills: 0 }
+    stats: { lines: 0, sent: 0, combo: 0, big: 0, counters: 0, skills: 0, quests: 0 }
   }))
 
   function resetSide(s) {
@@ -102,7 +109,7 @@ export function createSim({ seed = 1 } = {}) {
   }
   function startRound() {
     stream = []
-    Object.assign(sim, { left: RULES.seconds, elapsed: 0, tideT: 0, shots: [], frenzy: false, tide: false, rest: 0 })
+    Object.assign(sim, { left: RULES.seconds, elapsed: 0, tideT: 0, shots: [], frenzy: false, tide: false, rest: 0, quest: null, questIn: RULES.questFirst })
     sim.sides.forEach(resetSide)
   }
 
@@ -119,6 +126,9 @@ export function createSim({ seed = 1 } = {}) {
     s.piece = { type: t, rot, x, y }
     if (!fits(s.board, t, rot, x, y)) { s.dead = true; return }
     if (s.buffer.hold) { s.buffer.hold = false; swapHold(s) }
+    const n = s.buffer.move ?? 0
+    s.buffer.move = 0
+    for (let i = 0; i < Math.abs(n) && s.piece; i += 1) shift(s, Math.sign(n))
   }
 
   function swapHold(s) {
@@ -179,6 +189,7 @@ export function createSim({ seed = 1 } = {}) {
     const rows = s.board.flatMap((r, y) => (r.every(Boolean) ? [y] : []))
     if (rows.length) return clear(s, rows, spin, cells)
     s.combo = 0
+    if (sim.quest?.kind === 'combo') sim.quest.got[s.id] = 0
     if (cells.every(([, y]) => y < HIDDEN)) { s.dead = true; return undefined }
     if (spin) sim.emit('spin', { id: s.id, cells })
     rise(s)
@@ -194,27 +205,37 @@ export function createSim({ seed = 1 } = {}) {
     const perfect = s.board.every((r, y) => rows.includes(y) || r.every((c) => !c))
     const n = attackOf({ rows: rows.length, spin, combo: s.combo, b2b, perfect, frenzy: sim.frenzy })
     s.clearRows = rows
-    s.clearT = big ? 0.36 : 0.26
+    s.clearT = big ? 0.32 : 0.2
     s.stats.lines += rows.length
     s.stats.combo = Math.max(s.stats.combo, s.combo)
     if (big) s.stats.big += 1
     sim.emit('clear', { id: s.id, rows, spin, big, b2b, perfect, combo: s.combo, n, cells })
-    charge(s, [0, 12, 20, 28, 40][rows.length] + (spin ? 15 : 0) + Math.min(12, s.combo * 3))
-    // 消行會把飛過來的絕招打回去
+    // 挖掉垃圾行多給能量，被壓制的一方更有機會翻盤
+    const dug = rows.filter((y) => s.board[y].includes('G')).length
+    charge(s, [0, 12, 20, 28, 40][rows.length] + (spin ? 15 : 0) + Math.min(12, s.combo * 3) + dug * 5)
+    if (sim.quest) {
+      const q = sim.quest
+      q.got[s.id] = q.kind === 'lines' ? q.got[s.id] + rows.length : q.kind === 'combo' ? s.combo : Number(rows.length > 1)
+    }
+    // 消行會把飛過來的絕招打回去；每來回一次就要多消一行
     const shot = sim.shots.find((o) => o.to === s.id)
-    if (shot) {
+    if (shot && rows.length < shot.need) {
+      shot.need -= rows.length
+      sim.emit('chip', { id: s.id, need: shot.need })
+    } else if (shot) {
       shot.hops += 1
+      shot.need = Math.min(4, shot.hops + 1)
       Object.assign(shot, { from: s.id, to: 1 - s.id })
-      shot.t = shot.dur = Math.max(0.6, RULES.flight - shot.hops * 0.1)
+      shot.t = shot.dur = Math.max(1, RULES.flight - shot.hops * 0.08)
       sim.emit('bounce', { id: s.id, skill: shot.skill, hops: shot.hops })
     }
-    attack(s, n)
+    // 消一行雖然不送垃圾，也能擋掉一行
+    attack(s, n, n ? 0 : 1)
   }
 
-  function attack(s, n) {
-    if (n <= 0) return
+  function attack(s, n, guard = 0) {
     const before = pendingOf(s)
-    let left = n
+    let left = n + guard
     while (left > 0 && s.incoming.length) {
       const g = s.incoming[0]
       const cut = Math.min(g.n, left)
@@ -222,7 +243,9 @@ export function createSim({ seed = 1 } = {}) {
       left -= cut
       if (!g.n) s.incoming.shift()
     }
-    if (left < n) sim.emit('cancel', { id: s.id, n: n - left })
+    const blocked = n + guard - left
+    if (blocked) sim.emit('cancel', { id: s.id, n: blocked })
+    left = Math.min(left, n)
     if (!left) return
     // 全部擋掉還有剩：反擊加成
     const counter = before > 0
@@ -285,7 +308,7 @@ export function createSim({ seed = 1 } = {}) {
       const rows = s.board.flatMap((r, y) => (r.some(Boolean) ? [y] : [])).slice(-4)
       sim.emit('quake', { id: s.id, rows })
       removeRows(s, rows)
-    } else sim.shots.push({ skill, from: s.id, to: 1 - s.id, t: RULES.flight, dur: RULES.flight, hops: 0 })
+    } else sim.shots.push({ skill, from: s.id, to: 1 - s.id, t: RULES.flight, dur: RULES.flight, hops: 0, need: 1 })
   }
   function skillHit(shot) {
     const s = sim.sides[shot.to]
@@ -311,6 +334,7 @@ export function createSim({ seed = 1 } = {}) {
       if (inp.cwPress) s.buffer.turn = 1
       if (inp.ccwPress) s.buffer.turn = -1
       if (inp.holdPress) s.buffer.hold = true
+      if (tapped) s.buffer.move = clamp((s.buffer.move ?? 0) + tapped, -5, 5)
       s.clearT -= DT
       if (s.clearT > 0) return
       removeRows(s, s.clearRows)
@@ -356,6 +380,33 @@ export function createSim({ seed = 1 } = {}) {
     }
   }
 
+  function updateQuest() {
+    const q = sim.quest
+    if (!q) {
+      sim.questIn -= DT
+      if (sim.questIn > 0 || sim.tide) return
+      const kinds = Object.keys(QUESTS).filter((k) => k !== sim.lastQuest)
+      const kind = kinds[Math.floor(sim.rnd() * kinds.length)]
+      sim.lastQuest = kind
+      sim.quest = { kind, ...QUESTS[kind], t: RULES.questTime, got: [0, 0] }
+      if (kind === 'combo') sim.sides.forEach((s) => { sim.quest.got[s.id] = Math.min(s.combo, 1) })
+      sim.emit('quest', { kind, text: QUESTS[kind].text })
+      return
+    }
+    q.t -= DT
+    const winners = sim.sides.filter((s) => q.got[s.id] >= q.goal)
+    if (!winners.length && q.t > 0) return
+    sim.quest = null
+    sim.questIn = RULES.questGap
+    if (!winners.length) sim.emit('questEnd')
+    for (const s of winners) {
+      s.stats.quests += 1
+      sim.emit('questWin', { id: s.id })
+      charge(s, RULES.questGauge)
+      attack(s, RULES.questSend)
+    }
+  }
+
   function endRound() {
     const dead = sim.sides.filter((s) => s.dead)
     if (!dead.length) return
@@ -367,6 +418,7 @@ export function createSim({ seed = 1 } = {}) {
     // 輸的一方帶著能量進下一局，保留翻盤機會
     if (!last) dead.forEach((s) => { s.gauge = Math.min(100, s.gauge + 40) })
     sim.shots = []
+    sim.quest = null
     if (last) sim.finish(w)
     else { sim.rest = RULES.rest; if (!draw) sim.round += 1 }
   }
@@ -397,6 +449,7 @@ export function createSim({ seed = 1 } = {}) {
     }
     // 兩人各自走完再判定，先後順序不影響結果
     sim.sides.forEach((s, i) => { if (!s.dead) control(s, inputs[i]) })
+    updateQuest()
     for (const o of [...sim.shots]) {
       o.t -= DT
       if (o.t <= 0) { sim.shots.splice(sim.shots.indexOf(o), 1); skillHit(o) }
