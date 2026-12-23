@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createBot, createSim, FRENZY_AT, R, RINK, TARGET } from '../src/games/game07/sim.js'
+import { createBot, createSim, FRENZY_AT, R, RINK, SWEET, TARGET } from '../src/games/game07/sim.js'
 import { createRandom, DT, noInput } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
@@ -87,6 +87,75 @@ test('按住吸球、蓄力越久射門越快', () => {
     return sim.pucks[0].vx
   }
   assert.ok(shoot(0.6) > shoot(0.02) + 3)
+})
+
+test('一直按著吸球鍵不會一直有力場，落空後要等', () => {
+  const sim = ready()
+  put(sim.pucks[0], { x: 5, y: 4 })
+  const ev = run(sim, 2, press({ power: true, powerPress: true }))
+  assert.equal(ev.filter((e) => e.type === 'field').length, 1)
+  incoming(sim)
+  assert.ok(!run(sim, 0.3, press({ power: true })).some((e) => e.type === 'catch'))
+})
+
+test('光圈變金色時放開是會心射門，對手吸不住', () => {
+  const sim = ready()
+  const b = sim.players[1]
+  incoming(sim, { vx: -5 })
+  run(sim, 0.12, press({ power: true, powerPress: true }))
+  while (sim.players[0].holdT < SWEET[0] + 0.05) run(sim, DT, press({ power: true }))
+  assert.ok(run(sim, DT * 2).some((e) => e.type === 'shot' && e.sweet))
+  put(b, { x: 4, y: 0 })
+  const ev = run(sim, 0.5, noInput(), press({ power: true, powerPress: true }))
+  assert.ok(ev.some((e) => e.type === 'field') && !ev.some((e) => e.type === 'catch'))
+})
+
+test('完美回擊往按住的方向打', () => {
+  const aim = (y) => {
+    const sim = ready()
+    incoming(sim)
+    sim.players[0].dash = 0.14
+    put(sim.pucks[0], { x: sim.players[0].x + 1.3, y: 0 })
+    Object.assign(sim.pucks[0], { vx: -18, vy: 0, by: 1 })
+    run(sim, 0.04, press({ x: 1, y }))
+    return sim.pucks[0]
+  }
+  const [up, mid, down] = [1, 0, -1].map(aim)
+  assert.ok(up.vy > 5 && Math.abs(mid.vy) < 1 && down.vy < -5)
+  for (const q of [up, mid, down]) assert.ok(q.vx > 5 && q.by === 0)
+})
+
+test('火球每還一次就更快', () => {
+  const speed = (heat) => {
+    const sim = ready()
+    incoming(sim, { fire: 2, heat })
+    run(sim, 0.2, press({ attackPress: true }))
+    return Math.hypot(sim.pucks[0].vx, sim.pucks[0].vy)
+  }
+  assert.ok(speed(3) > speed(1) + 2)
+})
+
+test('沒按方向時衝撞會朝附近的球', () => {
+  const sim = ready()
+  const [p] = sim.players
+  put(p, { x: -5, y: 0 })
+  put(sim.pucks[0], { x: -5, y: 2.5 })
+  p.dirX = -1
+  run(sim, 0.05, press({ attackPress: true }))
+  assert.ok(p.vy > 10 && Math.abs(p.vx) < 2)
+})
+
+test('結冰的球桿煞不住', () => {
+  const slide = (ice) => {
+    const sim = ready()
+    put(sim.pucks[0], { x: 5, y: 4 })
+    const [p] = sim.players
+    put(p, { x: -5, y: 0 })
+    Object.assign(p, { vy: 9, ice })
+    run(sim, 0.3)
+    return p.y
+  }
+  assert.ok(slide(3) > slide(0) + 1)
 })
 
 test('來球瞬間衝撞是完美回擊，能把火球還給對手', () => {

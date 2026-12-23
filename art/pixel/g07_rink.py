@@ -3,7 +3,7 @@
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from env import *
 T=D(30); W2,H2,G=9.4,5.2,2.0   # 半寬、半高、球門半寬（與 sim.js 的 RINK 相同）
-SIZE=dict(arena=(1024,600,0,1),m1=(92,100,0,.12),m2=(92,100,0,.12),b1=(128,136,0,.16),b2=(128,136,0,.16),post=(72,92,0,.3),multi=(84,84,0,0),big=(84,84,0,0),wall=(84,84,0,0),fansA=(400,40,0,.4),fansB=(400,40,0,.4))
+SIZE=dict(arena=(1024,600,0,1),m1=(92,100,0,.12),m2=(92,100,0,.12),b1=(128,136,0,.16),b2=(128,136,0,.16),post=(72,92,0,.3),multi=(84,84,0,0),big=(84,84,0,0),wall=(84,84,0,0),ice=(84,84,0,0),fansA=(400,40,0,.4),fansB=(400,40,0,.4))
 for i in range(6): SIZE[f'puck{i}']=(48,48,0,0)
 RED,BLU='#e0263a','#2468f0'
 gold=lambda: mat('gold','#e8a23a',metal=.85,rough=.32)
@@ -85,10 +85,15 @@ def post():
     s=rim(); go=gold(); cy=mat('pc','#a45cff',rough=.1,emit='#8a3cff',es=1.0,coat=1); lathe([(.58,-.02),(.6,.1),(.56,.2)],go,n=36); lathe([(.54,.15),(.5,.32),(.4,.36)],s,n=36); lathe([(.34,.34),(.4,.5),(.3,.95),(.01,1.3)],cy,n=7,smooth=False)
     for j in range(6): b=j*math.tau/6; ball((math.cos(b)*.48,math.sin(b)*.48,.33),.055,emi('pg','#e0b0ff',2.5))
 def orb(kind):
-    c={'multi':'#ff8a2a','big':'#ffc83a','wall':'#2fd0a0'}[kind]; lathe([(.56,-.06),(.6,0),(.56,.06),(.5,.06)],gold(),n=40); ball((0,0,0),(.5,.5,.12),mat('ob','#241a48',rough=.3,coat=1)); e=emi('oe',c,1.8); z=.2
+    c={'multi':'#ff8a2a','big':'#ffc83a','wall':'#2fd0a0','ice':'#4fc8ff'}[kind]; lathe([(.56,-.06),(.6,0),(.56,.06),(.5,.06)],gold(),n=40); ball((0,0,0),(.5,.5,.12),mat('ob','#241a48',rough=.3,coat=1)); e=emi('oe',c,1.8); z=.2
     if kind=='multi':
         for j in range(3): a=j*math.tau/3+math.pi/2; ball((math.cos(a)*.22,math.sin(a)*.22,z),(.15,.15,.06),e)
     elif kind=='big': flat([(0,.38),(-.3,.04),(-.13,.04),(-.13,-.32),(.13,-.32),(.13,.04),(.3,.04)],z,e)
+    elif kind=='ice':
+        for j in range(6):
+            a=j*math.tau/6; p=lambda r,b:(math.cos(b)*r,math.sin(b)*r); x,y=p(.4,a); strip(0,0,x,y,.075,z,e); m=p(.24,a)
+            for s in (-1,1): t=p(.15,a+s*.8); strip(m[0],m[1],m[0]+t[0],m[1]+t[1],.06,z+.005,e)
+        ball((0,0,z),(.09,.09,.04),emi('oe3','#e8fbff',2))
     else: flat([(0,.34),(-.29,.22),(-.27,-.06),(0,-.36),(.27,-.06),(.29,.22)],z,e); flat([(0,.22),(-.18,.14),(-.17,-.04),(0,-.22)],z+.03,emi('oe2','#c8fff0',1.5))
 def fans(f):
     ms=[mat('c%d'%i,c,rough=.9) for i,c in enumerate(['#6a4a9a','#4a5aa8','#8a4a86','#4a4a94'])]
@@ -102,7 +107,7 @@ def shoot(n,out):
     sc.world=bpy.data.worlds.new('w'); sc.world.use_nodes=True; b=sc.world.node_tree.nodes['Background']; b.inputs[0].default_value=(.24,.20,.52,1); big=n=='arena'; b.inputs[1].default_value=.7
     {'arena':arena,'m1':lambda:mallet(0),'m2':lambda:mallet(1),'b1':lambda:mallet(0,1.45),'b2':lambda:mallet(1,1.45),'post':post,'fansA':lambda:fans(0),'fansB':lambda:fans(1)}.get(n,(lambda:puck(int(n[-1]))) if n[:4]=='puck' else (lambda:orb(n)))()
     if n[:4]!='fans':
-        q=1.5 if n in ('multi','big','wall') else 1; S=Matrix.Diagonal((q,q/math.cos(T),q,1)); bpy.context.view_layer.update()
+        q=1.5 if n in ('multi','big','wall','ice') else 1; S=Matrix.Diagonal((q,q/math.cos(T),q,1)); bpy.context.view_layer.update()
         for o in sc.collection.objects: o.matrix_world=S@o.matrix_world if o.type!='LIGHT' else Matrix.Translation(S@o.location)
     light('SUN',(-4,-3,9),'#fff0dc' if not big else '#cfd4ff',2.6 if not big else 1.5,.15,target=(0,0,0)); light('SUN',(-7,8,4),'#ff8fd0',1.6,.1,target=(0,0,0)); light('SUN',(8,7,5),'#6fc8ff',1.4,.1,target=(0,0,0))
     c=bpy.data.cameras.new('c'); o=bpy.data.objects.new('c',c); sc.collection.objects.link(o); sc.camera=o; c.type='ORTHO'; c.ortho_scale=max(W,H)/PPM; c.clip_end=200
