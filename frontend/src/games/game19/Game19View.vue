@@ -7,13 +7,16 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, kosOf, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
+import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['必殺 F+G', '必殺 .+/']
-const SUPER_NAMES = ['櫻花百裂拳', '蒼雷光砲']
+const SUPER_NAMES = ['紅蓮百裂斬', '蒼雷魂砲']
 
 const game = {
   id: 'game19',
   title: '平台爭霸',
+  theme: { pixel: true, page: '#241640', chip: '#3d2a6e' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G19/pixel/face${i}.png`)),
   heading: '把對手打飛出場',
   blurb: `傷害 % 越高飛得越遠。每人 ${RULES.stocks} 條命，最後留在島上的人獲勝。`,
   goText: '開打！',
@@ -22,18 +25,18 @@ const game = {
     ['left right', '移動'],
     ['up', '跳躍，空中可再跳一次'],
     ['attack', '攻擊，連按三下是連段'],
-    ['power', '按住蓄力，放開出重拳'],
+    ['power', '按住蓄力，放開出重斬'],
     ['down', '防禦'],
-    ['down attack', '地面上勾拳，空中下踩'],
+    ['down attack', '地面上挑，空中下刺'],
     ['down power', '地面衝擊波'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
   tips: [
-    '對手揮拳的瞬間按「下」是完美格擋，會讓對手暈眩。',
-    '蓄滿的重拳能打破防禦，但蓄力時容易被快拳打斷。',
-    '打人和挨打都會累積能量，集滿後同時按攻擊和重拳放必殺技。能量在掉命後會保留。',
+    '對手出招的瞬間按「下」是完美格擋，會讓對手暈眩。',
+    '蓄滿的重斬能打破防禦，但蓄力時容易被快攻打斷。',
+    '打人和挨打都會累積能量，集滿後同時按攻擊和重斬放必殺技。能量在掉命後會保留。',
     '掉到島邊會抓住邊緣：往內推爬上去，按跳躍跳上去，按「下」放手。',
-    '飛得更遠時，用二段跳加重拳往上衝回來。掉到畫面底部就少一條命，再從雲朵上重新登場。'
+    '飛得更遠時，用二段跳加重斬往上衝回來。掉到畫面底部就少一條命，再從光盤上重新登場。'
   ],
   createSim,
   createBot,
