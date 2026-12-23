@@ -10,6 +10,7 @@ import { createSim } from './sim'
 import { createBot } from './bot'
 import { createScene, HEART } from './render/scene'
 import { playSound } from './sound'
+import { assetUrl } from '@/utils/assetUrl'
 
 const WEAPON = { triple: '散彈', pierce: '貫通砲', homing: '追蹤彈', mine: '地雷' }
 const READY = ['必殺 F+G', '必殺 .+/']
@@ -21,8 +22,8 @@ const game = {
   blurb: '擊毀對手的坦克，趁他重生的空檔攻城。基地耐久先歸零的一方落敗。',
   goText: '開砲！',
   overText: '基地淪陷！',
-  three: false,
-  theme: { page: '#4b6b52', chip: '#6c9270' },
+  theme: { pixel: true, page: '#1e1a40', chip: '#3a3478' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G11/pixel/face${i}.png`)),
   keys: [
     { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], up: ['KeyW'], attack: ['KeyF'], power: ['KeyG'] },
     { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], up: ['ArrowUp'], attack: ['Period', 'Numpad1'], power: ['Slash', 'Numpad2'] }
@@ -91,21 +92,20 @@ const game = {
 </script>
 
 <style scoped>
-/* 招式名改成細長一條，別蓋住正在閃躲的畫面 */
-.tank-war :deep(.cutin) { top: 12%; font-size: 6.5cqh; padding: 0.6cqh 0; --w: 1.2cqh; }
-/* 俯視戰場佔滿畫面，所以把共用的名牌移到上緣，不擋到場地 */
-.tank-war :deep(.plate) {
-  top: 0.9cqh; bottom: auto; min-width: 0; gap: 0 1.4cqh; align-items: center; justify-items: start;
-  grid-template: 'name value' 4cqh 'gauge value' 4.6cqh / auto auto;
+/* 戰場佔滿畫面，所以把像素主題的名牌壓成上緣一條，不擋到場地 */
+.tank-war :deep(.pixel .plate) {
+  top: 0; width: 60cqh; height: 8.2cqh; box-sizing: border-box; padding: 0.7cqh 1cqh; gap: 0.3cqh 1.2cqh;
+  grid-template: 'face name pct' 3cqh 'face gauge pct' 2.8cqh / 6.4cqh 1fr auto;
 }
-.tank-war :deep(.plate-1) { left: 3cqh; }
-.tank-war :deep(.plate-2) { right: 3cqh; grid-template: 'value name' 4cqh 'value gauge' 4.6cqh / auto auto; justify-items: end; }
-.tank-war :deep(.plate-name) { grid-area: name; font-size: 3.2cqh; }
-.tank-war :deep(.pct) { grid-area: value; font-size: 7.6cqh; min-width: 13cqh; text-align: center; --w: 1.6cqh; }
-.tank-war :deep(.gauge) { grid-area: gauge; width: 27cqh; }
-.tank-war :deep(.note) { position: absolute; top: 1.6cqh; left: calc(100% + 1.6cqh); white-space: nowrap; font-size: 3cqh; }
-.tank-war :deep(.plate-2 .note) { left: auto; right: calc(100% + 1.6cqh); }
-.tank-war :deep(.clock) { top: 1.4cqh; font-size: 7.2cqh; }
-.tank-war :deep(.callout.small) { font-size: 5.4cqh; padding-bottom: 66cqh; }
+.tank-war :deep(.pixel .plate-1) { left: 0; }
+.tank-war :deep(.pixel .plate-2) { right: 0; grid-template: 'pct name face' 3cqh 'pct gauge face' 2.8cqh / auto 1fr 6.4cqh; }
+.tank-war :deep(.pixel .portrait) { width: 6.4cqh; height: 6.4cqh; border-width: 0.3cqh; }
+.tank-war :deep(.pixel .pct) { font-size: 6cqh; line-height: 1; }
+.tank-war :deep(.pixel .gauge) { height: 2.6cqh; border-width: 0.4cqh; }
+.tank-war :deep(.pixel .note) { position: absolute; top: 100%; left: 1cqh; margin-top: 0.8cqh; white-space: nowrap; font-size: 2.8cqh; }
+.tank-war :deep(.pixel .plate-2 .note) { left: auto; right: 1cqh; }
+.tank-war :deep(.pixel .clock) { top: 0.4cqh; font-size: 7cqh; }
+.tank-war :deep(.pixel .callout.small) { font-size: 5.4cqh; padding-bottom: 66cqh; }
+.tank-war :deep(.pixel .cutin) { top: 12%; bottom: auto; font-size: 6.5cqh; padding: 0.6cqh 0; -webkit-text-stroke-width: 1cqh; }
 .tank-war :deep(.keys dl div) { grid-template-columns: 124px 1fr; }
 </style>

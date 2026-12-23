@@ -1,592 +1,373 @@
-// 坦克大戰的畫面：地面 → 痕跡 → 依前後排序的方塊與坦克 → 砲彈 → 特效 → 前景。
-import { COLS, FIELD_H, FIELD_W, ROWS, TILE } from '../maps.js'
-import { DASH_CD, RULES } from '../sim.js'
-import { createFx, glowSprite, makeCanvas, starPath } from './fx'
-import { artReady, drawBarrel, drawBase, drawCrate, drawMine, drawTank, drawTile, drawWater, ITEM_COLORS, loadArt, paintGround, TEAMS, THEMES } from './art'
+// 坦克大戰的像素畫面：把模擬狀態畫出來，並把事件轉成特效、鏡頭與光源。
+// 規則完全不依賴這個資料夾，換畫風時只要重做 render/。
+import { createPixelStage } from '@/shared/pixel/stage'
+import { createSpriteKit } from '@/shared/pixel/sprite'
+import { createPixelFx } from '@/shared/pixel/fx'
+import { assetUrl } from '@/utils/assetUrl'
+import { FIELD_H, FIELD_W, TILE } from '../maps.js'
+import { createPool, createQuads, ITEMS, lerp, mx, my, TAU, TEAMS } from './kit'
+import { createWorld } from './world'
+import { createTank } from './tank'
+import propData from './props.json'
 
-export const VIEW_W = 1280
-export const VIEW_H = 720
-const OX = (VIEW_W - FIELD_W) / 2
-const OY = 80
 export const HEART = 100 // 一格血顯示為 100 點傷害
+const VIEW = 573 // 整個戰場加上緣 HUD 剛好同時入鏡
+const CX = FIELD_W / TILE / 2
+const CY = -FIELD_H / TILE - 0.12 + VIEW / 80
 const WORDS = { charged: '轟！', pierce: '貫！', ram: '撞！', mine: '炸！', barrel: '炸！', meteor: '隕！' }
-const lerp = (a, b, k) => a + (b - a) * k
-const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
-const TAU = Math.PI * 2
+const SMOKE = ['#b8a0b8', '#7a6484', '#4c3c5a', '#2a2038']
+const { PI } = Math
 
-export function createScene(_, canvas, { calm = false, sim: first } = {}) {
-  const ctx = canvas.getContext('2d', { alpha: false })
-  const fx = createFx()
-  const cam = { x: VIEW_W / 2, y: VIEW_H / 2, z: 1, shake: 0, fx: 0, fy: 0, focus: 0 }
-  let ratio = 1
+export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
+  const stage = createPixelStage(THREE, canvas, { calm, maxView: VIEW, bloom: 0.36 })
+  Object.assign(stage.cam, { x: CX, y: CY, view: VIEW })
+  stage.look(CX, CY, VIEW)
+  const kit = createSpriteKit(stage)
+  const fx = createPixelFx(stage, { z: 1000 })
+  const quad = createQuads(stage)
+  const world = createWorld(kit, stage, quad)
+  const tanks = [0, 1].map((i) => createTank(kit, stage, quad, world, i))
+
+  const props = kit.sheet(assetUrl('/assets/G11/pixel/props.png'), propData)
+  const items = createPool(() => kit.sprite(props))
+  const shades = createPool(() => world.shadow(30, 20))
+  const spot = () => quad(110, 96, 5, `
+    void main(){ float r = length(p/s)*2.; if (r > 1.) discard; float g = atan(p.y, p.x); float ring = step(.9, r)*step(.3, fract(g*2.5465 + t*1.5)); float in_ = step(r, a)*step(bayer(gl_FragCoord.xy), -.12);
+      float cr = step(min(abs(p.x), abs(p.y)), 1.)*step(.25, r)*step(r, .6); float v = max(max(ring, cr), in_*.7); if (v <= 0.) discard; gl_FragColor = vec4(c*v, v); }`)
+  const marks = createPool(spot)
+  // 砲彈：深色外框、主色、亮芯
+  const shells = createPool(() => quad(26, 14, 1005, `
+    void main(){ vec2 h = s*.5 - 1.; float r = h.y; float d = length(vec2(max(abs(p.x) - (h.x - r), 0.), p.y)); if (d > r) discard;
+      vec3 k = d > r - 1.2 ? vec3(.08,.03,.14) : d > r*.5 || p.x < -h.x*.35 ? c : vec3(1.,.99,.88); gl_FragColor = vec4(k, 1.); }`))
+  const baseBars = TEAMS.map((t) => quad(56, 8, 994, `
+    void main(){ vec2 q = floor(vec2(p.x + 28., 4. - p.y)); vec3 k = vec3(.05,.02,.12); if (q.x > 0. && q.x < 55. && q.y > 0. && q.y < 7.) { float u = (q.x - 1.)/54.; k = u < hp ? (q.y < 3. ? mix(c, vec3(1.), .5) : c) : u < old ? vec3(1.) : vec3(.24,.17,.36); }
+      gl_FragColor = vec4(k, 1.); }`, { hp: 1, old: 1 }).color(t.main))
+
   let sim = first
+  let level = null
   let now = 0
-  let ground = null
-  let decals = null
-  let theme = null
-  let painted = null
-  let poses = []
-  let trails = new Map()
-  let rustle = new Map()
-  let bricks = new Map()
-  let baseHit = [9, 9]
-  let baseShown = [100, 100]
-  let tint = null
-  let dirty = true
-  let decalFade = 0
+  let dim = 0
+  let hot = 0
+  let mote = 0
+  const shown = [100, 100]
 
-  const newPose = () => ({ hull: 0, squash: 0, sq: 0, kick: 0, flash: 0, dust: 0, ghost: 0, pop: 1 })
-
-  function setup() {
-    painted = sim.level
-    painted.grid0 = [...sim.grid]
-    theme = THEMES[painted.theme]
-    poses = sim.tanks.map((t) => ({ ...newPose(), hull: t.dir }))
-    trails = new Map()
-    rustle = new Map()
-    bricks = new Map()
-    baseHit = [9, 9]
-    baseShown = [100, 100]
-    fx.clear()
-    decals = makeCanvas(FIELD_W, FIELD_H)
-    dirty = true
+  function setup(s) {
+    sim = s
+    level = s.level
+    world.setup(s)
+    s.tanks.forEach((t, i) => tanks[i].reset(t))
+    shown.fill(100)
+    dim = 0
   }
 
-  function repaint() {
-    dirty = !artReady() // 圖片還沒載完就下一幀再畫一次
-    const k = Math.min(2, Math.max(0.5, ratio))
-    ground = makeCanvas(VIEW_W * k, VIEW_H * k)
-    const g = ground.getContext('2d')
-    g.scale(k, k)
-    paintGround(g, painted, VIEW_W, VIEW_H, OX, OY)
-  }
-
-  const shake = (v) => { cam.shake = Math.min(1, cam.shake + v * (calm ? 0.25 : 1)) }
-  // 對戰中不推近鏡頭，免得把另一位玩家推出畫面；只有基地被毀時才用
-  const look = (x, y, s) => { if (!calm) { cam.fx = x; cam.fy = y; cam.focus = s } }
-
-  function scorch(x, y, r) {
-    const g = decals.getContext('2d')
-    g.fillStyle = 'rgba(50,28,50,.4)'
-    g.beginPath()
-    for (let i = 0; i < 18; i += 1) {
-      const a = (i / 18) * TAU
-      const k = r * (i % 2 ? 0.95 : 0.62) * (0.85 + Math.random() * 0.3)
-      g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k * 0.82)
+  function boom(x, y, r, c = 'fire') {
+    fx.star(x, y, r * 1.25, c, { n: 14, life: 0.26 })
+    fx.ring(x, y, r * 1.5, c, { life: 0.34, thick: 5 })
+    fx.glow(x, y, r * 2, c, { life: 0.4, power: 0.9, light: 1.5 })
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * TAU + Math.random()
+      fx.puff(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.35, r * fx.R(0.18, 0.34), i % 3 ? SMOKE : 'fire', { vx: Math.cos(a) * r * 1.6, vy: Math.sin(a) * r * 1.4 + 0.5, life: fx.R(0.35, 0.75), delay: 0.05 })
     }
-    g.fill()
+    fx.sparks(x, y, 16, c, { speed: 6 + r * 4, life: 0.42, g: 5 })
+  }
+  // 碎片：帶重力的方塊
+  function chunks(x, y, n, ramp, speed = 4, size = 4) {
+    for (let i = 0; i < n; i += 1) fx.dot({ x: x + fx.R(-0.3, 0.3), y: y + fx.R(-0.2, 0.3), vx: fx.R(-1, 1) * speed, vy: fx.R(0.1, 1.2) * speed, g: 13, life: fx.R(0.3, 0.6), size: fx.R(2, size), ramp, glow: 0, ground: y - 0.4 })
+  }
+  // 靠近邊緣時往場內推，數字才不會被上緣的 HUD 蓋住
+  const text = (str, x, y, o) => fx.text(str, Math.max(1.1, Math.min(23.9, x)), Math.min(-0.9, y), o)
+  const word = (str, x, y, size, id = 2) => {
+    const t = TEAMS[id]
+    text(str, x, y, { size, top: t?.top ?? '#fffbe0', bottom: t?.bottom ?? '#ffb02a', vy: 1.8, g: 2.4, life: 0.85 })
   }
 
   function event(e, s) {
-    if (s !== sim || s.level !== painted) { sim = s; setup() }
-    const pose = poses[e.id]
+    if (s !== sim || s.level !== level) setup(s)
+    const x = mx(e.x ?? 0)
+    const y = my(e.y ?? 0)
+    const up = y + 0.25 // 命中點抬高到車身中段
+    const a = -(e.ang ?? 0)
+    const me = tanks[e.id]
     const team = TEAMS[e.id]
+    const c = team?.ramp ?? 'gold'
+    const brick = world.theme.brick
     switch (e.type) {
       case 'fire': {
         const big = e.kind === 'charged' || e.kind === 'pierce'
-        pose.kick = big ? 1.5 : 1
-        pose.sq = big ? 3.6 : 1.9
-        fx.muzzle(e.x, e.y, e.ang, big ? 38 : 24, team.glow)
-        if (big) { shake(0.22); fx.ring(e.x, e.y - 12, 60, '#fff', { life: 0.22, width: 7 }) } else shake(0.05)
+        const k = ITEMS[e.kind]?.ramp ?? c
+        me.fire(big)
+        fx.star(x, up, big ? 0.85 : 0.5, k, { n: big ? 12 : 8, life: big ? 0.18 : 0.11 })
+        fx.glow(x, up, big ? 1.8 : 1, k, { life: 0.14, light: big ? 1.3 : 0.8 })
+        fx.sparks(x, up, big ? 14 : 6, k, { angle: a, spread: 0.45, speed: big ? 13 : 9, life: 0.2, g: 0 })
+        fx.puff(x, up, big ? 0.24 : 0.13, 'dust', { vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5 + 0.4, life: 0.4 })
+        if (big) { fx.ring(x, up, 1.2, k, { life: 0.2, thick: 4 }); stage.shake(0.26) } else stage.shake(0.07)
         break
       }
       case 'charged':
-        fx.ring(e.x, e.y - 12, 52, '#ffe98a', { life: 0.3, width: 8 })
-        fx.stars(e.x, e.y - 14, 7, '#fff3a8', '#b0701a', { v: 170, size: 6, life: 0.35 })
+        fx.ring(x, up, 1.1, 'gold', { life: 0.28, thick: 4 })
+        fx.sparks(x, up, 12, 'gold', { speed: 6, life: 0.3, g: 0 })
         break
       case 'dash':
-        pose.sq = 3
-        fx.ring(e.x, e.y, 46, team.light, { flat: 0.7, width: 8, layer: 0 })
-        fx.dust(e.x, e.y + 8, 9, theme.dust, { ang: e.ang + Math.PI, spread: 0.8, v: 230, size: 13, life: 0.5 })
+        fx.ring(x, y, 1, c, { life: 0.25, squash: 0.75, thick: 4 })
+        fx.sparks(x, y, 10, c, { angle: a + PI, spread: 0.5, speed: 9, life: 0.26, g: 0 })
+        fx.dust(x, y - 0.2, 6, 0.8, world.theme.dust)
         break
       case 'hit': {
         const crit = e.hp >= 2 || e.kill
-        pose.flash = 0.1
-        pose.sq = -4
-        fx.burst(e.x, e.y - 12, crit ? 62 : 42, '#ffd24a', '#e2502e', 0.2)
-        fx.glow(e.x, e.y - 12, crit ? 130 : 85, '#ffb040', 0.25)
-        fx.sparks(e.x, e.y - 12, crit ? 18 : 11, '#fff0a0', { ang: e.ang, spread: 0.9, v: crit ? 620 : 430, size: 5 })
-        fx.chunks(e.x, e.y - 8, crit ? 7 : 4, [team.main, team.light, team.ink], { ang: e.ang, spread: 1.1, size: 9 })
-        fx.number(e.x, e.y - 50, e.hp * HEART, 1 - e.id, crit)
-        if (WORDS[e.kind] && !e.kill) fx.word(WORDS[e.kind], e.x + (e.x > FIELD_W - 90 ? -50 : 50), e.y - 44, 32, 3)
-        shake(crit ? 0.42 : 0.24)
+        const k = TEAMS[e.by]?.ramp ?? 'gold'
+        me.hit(e.ang ?? 0, crit)
+        fx.star(x, up, crit ? 1.35 : 0.85, k, { n: crit ? 14 : 9, life: crit ? 0.26 : 0.18 })
+        fx.glow(x, up, crit ? 2.6 : 1.6, k, { life: 0.26, light: crit ? 1.5 : 1 })
+        fx.sparks(x, up, crit ? 26 : 14, k, { angle: a, spread: 0.8, speed: crit ? 15 : 10, life: 0.34, g: 4 })
+        fx.sparks(x, up, 7, 'white', { speed: 7, life: 0.2, g: 0 })
+        chunks(x, y, crit ? 8 : 4, team.ramp === 'fire' ? ['#ffb090', '#e8323c', '#8a1a38', '#4a1030'] : ['#c0ecff', '#2f7cf0', '#1a3a9a', '#141c5a'])
+        text(String(e.hp * HEART), x, y + 0.85, { size: crit ? 24 : 18, top: TEAMS[1 - e.id].top, bottom: TEAMS[1 - e.id].bottom })
+        if (WORDS[e.kind] && !e.kill) word(WORDS[e.kind], x, y + 1.45, 18)
+        stage.shake(crit ? 0.46 : 0.26)
+        if (crit) stage.split(1.6)
         break
       }
       case 'kill':
-        fx.boom(e.x, e.y - 6, 84)
-        fx.chunks(e.x, e.y, 14, [team.main, team.light, team.ink], { v: 300, size: 15 })
-        fx.chunks(e.x, e.y, 6, ['#6d5a80', '#a593b8', '#33264a'], { v: 260, size: 13 })
-        fx.stars(e.x, e.y - 10, 10, '#ffd24a', '#94501a', { v: 360, size: 12, life: 0.8 })
-        fx.word('擊毀！', e.x, Math.max(30, e.y - 66), 44, 3)
-        scorch(e.x, e.y, 54)
-        shake(0.75)
+        boom(x, up, 1.7)
+        fx.star(x, up, 2.2, 'white', { n: 16, life: 0.18 })
+        chunks(x, y, 22, team.ramp === 'fire' ? ['#ffd0a0', '#e8323c', '#8a1a38', '#4a1030'] : ['#d8f4ff', '#2f7cf0', '#1a3a9a', '#141c5a'], 7, 6)
+        word('擊毀！', x, y + 1.2, 26)
+        me.die(e.x, e.y)
+        world.scorch(e.x, e.y, 54)
+        stage.shake(0.8)
+        stage.flash(0.22, '#fff0d0')
+        stage.split(3)
         break
       case 'baseHit':
-        baseHit[e.id] = 0
-        fx.number(e.x, e.y - 40, e.n, 1 - e.id, e.n >= 8)
-        fx.sparks(e.x, e.y - 12, 8, team.light, { v: 300 })
-        fx.chunks(e.x, e.y - 10, 3, ['#e9d9f5', '#fff', '#5a3f70'], { size: 9 })
-        shake(e.n >= 8 ? 0.3 : 0.12)
+        world.baseHit(e.id)
+        fx.star(x, up, e.n >= 8 ? 1.1 : 0.7, TEAMS[1 - e.id].ramp, { life: 0.18 })
+        fx.glow(x, up, 1.8, TEAMS[1 - e.id].ramp, { light: 1 })
+        fx.sparks(x, up, 12, 'gold', { speed: 9, life: 0.32, g: 6 })
+        chunks(x, y, 5, brick)
+        text(String(e.n), x, y + 0.9, { size: e.n >= 8 ? 22 : 17 })
+        stage.shake(e.n >= 8 ? 0.32 : 0.14)
         break
       case 'baseDown':
-        for (let i = 0; i < 6; i += 1) fx.boom(e.x + (Math.random() - 0.5) * 90, e.y + (Math.random() - 0.5) * 70, 50 + Math.random() * 50)
-        fx.ring(e.x, e.y, 420, TEAMS[e.id].glow, { life: 0.9, width: 26 })
-        fx.ring(e.x, e.y, 260, '#fff', { life: 0.6, width: 18 })
-        fx.chunks(e.x, e.y, 26, [TEAMS[e.id].main, TEAMS[e.id].light, TEAMS[e.id].ink], { v: 460, size: 17 })
-        fx.stars(e.x, e.y, 18, '#ffd24a', '#94501a', { v: 540, size: 15, life: 1.1 })
-        scorch(e.x, e.y, 90)
-        shake(1)
-        look(e.x, e.y, 2.2)
+        for (let i = 0; i < 7; i += 1) boom(x + fx.R(-1, 1) * (i ? 1 : 0), y + fx.R(-0.8, 1) * (i ? 1 : 0), fx.R(1, 1.9), i % 2 ? c : 'fire')
+        fx.ring(x, y, 9, 'white', { life: 0.8, thick: 14 })
+        fx.ring(x, y, 5.5, c, { life: 0.6, thick: 10 })
+        fx.pillar(x, y, 9, 2.4, PI / 2, c, 0.9)
+        chunks(x, y, 40, brick, 10, 7)
+        world.scorch(e.x, e.y, 96)
+        stage.shake(1)
+        stage.flash(0.55, '#ffffff')
+        stage.split(5)
+        stage.focus(Math.max(6.5, Math.min(18.5, x)), y, 2.2, 0.55)
         break
       case 'boom':
-        fx.boom(e.x, e.y, e.r)
-        if (e.kind === 'barrel') fx.chunks(e.x, e.y, 9, ['#ee5253', '#ff9a90', '#6a1a28'], { v: 280, size: 13 })
-        if (e.kind === 'meteor') fx.stars(e.x, e.y, 7, TEAMS[e.by].light, TEAMS[e.by].ink, { v: 300, size: 10 })
-        scorch(e.x, e.y, e.r * 0.62)
-        shake(e.kind === 'meteor' ? 0.2 : 0.42)
+        boom(x, y, (e.r / TILE) * 0.85, e.kind === 'meteor' ? TEAMS[e.by]?.ramp : 'fire')
+        world.scorch(e.x, e.y, e.r * 0.6)
+        stage.shake(e.kind === 'meteor' ? 0.26 : 0.46)
         break
-      case 'brick': {
-        const set = [theme.brick[0], theme.brick[1], theme.brick[2]]
-        bricks.set(e.r * COLS + e.c, 0.16)
-        fx.chunks(e.x, e.y - 8, e.gone ? 10 : 4, set, { size: e.gone ? 14 : 9, v: e.gone ? 190 : 130 })
-        fx.dust(e.x, e.y, e.gone ? 6 : 2, theme.dust, { size: e.gone ? 15 : 9, v: 70 })
+      case 'brick':
+        world.jolt(e.c, e.r)
+        chunks(x, y, e.gone ? 14 : 5, brick, e.gone ? 5 : 3.4, e.gone ? 6 : 4)
+        if (e.gone) fx.dust(x, y - 0.2, 6, 0.8, world.theme.dust)
         break
-      }
-      case 'smash': shake(0.16); break
+      case 'smash': stage.shake(0.18); break
       case 'bounce':
-        fx.sparks(e.x, e.y - 10, 7, '#ffffff', { ang: e.ang, spread: 0.9, v: 340 })
-        fx.ring(e.x, e.y - 10, 22, '#ffffff', { life: 0.18, width: 5 })
+        fx.star(x, up, 0.5, 'white', { n: 7, life: 0.14 })
+        fx.sparks(x, up, 9, 'gold', { angle: a, spread: 0.8, speed: 10, life: 0.24, g: 0 })
         break
       case 'shotEnd':
-        if (e.why === 'fade') fx.dust(e.x, e.y - 10, 2, '#e9dfee', { size: 7, v: 30 })
+        if (e.why === 'fade') fx.puff(x, up, 0.1, 'dust')
         else if (e.why !== 'tank' && e.why !== 'base') {
-          fx.burst(e.x, e.y - 10, e.kind === 'charged' ? 34 : 18, '#ffe08a', '#e2702e', 0.14)
-          fx.sparks(e.x, e.y - 10, 5, '#ffe08a', { ang: e.ang + Math.PI, spread: 1, v: 260 })
+          fx.star(x, up, e.kind === 'charged' ? 0.9 : 0.45, TEAMS[e.owner]?.ramp ?? 'gold', { n: 8, life: 0.14 })
+          fx.sparks(x, up, 7, TEAMS[e.owner]?.ramp ?? 'gold', { angle: a + PI, spread: 1, speed: 7, life: 0.24 })
+          stage.light(x, up, TEAMS[e.owner]?.light ?? '#ffd24a', 1.8, 0.8, 0.15)
         }
         break
       case 'shotClash':
-        fx.burst(e.x, e.y - 10, 34, '#ffffff', '#ffb43a', 0.18)
-        fx.ring(e.x, e.y - 10, 54, '#fff3c4', { width: 8 })
-        fx.sparks(e.x, e.y - 10, 14, '#fff3a8', { v: 420 })
-        fx.word('抵銷', e.x, e.y - 42, 22)
+        fx.star(x, up, 0.9, 'white', { life: 0.2 })
+        fx.ring(x, up, 1.2, 'gold', { thick: 4 })
+        fx.sparks(x, up, 10, 'fire', { speed: 11, g: 0 })
+        fx.sparks(x, up, 10, 'ice', { speed: 11, g: 0 })
+        word('抵銷', x, y + 0.7, 15)
         break
       case 'deflect':
-        fx.burst(e.x, e.y - 10, 52, team.light, team.main, 0.2)
-        fx.ring(e.x, e.y - 10, 86, '#ffffff', { width: 12 })
-        fx.sparks(e.x, e.y - 10, 18, '#ffffff', { ang: e.ang, spread: 0.6, v: 720, size: 5 })
-        fx.word('反彈！', e.x, e.y - 58, 34, e.id)
-        shake(0.3)
+        fx.star(x, up, 1.2, 'white', { life: 0.2 })
+        fx.slash(x, up, { from: (a * 180) / PI - 80, to: (a * 180) / PI + 80, r: 1.1, width: 0.4, ramp: c, life: 0.24 })
+        fx.ring(x, up, 1.8, c, { thick: 5 })
+        fx.glow(x, up, 2.2, c, { light: 1.5 })
+        fx.sparks(x, up, 22, 'white', { angle: a, spread: 0.5, speed: 17, life: 0.3, g: 0 })
+        word('反彈！', x, y + 1.1, 22, e.id)
+        stage.shake(0.34)
+        stage.split(1.6)
         break
       case 'ram':
-        fx.burst(e.x, e.y - 10, 58, '#ffffff', '#ff8a3c', 0.2)
-        fx.dust(e.x, e.y, 10, theme.dust, { v: 200, size: 14 })
+        fx.star(x, up, 1.2, c, { life: 0.2 })
+        fx.dust(x, y - 0.1, 9, 1.1, world.theme.dust)
         break
       case 'clash':
-        fx.burst(e.x, e.y - 10, 76, '#ffffff', '#ffb43a', 0.24)
-        fx.ring(e.x, e.y, 120, '#fff3c4', { width: 16, flat: 0.8 })
-        fx.sparks(e.x, e.y - 10, 26, '#ffe08a', { v: 700, size: 5 })
-        fx.word('硬碰硬！', e.x, e.y - 60, 38, 2)
-        shake(0.6)
+        fx.star(x, up, 1.8, 'white', { n: 16, life: 0.26 })
+        fx.ring(x, up, 2.6, 'gold', { life: 0.4, thick: 7 })
+        fx.glow(x, up, 3, 'gold', { light: 1.6 })
+        fx.sparks(x, up, 20, 'fire', { angle: PI, spread: 1, speed: 16, g: 0 })
+        fx.sparks(x, up, 20, 'ice', { angle: 0, spread: 1, speed: 16, g: 0 })
+        word('硬碰硬！', x, y + 1.2, 24)
+        stage.shake(0.6)
+        stage.split(3)
         break
       case 'slam':
-        fx.dust(e.x, e.y, 8, theme.dust, { v: 160, size: 13 })
-        fx.stars(e.x, e.y - 16, 5, '#ffd24a', '#94501a', { size: 8 })
-        shake(0.15 + e.k * 0.2)
+        fx.dust(x, y - 0.1, 7, 0.9, world.theme.dust)
+        fx.star(x, up, 0.7, 'gold', { life: 0.16 })
+        stage.shake(0.16 + e.k * 0.2)
         break
       case 'shieldBreak':
-        fx.ring(e.x, e.y - 10, 62, '#9fecff', { width: 12 })
-        for (let i = 0; i < 12; i += 1) fx.add({ kind: 'star', x: e.x, y: e.y - 10, vx: Math.cos(i * 0.52) * 280, vy: Math.sin(i * 0.52) * 280, drag: 3, spin: 8, size: 9, inner: 0.3, points: 3, color: '#c4f4ff', line: '#2a7fa8', life: 0.5, layer: 2 })
-        fx.word('擋下！', e.x, e.y - 52, 28, 1)
+        fx.ring(x, up, 1.4, 'ice', { thick: 6 })
+        fx.star(x, up, 1.1, 'ice', { life: 0.22 })
+        chunks(x, up, 16, 'ice', 6, 5)
+        word('擋下！', x, y + 1, 19, 1)
         break
-      case 'blocked': fx.ring(e.x, e.y - 10, 30, '#ffffff', { life: 0.2 }); break
-      case 'drop': fx.ring(e.x, e.y, 60, ITEM_COLORS[e.kind], { life: 0.6, flat: 0.8, layer: 0 }); break
+      case 'blocked': fx.ring(x, up, 0.7, 'white', { life: 0.2 }); break
       case 'land':
-        fx.dust(e.x, e.y + 8, 9, theme.dust, { v: 130, size: 12 })
-        shake(0.08)
+        fx.dust(x, y - 0.2, 8, 0.8, world.theme.dust)
+        stage.shake(0.1)
         break
       case 'take': {
-        const c = ITEM_COLORS[e.kind]
-        fx.ring(e.x, e.y - 8, 66, c, { width: 11 })
-        fx.glow(e.x, e.y - 8, 100, c, 0.35)
-        fx.stars(e.x, e.y - 8, 10, c, '#5a3420', { v: 230 })
-        fx.word({ triple: '散彈', pierce: '貫通砲', homing: '追蹤彈', mine: '地雷', shield: '護盾', repair: '維修' }[e.kind], e.x, e.y - 52, 28, e.id)
-        pose.sq = 3
+        const it = ITEMS[e.kind]
+        fx.ring(x, up, 1.4, it.ramp, { thick: 5 })
+        fx.glow(x, up, 2, it.ramp, { light: 1.2 })
+        fx.sparks(x, up, 18, it.ramp, { angle: PI / 2, spread: 1.2, speed: 7, life: 0.5, g: 5 })
+        word(it.name, x, y + 1, 18, e.id)
         break
       }
       case 'repair':
-        fx.ring(e.x, e.y, 110, '#ffe98a', { width: 14 })
-        fx.stars(e.x, e.y - 10, 14, '#ffe98a', '#94501a', { v: 260 })
-        if (e.n > 0) fx.number(e.x, e.y - 50, `+${e.n}`, 2, false)
+        fx.ring(x, y, 2.2, 'gold', { thick: 6 })
+        fx.pillar(x, y - 0.3, 3, 1.6, PI / 2, 'gold', 0.5)
+        if (e.n > 0) text(`+${e.n}`, x, y + 0.9, { size: 20, top: '#f0ffd0', bottom: '#7ad85a' })
         break
       case 'respawn':
-        pose.pop = 0
-        pose.hull = sim.tanks[e.id].dir
-        fx.ring(e.x, e.y, 80, team.light, { life: 0.5, flat: 0.8 })
-        fx.glow(e.x, e.y - 20, 120, team.glow, 0.5)
-        fx.stars(e.x, e.y - 10, 9, team.light, team.ink, { v: 200 })
+        me.spawn(s.tanks[e.id])
+        fx.pillar(x, y - 0.4, 6, 1.5, PI / 2, c, 0.5)
+        fx.ring(x, y, 1.8, c, { life: 0.45, squash: 0.75, thick: 5 })
+        fx.glow(x, up, 2.4, c, { life: 0.5, light: 1.4 })
         break
       case 'super':
-        tint = { t: 1.9, color: team.deep }
-        fx.ring(e.x, e.y - 10, 240, team.glow, { life: 0.6, width: 24 })
-        fx.ring(e.x, e.y - 10, 130, '#fff', { life: 0.4, width: 14 })
-        fx.glow(e.x, e.y - 10, 260, team.glow, 0.6)
-        fx.stars(e.x, e.y - 10, 16, '#fff', team.main, { v: 420, size: 13, life: 0.8 })
-        for (let i = 0; i < 6; i += 1) {
-          const pts = [[0, 0]]
-          for (let k = 1; k < 6; k += 1) pts.push([(Math.random() - 0.5) * 26 + Math.cos(i) * k * 9, -k * 46])
-          fx.add({ kind: 'bolt', x: e.x + (i - 2.5) * 14, y: e.y - 20, pts, size: 9, color: team.glow, life: 0.3 + i * 0.05, layer: 2 })
-        }
-        shake(0.6)
+        dim = 2
+        fx.star(x, up, 2.8, c, { n: 18, life: 0.45 })
+        fx.ring(x, up, 5, c, { life: 0.6, thick: 9 })
+        fx.ring(x, up, 2.8, 'white', { life: 0.4, thick: 6 })
+        fx.pillar(x, y, 12, 1.8, PI / 2, c, 0.7)
+        for (let i = 0; i < 5; i += 1) fx.bolt(x + fx.R(-2.5, 2.5), 1.4, x + fx.R(-0.4, 0.4), up, team.light, { w: 3, life: 0.25 + i * 0.06 })
+        stage.shake(0.6)
+        stage.flash(0.3, team.light)
         break
       case 'gaugeFull':
-        fx.ring(e.x, e.y - 8, 70, '#ffd24a', { width: 11 })
-        fx.stars(e.x, e.y - 8, 10, '#ffd24a', '#94501a')
+        fx.ring(x, up, 1.7, 'gold', { life: 0.45, thick: 5 })
+        fx.glow(x, up, 2, 'gold', { life: 0.45, light: 1.2 })
+        fx.sparks(x, up, 20, 'gold', { speed: 7, life: 0.5, g: 2 })
         break
       default:
     }
   }
 
-  // ---- 每一幀 ----
-  function updatePoses(dt) {
-    sim.tanks.forEach((t, i) => {
-      const p = poses[i]
-      const k = 1 - Math.exp(-dt * 22)
-      p.hull = turn(p.hull, t.dir, k)
-      const sp = Math.hypot(t.vx, t.vy)
-      p.kick = Math.max(0, p.kick - dt * 6.5)
-      p.flash -= dt
-      // 彈簧：開火、受擊與起步都會擠壓回彈
-      p.sq += (-p.squash * 420 - p.sq * 17) * dt
-      p.squash = Math.max(-0.13, Math.min(0.13, p.squash + p.sq * dt))
-      const cx = Math.cos(t.dir)
-      p.pop = Math.min(1, p.pop + dt * 4)
-      if (!t.alive) return
-      const c = Math.floor(t.x / TILE)
-      const r = Math.floor(t.y / TILE)
-      if (sim.grid[r * COLS + c] === '*' && sp > 40) rustle.set(r * COLS + c, 0.3)
-      // 履帶印與揚塵
-      p.dust += sp * dt
-      if (p.dust > 11 && sp > 30) {
-        p.dust = 0
-        const g = decals.getContext('2d')
-        g.save()
-        g.translate(t.x, t.y + 4)
-        g.rotate(p.hull)
-        g.fillStyle = 'rgba(70,40,60,.17)'
-        for (const y of [-19, 13]) for (const x of [-9, -3]) g.fillRect(x, y, 3.4, 8)
-        g.restore()
-        if (Math.random() < 0.5 || t.dash > 0) fx.dust(t.x - cx * 22, t.y + 8 - Math.sin(t.dir) * 18, 1, theme.dust, { ang: t.dir + Math.PI, spread: 0.6, v: 46, size: t.dash > 0 ? 12 : 6.5, life: 0.42 })
-      }
-      p.ghost -= dt
-      if (t.dash > 0 && p.ghost <= 0) {
-        p.ghost = 0.028
-        fx.add({ kind: 'glow', x: t.x, y: t.y - 8, size: 40, color: TEAMS[i].glow, life: 0.24, layer: 0 })
-      }
-      if (t.charging && t.charge > 0.1 && Math.random() < dt * 40) {
-        const a = Math.random() * TAU
-        const m = { x: t.x + Math.cos(t.dir) * 30, y: t.y + Math.sin(t.dir) * 30 }
-        fx.add({ kind: 'spark', x: m.x + Math.cos(a) * 38, y: m.y + Math.sin(a) * 38, vx: -Math.cos(a) * 170, vy: -Math.sin(a) * 170, size: 4, color: t.charge >= 1 ? '#fff3a8' : TEAMS[i].glow, life: 0.22, layer: 2 })
-      }
-    })
-    baseHit = baseHit.map((v) => v + dt)
-    baseShown = baseShown.map((v, i) => lerp(v, sim.bases[i].hp, 1 - Math.exp(-dt * 5)))
-    for (const m of [rustle, bricks]) for (const [k, v] of m) { if (v - dt <= 0) m.delete(k); else m.set(k, v - dt) }
-    decalFade += dt
-    if (decalFade > 0.7) {
-      decalFade = 0
-      const g = decals.getContext('2d')
-      g.globalCompositeOperation = 'destination-out'
-      g.fillStyle = 'rgba(0,0,0,.055)'
-      g.fillRect(0, 0, FIELD_W, FIELD_H)
-      g.globalCompositeOperation = 'source-over'
-    }
-  }
+  const put = (name, i, x, y, z) => { const s = items.take().frame(name, i).at(x, y).flash('#ffffff', 0); s.mesh.renderOrder = z; s.u.rot.value = 0; return s }
 
-  function tank(g, t, x, y) {
-    const p = poses[t.id]
-    const team = TEAMS[t.id]
-    const v = { ...t, x, y }
-    g.save()
-    if (p.pop < 1) {
-      const s = 0.4 + 0.6 * (1 - (1 - p.pop) ** 3) + Math.sin(p.pop * Math.PI) * 0.22
-      g.translate(x, y)
-      g.scale(s, s)
-      g.translate(-x, -y)
+  function drawProps(dt) {
+    items.begin(); shades.begin(); marks.begin()
+    const mark = (x, y, w, h, a, color) => { const q = marks.take().size(w, h).at(mx(x), my(y)).color(color); q.u.a.value = a; q.u.t.value = now }
+    for (const m of sim.mines) {
+      const on = m.arm <= 0 && Math.sin(now * 9) > 0
+      put(`mine${m.owner + 1}`, on ? 1 : 0, mx(m.x), my(m.y), 18)
+      if (on) stage.light(mx(m.x), my(m.y), TEAMS[m.owner].light, 1, 0.5)
     }
-    if (t.safe > 0 && Math.floor(now * 14) % 2) g.globalAlpha = 0.55
-    if (t.stun > 0) v.x += Math.sin(now * 60) * 1.6
-    if (t.charge > 0) { v.x += (Math.random() - 0.5) * t.charge * 2.2; v.y += (Math.random() - 0.5) * t.charge * 2.2 }
-    drawTank(g, v, { ...p, flash: p.flash > 0 })
-    g.restore()
-
-    if (t.stun > 0) {
-      for (let i = 0; i < 3; i += 1) {
-        const a = now * 7 + i * 2.1
-        g.fillStyle = '#ffd24a'
-        starPath(g, x + Math.cos(a) * 25, y - 26 + Math.sin(a) * 7, 7)
-        g.fill()
-      }
+    for (const b of sim.barrels) {
+      const lit = b.fuse >= 0
+      shades.take().at(mx(b.x) + 0.05, my(b.y) - 0.1)
+      put('barrel', 0, mx(b.x) + (lit ? Math.sin(now * 80) * 0.05 : 0), my(b.y), 20 + b.y).flash('#fff0a0', lit && Math.sin(now * 50) > 0 ? 0.8 : 0)
     }
-    if (t.gauge >= 100 || t.charge > 0) {
-      const r = t.gauge >= 100 ? 52 : 26 + t.charge * 22
-      const mx = t.charge > 0 ? x + Math.cos(t.dir) * 31 : x
-      const my = t.charge > 0 ? y + Math.sin(t.dir) * 31 : y - 6
-      g.save()
-      g.globalCompositeOperation = 'lighter'
-      g.globalAlpha = t.charge >= 1 ? 0.75 + Math.sin(now * 40) * 0.25 : 0.32 + Math.sin(now * 9) * 0.12
-      g.drawImage(glowSprite(t.charge > 0 ? team.glow : '#ffd24a'), mx - r, my - r, r * 2, r * 2)
-      g.restore()
+    for (const c of sim.crates) {
+      const x = mx(c.x)
+      const y = my(c.y)
+      const fall = Math.max(0, c.fall / 2)
+      if (!fall && c.ttl < 4 && Math.floor(c.ttl * 6) % 2) continue
+      shades.take().at(x, y - 0.12)
+      if (fall) mark(c.x, c.y, 44 + fall * 46, 40 + fall * 40, 0, ITEMS[c.kind].color)
+      const h = y + fall * 6 + (fall ? 0 : Math.round(Math.sin(now * 4) * 1.5) / 40 + 0.05)
+      const z = fall ? 990 : 20 + c.y
+      put('crate', 0, x, h, z)
+      put(c.kind, 0, x, h + 0.42, z + 0.1)
+      if (fall) put('chute', 0, x, h + 0.75, z - 0.1)
+      stage.light(x, y, ITEMS[c.kind].color, 1.4, 0.35)
     }
-    if (t.shield > 0) {
-      g.save()
-      g.translate(x, y - 10)
-      if (t.shield > 2.5 || Math.floor(now * 8) % 2) {
-        g.globalAlpha = 0.3
-        g.fillStyle = '#9fecff'
-        g.beginPath(); g.ellipse(0, 0, 37, 36, 0, 0, TAU); g.fill()
-        g.globalAlpha = 1
-        g.strokeStyle = '#2a7fa8'
-        g.lineWidth = 5
-        g.stroke()
-        g.strokeStyle = '#d8f8ff'
-        g.lineWidth = 2.5
-        g.stroke()
-        g.lineWidth = 5
-        g.lineCap = 'round'
-        g.strokeStyle = '#fff'
-        g.beginPath(); g.arc(0, 0, 28, 3.5, 4.3); g.stroke()
-      }
-      g.restore()
-    }
-  }
-
-  // 血量、彈藥、衝刺冷卻：跟著坦克走，眼睛不必離開戰場
-  function status(g, t, x, y) {
-    const team = TEAMS[t.id]
-    const w = 46
-    const top = y < 50 ? y + 34 : y - 50
-    g.save()
-    g.translate(x - w / 2, top)
-    g.fillStyle = team.ink
-    g.beginPath(); g.roundRect(-2.5, -2.5, w + 5, 13, 6); g.fill()
-    for (let i = 0; i < RULES.hearts; i += 1) {
-      const q = w / RULES.hearts
-      g.fillStyle = i < t.hearts ? (t.hearts === 1 && Math.floor(now * 7) % 2 ? '#fff' : team.main) : '#6d5a80'
-      g.beginPath(); g.roundRect(i * q + 0.8, 0, q - 1.6, 8, 2.5); g.fill()
-      if (i < t.hearts) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(i * q + 2.5, 1.4, q - 5, 2) }
-    }
-    if (t.dashCd > 0) {
-      g.fillStyle = team.ink
-      g.beginPath(); g.roundRect(5, 11, w - 10, 5.5, 2.5); g.fill()
-      g.fillStyle = '#fff3a8'
-      g.fillRect(7, 12.6, (w - 14) * (1 - t.dashCd / DASH_CD), 2.4)
-    }
-    if (t.weapon) {
-      g.fillStyle = ITEM_COLORS[t.weapon]
-      g.strokeStyle = team.ink
-      g.lineWidth = 2
-      for (let i = 0; i < t.ammo; i += 1) { g.beginPath(); g.arc(w / 2 + (i - (t.ammo - 1) / 2) * 11, -9, 4.2, 0, TAU); g.fill(); g.stroke() }
-    }
-    g.restore()
-  }
-
-  function shots(g, alpha, dt) {
-    const alive = new Set()
-    for (const s of sim.shots) {
-      alive.add(s.id)
-      const x = lerp(s.px ?? s.x, s.x, alpha)
-      const y = lerp(s.py ?? s.y, s.y, alpha)
-      const team = TEAMS[s.owner]
-      const tr = trails.get(s.id) ?? []
-      if (dt > 0) tr.push([x, y])
-      if (tr.length > (s.kind === 'pierce' ? 16 : 10)) tr.shift()
-      trails.set(s.id, tr)
-      const big = s.kind === 'charged' || s.bonus > 0
-      const r = s.r * (big ? 1.25 : 1.15)
-      // 影子讓砲彈看起來飛在半空
-      g.fillStyle = 'rgba(40,20,60,.22)'
-      g.beginPath(); g.ellipse(x, y + 7, r, r * 0.6, 0, 0, TAU); g.fill()
-      g.save()
-      g.translate(0, -12)
-      g.lineCap = 'round'
-      g.globalCompositeOperation = 'lighter'
-      for (let i = 1; i < tr.length; i += 1) {
-        const u = i / tr.length
-        g.globalAlpha = u * 0.6
-        g.strokeStyle = s.kind === 'pierce' ? '#c98bff' : big ? '#ffc04a' : team.glow
-        g.lineWidth = r * 2 * u
-        g.beginPath(); g.moveTo(tr[i - 1][0], tr[i - 1][1]); g.lineTo(tr[i][0], tr[i][1]); g.stroke()
-      }
-      g.globalAlpha = 0.8
-      const q = r * (big ? 3.6 : 2.7)
-      g.drawImage(glowSprite(s.kind === 'pierce' ? '#b06cff' : big ? '#ffb040' : team.glow), x - q, y - q, q * 2, q * 2)
-      g.restore()
-      g.save()
-      g.translate(x, y - 12)
-      g.rotate(Math.atan2(s.vy, s.vx))
-      const long = s.kind === 'pierce' ? 2.4 : s.kind === 'homing' ? 1.7 : 1.35
-      g.fillStyle = team.ink
-      g.beginPath(); g.ellipse(0, 0, r * long + 2.4, r + 2.4, 0, 0, TAU); g.fill()
-      g.fillStyle = s.kind === 'pierce' ? '#e6ccff' : team.main
-      g.beginPath(); g.ellipse(0, 0, r * long, r, 0, 0, TAU); g.fill()
-      if (s.kind === 'homing') { g.fillStyle = '#fff'; g.fillRect(-r * 0.3, -r, r * 0.6, r * 2) }
-      g.fillStyle = '#fffbe0'
-      g.beginPath(); g.ellipse(r * 0.3, -r * 0.2, r * long * 0.5, r * 0.45, 0, 0, TAU); g.fill()
-      g.restore()
-      if (dt > 0 && s.kind === 'homing' && Math.random() < 0.6) fx.dust(x, y - 12, 1, '#efe6f4', { size: 6, v: 14, life: 0.5 })
-      if (dt > 0 && big && Math.random() < 0.7) fx.sparks(x, y - 12, 1, '#ffd24a', { ang: Math.atan2(-s.vy, -s.vx), spread: 0.6, v: 160 })
-    }
-    for (const id of trails.keys()) if (!alive.has(id)) trails.delete(id)
-  }
-
-  function meteors(g) {
     for (const m of sim.meteors) {
       if (m.wait > 0) continue
+      const k = Math.max(0, m.fall / 0.85)
       const team = TEAMS[m.owner]
-      const u = 1 - m.fall / 0.85
-      g.save()
-      g.translate(m.x, m.y)
-      g.globalAlpha = 0.25 + u * 0.2
-      g.fillStyle = '#ff4a3c'
-      g.beginPath(); g.ellipse(0, 0, 60 * u, 52 * u, 0, 0, TAU); g.fill()
-      g.globalAlpha = 1
-      g.strokeStyle = '#fff'
-      g.lineWidth = 6
-      g.beginPath(); g.ellipse(0, 0, 60, 52, 0, 0, TAU); g.stroke()
-      g.strokeStyle = '#ff3d4a'
-      g.lineWidth = 3.4
-      g.stroke()
-      g.beginPath(); for (let i = 0; i < 4; i += 1) { const a = i * TAU / 4 + now * 2; g.moveTo(Math.cos(a) * 14, Math.sin(a) * 12); g.lineTo(Math.cos(a) * 42, Math.sin(a) * 36) } g.stroke()
-      g.restore()
-      const h = m.fall / 0.85
-      const x = m.x - h * 220
-      const y = m.y - h * 640
-      g.save()
-      g.translate(x, y)
-      g.rotate(1.24)
-      g.globalCompositeOperation = 'lighter'
-      const q = 60
-      g.drawImage(glowSprite(team.glow), -q, -q, q * 2, q * 2)
-      g.globalCompositeOperation = 'source-over'
-      for (const [w, l, c] of [[20, 150, team.main], [13, 110, '#ffb43a'], [7, 70, '#fffbe0']]) { g.fillStyle = c; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(0, -w); g.quadraticCurveTo(-l * 0.5, -w * 0.6, -l, Math.sin(now * 40) * 5); g.quadraticCurveTo(-l * 0.5, w * 0.6, 0, w); g.fill() }
-      g.globalAlpha = 1
-      g.fillStyle = team.ink; g.beginPath(); g.arc(0, 0, 18, 0, TAU); g.fill()
-      g.fillStyle = team.main; g.beginPath(); g.arc(0, 0, 15, 0, TAU); g.fill()
-      g.fillStyle = team.light; g.beginPath(); g.arc(3, -4, 9, 0, TAU); g.fill()
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(6, -6, 4, 0, TAU); g.fill()
-      g.restore()
+      mark(m.x, m.y, 100, 90, 1 - k, '#ff4a3c')
+      const x = mx(m.x) - k * 4.6
+      const y = my(m.y) + k * 13
+      put('meteor', Math.floor(now * 16), x, y, 1010)
+      stage.light(x, y, team.light, 3, 1)
+      if (dt > 0) for (let i = 0; i < 3; i += 1) {
+        fx.dot({ x: x + fx.R(-0.3, 0.3), y: y + fx.R(-0.2, 0.4), vx: fx.R(-2.4, -0.6), vy: fx.R(2, 6), life: fx.R(0.2, 0.45), size: fx.R(4, 9), ramp: i ? 'fire' : team.ramp, glow: 0.5 })
+      }
     }
+    items.end(); shades.end(); marks.end()
+  }
+
+  function drawShots(dt, alpha) {
+    shells.begin()
+    for (const s of sim.shots) {
+      const x = mx(lerp(s.px ?? s.x, s.x, alpha))
+      const y = my(lerp(s.py ?? s.y, s.y, alpha)) + 0.25
+      const a = Math.atan2(-s.vy, s.vx)
+      const big = s.kind === 'charged' || s.bonus > 0
+      const team = TEAMS[s.owner]
+      const it = ITEMS[s.kind]
+      const r = s.r * (big ? 2.1 : 1.8)
+      shells.take().size(r * (s.kind === 'pierce' ? 2.8 : s.kind === 'homing' ? 2 : 1.6) + 3, r + 3).at(x, y, a).color(s.kind === 'pierce' ? it.color : team.main)
+      stage.light(x, y, it?.color ?? team.light, big ? 2.6 : 1.6, big ? 1 : 0.6)
+      if (dt <= 0) continue
+      const ramp = s.kind === 'pierce' ? 'violet' : big ? 'gold' : team.ramp
+      // 拖尾依實際移動距離鋪滿，不同更新率看起來一樣密
+      const len = (Math.hypot(s.vx, s.vy) / TILE) * dt
+      const n = Math.min(6, Math.max(1, Math.round(len / 0.12)))
+      for (let i = 0; i < n; i += 1) {
+        const k = ((i + Math.random()) / n) * len
+        fx.dot({ x: x - Math.cos(a) * (k + 0.12), y: y - Math.sin(a) * (k + 0.12) + fx.R(-0.04, 0.04), life: big ? 0.26 : 0.17, size: r * 0.6, ramp, glow: 0.6 })
+      }
+      if (s.kind === 'homing' && Math.random() < dt * 30) fx.puff(x, y, 0.1, 'dust', { life: 0.5 })
+      if (big && Math.random() < dt * 40) fx.sparks(x, y, 1, 'gold', { angle: a + PI, spread: 0.6, speed: 5, g: 0 })
+    }
+    shells.end()
   }
 
   function frame(s, dt, alpha, real) {
-    if (s !== sim || s.level !== painted) { sim = s; setup() }
-    if (dirty) repaint()
+    if (s !== sim || s.level !== level) setup(s)
     now += dt
-    updatePoses(dt)
+    dim = Math.max(0, dim - dt)
+    hot += ((s.frenzy ? 1 : 0) - hot) * (1 - Math.exp(-dt * 1.2))
+    const k = 1 - Math.min(1, dim * 1.4) * (calm ? 0.25 : 0.5)
+    const [r, g, b] = world.theme.ambient
+    stage.uniforms.ambient.value.setRGB(r * k * (1 + hot * 0.1), g * k * (1 - hot * 0.08), Math.min(1.1, b * (k * 0.8 + 0.2)) * (1 - hot * 0.1))
+
+    world.update(s, dt, now)
+    s.tanks.forEach((t, i) => tanks[i].update(t, dt, alpha, now, fx))
+    drawProps(dt)
+    drawShots(dt, alpha)
+    s.bases.forEach((q, i) => {
+      shown[i] = lerp(shown[i], q.hp, 1 - Math.exp(-dt * 5))
+      const bar = baseBars[i].show(q.hp > 0).at(Math.max(0.75, Math.min(24.25, mx(q.x))), my(q.y) - 0.68)
+      bar.u.hp.value = q.hp / 100
+      bar.u.old.value = shown[i] / 100
+    })
+    // 環境粒子
+    mote -= dt
+    while (mote < 0) {
+      mote += 0.12
+      fx.dot({ x: fx.R(0, 25), y: fx.R(-13, 1), vx: fx.R(-0.8, 0.2), vy: fx.R(-0.4, 0.4) + hot, sway: 2, life: fx.R(1.4, 3), size: 1.6, ramp: hot > 0.4 && Math.random() < 0.6 ? 'fire' : world.theme.mote, glow: 0.5 })
+    }
     fx.update(dt)
-    cam.shake = Math.max(0, cam.shake - real * 1.9)
-    cam.focus -= real
-    const near = cam.focus > 0
-    const k = 1 - Math.exp(-real * (near ? 9 : 4))
-    cam.z = lerp(cam.z, near ? 1.16 : 1, k)
-    // 只有放大時才移動鏡頭，而且不會拍到場外
-    const mx = VIEW_W / 2 - VIEW_W / 2 / cam.z
-    const my = VIEW_H / 2 - VIEW_H / 2 / cam.z
-    const cl = (v, m, c) => Math.max(c - m, Math.min(c + m, v))
-    cam.x = cl(lerp(cam.x, near ? cam.fx + OX : VIEW_W / 2, k), mx, VIEW_W / 2)
-    cam.y = cl(lerp(cam.y, near ? cam.fy + OY : VIEW_H / 2, k), my, VIEW_H / 2)
-
-    const g = ctx
-    const q = cam.shake * cam.shake * 17
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    g.fillStyle = theme.edge
-    g.fillRect(0, 0, canvas.width, canvas.height)
-    const sc = ratio * cam.z * (1 + cam.shake * cam.shake * 0.02)
-    g.setTransform(sc, 0, 0, sc, canvas.width / 2 - (cam.x + Math.sin(now * 91) * q) * sc, canvas.height / 2 - (cam.y + Math.cos(now * 77) * q) * sc)
-    g.drawImage(ground, 0, 0, VIEW_W, VIEW_H)
-    g.translate(OX, OY)
-    g.imageSmoothingEnabled = false
-    drawWater(g, painted, now)
-    g.drawImage(decals, 0, 0)
-    for (const m of sim.mines) drawMine(g, m, now)
-    fx.draw(g, 0)
-
-    // 依畫面前後排序，坦克才會正確地被牆擋住
-    const items = []
-    for (let i = 0; i < sim.grid.length; i += 1) {
-      const ch = sim.grid[i]
-      if (ch !== '#' && ch !== 'S' && ch !== '*') continue
-      const c = i % COLS
-      const r = (i - c) / COLS
-      items.push([ch === '*' ? (r + 1) * TILE + 8 : (r + 1) * TILE - 16, () => {
-        let x = c * TILE
-        const y = r * TILE
-        const jolt = bricks.get(i)
-        if (jolt) x += Math.sin(jolt * 90) * jolt * 18
-        if (ch === '*' && rustle.get(i)) x += Math.sin(now * 45) * 2
-        drawTile(g, ch, x, y, ch === '#' && sim.brick[i] < 2)
-      }])
-    }
-    for (const b of sim.barrels) items.push([b.y + 10, () => drawBarrel(g, b, now)])
-    for (const b of sim.bases) items.push([b.y + 14, () => drawBase(g, b, baseHit[b.id])])
-    for (const c of sim.crates) items.push([c.fall > 0 ? 9e3 : c.y + 10, () => drawCrate(g, c, now)])
-    const at = sim.tanks.map((t) => [lerp(t.px ?? t.x, t.x, alpha), lerp(t.py ?? t.y, t.y, alpha)])
-    sim.tanks.forEach((t, i) => { if (t.alive) items.push([at[i][1] + 6, () => tank(g, t, ...at[i])]) })
-    items.sort((a, b) => a[0] - b[0])
-    for (const it of items) it[1]()
-
-    shots(g, alpha, dt)
-    fx.draw(g, 1)
-    meteors(g)
-    for (const b of sim.bases) baseBar(g, b)
-    sim.tanks.forEach((t, i) => { if (t.alive && !t.hidden) status(g, t, ...at[i]) })
-    fx.draw(g, 2)
-    fx.draw(g, 3)
-
-    // 必殺技的色調
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    if (tint) {
-      tint.t -= dt
-      g.globalAlpha = Math.min(0.3, Math.max(0, tint.t * 0.4))
-      g.fillStyle = tint.color
-      g.globalCompositeOperation = 'multiply'
-      g.fillRect(0, 0, canvas.width, canvas.height)
-      g.globalCompositeOperation = 'source-over'
-      g.globalAlpha = 1
-      if (tint.t <= 0) tint = null
-    }
+    stage.render(dt, real)
   }
 
-  function baseBar(g, b) {
-    const w = 62
-    const low = baseShown[b.id] > b.hp + 0.5
-    g.save()
-    g.translate(Math.max(4, Math.min(FIELD_W - w - 4, b.x - w / 2)), b.y + 27)
-    g.fillStyle = TEAMS[b.id].ink
-    g.beginPath(); g.roundRect(-3, -3, w + 6, 14, 6); g.fill()
-    g.fillStyle = '#6d5a80'
-    g.fillRect(0, 0, w, 8)
-    if (low) { g.fillStyle = '#fff'; g.fillRect(0, 0, (w * baseShown[b.id]) / 100, 8) }
-    g.fillStyle = b.hp < 35 && Math.floor(now * 6) % 2 ? '#ffd24a' : TEAMS[b.id].main
-    g.fillRect(0, 0, (w * b.hp) / 100, 8)
-    g.fillStyle = 'rgba(255,255,255,.45)'
-    g.fillRect(0, 1.2, (w * b.hp) / 100, 2.2)
-    g.restore()
-  }
-
-  loadArt()
-  setup()
-  return {
-    event,
-    frame,
-    reset(s) { sim = s; setup() },
-    resize(w, h, dpr) {
-      canvas.width = Math.round(w * dpr)
-      canvas.height = Math.round(h * dpr)
-      ratio = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H)
-      dirty = true
-    },
-    dispose() { fx.clear(); trails.clear() },
-    fx
-  }
+  if (first) setup(first)
+  return { stage, event, frame, ready: stage.loaded(), reset: setup, resize: stage.resize, dispose: stage.dispose }
 }
