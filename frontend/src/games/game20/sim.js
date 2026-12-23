@@ -10,6 +10,7 @@ const BACK = 190
 const JUMP = 800
 const BUFFER = 0.16
 const PARRY = 0.12
+export const BOMB = { r: 24, fuse: 8, blast: 150 }
 const EPS = 1e-9
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const EMPTY = { x: 0, down: false, downPress: false, jump: false, jumpPress: false, attackPress: false, power: false, powerPress: false, skill: false, skillPress: false }
@@ -18,9 +19,9 @@ function makeFighter(id, kind) {
   return {
     id, kind, def: FIGHTERS[kind], x: id ? 150 : -150, y: 0, vx: 0, vy: 0, face: id ? -1 : 1, ground: true,
     hp: RULES.hp, guard: 100, guardWait: 0, gauge: 0, state: 'free', t: 0, move: '', hit: false, stun: 0, invul: 0,
-    walk: 0, guardT: 9, guardGap: 9, combo: 0, scale: 1, juggle: 0, bounced: false, armor: 0, chili: 0, mash: 0, airMove: true, stage: 0, ticks: 0,
+    walk: 0, guardT: 9, guardGap: 9, combo: 0, scale: 1, juggle: 0, bounced: false, armor: 0, chili: 0, burst: true, aim: 0, mash: 0, airMove: true, stage: 0, ticks: 0,
     tapDir: 0, tapT: 9, lastX: 0, buf: '', bufT: 0, bufDown: false, hurt: 0,
-    stats: { dealt: 0, maxCombo: 0, parries: 0, throws: 0, specials: 0, clashes: 0 }
+    stats: { dealt: 0, maxCombo: 0, parries: 0, throws: 0, specials: 0, clashes: 0, bursts: 0, bombs: 0 }
   }
 }
 
@@ -36,7 +37,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
 
   const sim = {
     phase: 'ready', ready: 2.1, round: 1, wins: [0, 0], left: seconds, freeze: 0, time: 0, over: 0, roundWinner: -1, winner: -1, sudden: false,
-    fighters: [], picks: null, shots: [], item: null, itemIn: 0, cine: null, duel: null, duelWait: 0, events: []
+    fighters: [], picks: null, shots: [], item: null, bomb: null, itemIn: 0, cine: null, duel: null, duelWait: 0, events: []
   }
   const emit = (type, data = {}) => sim.events.push({ type, ...data })
 
@@ -48,7 +49,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       f.gauge = keep ? clamp(old[i].gauge + (sim.roundWinner === 1 - i ? RULES.bar : 0), 0, RULES.gauge) : RULES.bar
       if (keep) f.stats = old[i].stats
     })
-    Object.assign(sim, { phase: 'ready', ready: 2.1, left: seconds, freeze: 0, shots: [], item: null, itemIn: 11 + rnd() * 4, cine: null, duel: null, duelWait: 0, sudden: false, roundWinner: -1, over: 0 })
+    Object.assign(sim, { phase: 'ready', ready: 2.1, left: seconds, freeze: 0, shots: [], item: null, bomb: null, itemIn: 9 + rnd() * 3, cine: null, duel: null, duelWait: 0, sudden: false, roundWinner: -1, over: 0 })
     emit('round', { n: sim.round })
     emit('count', { n: 3 })
   }
@@ -88,6 +89,55 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     emit('special', { id: f.id, kind: f.kind })
   }
 
+  // 空中技能：每位角色不同，同樣用一格能量
+  function beginAirSkill(f) {
+    f.gauge -= RULES.bar
+    f.stats.specials += 1
+    faceFoe(f)
+    set(f, 'airSkill')
+    f.move = f.kind
+    f.hit = false
+    f.ticks = f.stage = 0
+    f.airMove = false
+    f.vx = 0
+    f.aim = foeOf(f).x
+    f.armor = f.kind === 'rock' ? 1 : 0
+    emit('airSkill', { id: f.id, kind: f.kind, x: f.kind === 'volt' ? f.aim : f.x })
+  }
+
+  // 爆氣脫身：被連打時花一格能量把對手震開，每局限一次。奧義、摔投和完美格擋的硬直都逃不掉
+  const canBurst = (f) => {
+    const foe = foeOf(f)
+    return f.hp > 0 && f.gauge >= RULES.bar && f.burst && foe.combo > 0 && (f.state === 'hit' || f.state === 'air')
+      && foe.state !== 'ultimate' && !sim.shots.some((p) => p.by === foe.id && p.kind === 'tornado')
+  }
+  function beginBurst(f) {
+    const foe = foeOf(f)
+    f.gauge -= RULES.bar
+    f.burst = false
+    f.buf = ''
+    f.stats.bursts += 1
+    set(f, 'burst')
+    f.vx = 0
+    f.vy = f.ground ? 0 : 260
+    f.airMove = true
+    f.invul = 0.5
+    f.juggle = 0
+    foe.combo = 0
+    for (const p of sim.shots) if (p.by === foe.id) p.gone = true
+    if (Math.abs(foe.x - f.x) < 210 && Math.abs(foe.y - f.y) < 170 && foe.invul <= 0 && !['down', 'rise', 'ko'].includes(foe.state)) {
+      set(foe, foe.ground ? 'hit' : 'air')
+      foe.stun = 0.34
+      foe.move = ''
+      foe.buf = ''
+      foe.armor = 0
+      foe.vx = (Math.sign(foe.x - f.x) || f.face) * 620
+      if (!foe.ground) foe.vy = 240
+    }
+    sim.freeze = 0.12
+    emit('burst', { id: f.id, x: f.x, y: f.y + 60 })
+  }
+
   function beginUltimate(f) {
     f.gauge = 0
     f.stats.specials += 1
@@ -110,8 +160,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     const b = f.buf
     let ok = true
     if (b === 'skill') {
-      if (!f.ground) return false
-      if (down && f.gauge >= RULES.gauge) beginUltimate(f)
+      if (!f.ground) { if (f.gauge >= RULES.bar) beginAirSkill(f); else emit('noGauge', { id: f.id }) }
+      else if (down && f.gauge >= RULES.gauge) beginUltimate(f)
       else if (f.gauge >= RULES.bar) beginSpecial(f)
       else { emit('noGauge', { id: f.id }); ok = true }
     } else if (b === 'throw') {
@@ -182,7 +232,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       vic.guardT = 9
       vic.invul = 0.25
       if (!h.shot) {
-        set(att, 'hit'); att.stun = 0.62; att.vx = -from * 260; att.move = ''
+        set(att, 'hit'); vic.combo = 0; att.stun = 0.62; att.vx = -from * 260; att.move = ''
       }
       sim.freeze = 0.16
       emit('parry', { id: vic.id, ...at })
@@ -216,7 +266,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     }
     const inCombo = ['hit', 'air', 'dizzy'].includes(vic.state)
     if (!inCombo || !att.combo) { att.combo = 0; att.scale = 1; vic.juggle = 0; vic.bounced = false }
-    const counter = !inCombo && ['attack', 'throw', 'special'].includes(vic.state)
+    const counter = !inCombo && ['attack', 'throw', 'special', 'airSkill'].includes(vic.state)
     const v = damage(att, vic, h.dmg * att.scale * (counter ? 1.25 : 1))
     att.scale = Math.max(0.35, att.scale * 0.88)
     return finishHit(att, vic, h, from, at, v, counter)
@@ -227,6 +277,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     att.stats.maxCombo = Math.max(att.stats.maxCombo, att.combo)
     vic.armor = 0
     vic.move = ''
+    // 中招前按的技能不算數，免得誤觸爆氣
+    if (vic.buf === 'skill') vic.buf = ''
     const dead = vic.hp <= 0
     const airborne = !vic.ground
     if (h.fly || airborne || dead || vic.state === 'dizzy' && h.heavy) {
@@ -270,6 +322,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     f.t += DT
     f.invul = Math.max(0, f.invul - DT)
     f.chili = Math.max(0, f.chili - DT)
+    if (f.buf === 'skill' && f.bufT > 0 && canBurst(f)) beginBurst(f)
     f.hurt = Math.max(0, f.hurt - DT * 2)
     f.guardWait -= DT
     if (f.guardWait <= 0 && f.state !== 'guard' && f.state !== 'block') f.guard = Math.min(100, f.guard + 26 * DT)
@@ -328,6 +381,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
         if (f.t >= f.stun) { set(f, 'free'); f.guard = 60; f.invul = 0.3; foe.combo = 0 }
         break
       case 'air': friction = 0; break
+      case 'burst': friction = 0; if (f.t >= 0.3) set(f, 'free'); break
+      case 'airSkill': friction = f.stage ? 12 : 0; updateAirSkill(f, foe); break
       case 'down':
         friction = 8
         if (f.hp > 0 && f.t >= 0.42) { set(f, 'rise'); f.invul = 0.45; f.rollDir = f.lastX; foe.combo = 0; emit('rise', { id: f.id }) }
@@ -346,7 +401,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
         // 打中（或被擋）後可以接下一招，或取消成技能
         if (f.hit && f.t >= m.wind + 0.05 && f.buf && f.bufT > 0) {
           const chain = m.next?.[f.buf]
-          if (f.buf === 'skill' && f.ground) { if (tryAct(f)) break }
+          if (f.buf === 'skill') { if (tryAct(f)) break }
           else if (chain && !f.bufDown) { f.buf = ''; beginMove(f, chain); break }
           else if (m.next && f.bufDown && (f.buf === 'attack' || f.buf === 'power')) { if (tryAct(f)) break }
           else if (f.move === 'upper' && f.buf === 'jump') { f.buf = ''; set(f, 'free'); f.vy = 700; f.vx = f.face * 150; f.ground = false; f.airMove = true; emit('jump', { id: f.id }); break }
@@ -472,6 +527,60 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       if (!f.hit && T >= 0.3) { f.hit = true; f.armor = 0; shoot(f, { kind: 'quake', speed: 600, r: 30, y: 16, life: 0.62 }); emit('shoot', { id: f.id, kind: 'quake', x: f.x + f.face * 50 }) }
       if (T > 0.72) set(f, 'free')
     }
+    if (f.state === 'free') f.armor = 0
+  }
+
+  function updateAirSkill(f, foe) {
+    const T = f.t
+    const near = (reach, lo, hi) => overlap(boxOf(f, { reach, lo, hi }), bodyOf(foe))
+    if (f.kind === 'flame') {
+      // 隕火腳：帶火斜衝落地，落點會爆開
+      if (f.stage === 0) {
+        if (T < 0.1) f.vy = 60
+        else { f.vx = f.face * 640; f.vy = -700 }
+        if (T >= 0.1 && !f.hit && near(66, -24, 80)) f.hit = !!strike(f, foe, { key: 'airSkill', elem: 'flame', dmg: 10, push: 460, lift: 400, stun: 0.5, stop: 0.13, guard: 20, heavy: true, fly: true })
+        if (f.state !== 'airSkill') return
+        if (f.ground) {
+          f.stage = 1; f.t = 0; f.vx = f.face * 140
+          emit('blast', { id: f.id, kind: f.kind, x: f.x })
+          if (!f.hit && Math.abs(foe.x - f.x) < 100 && foe.y < 50) { f.hit = true; strike(f, foe, { key: 'airSkill', elem: 'flame', dmg: 6, push: 380, lift: 300, stun: 0.4, stop: 0.09, guard: 14, heavy: true, fly: true, noParry: true, shot: true }) }
+        }
+      } else if (T > 0.26) set(f, 'free')
+    } else if (f.kind === 'wind') {
+      // 旋風升空：往前上方連轉三下，把人一起捲上去
+      if (T >= 0.06 && T < 0.46) {
+        f.vx = f.face * 250
+        f.vy = 230
+        const n = Math.floor((T - 0.06) / 0.13 + EPS)
+        if (n >= f.ticks && f.ticks < 3 && near(86, -20, 130)) {
+          const last = n >= 2
+          const r = strike(f, foe, { key: 'airSkill', elem: 'wind', dmg: last ? 6 : 3.5, push: last ? 420 : 250, lift: last ? 430 : 260, stun: 0.4, stop: 0.05, guard: 7, heavy: last, fly: true })
+          if (r) f.ticks = n + 1
+          if (r === 'hit' && !last) { foe.vx = f.face * 250; foe.vy = 260 }
+        }
+      } else if (T < 0.06) f.vy = 80
+      else if (T > 0.6 || f.ground) set(f, 'free')
+    } else if (f.kind === 'volt') {
+      // 天雷：先在對手腳下亮出標記，稍後劈下，走開或格擋都躲得掉
+      if (T < 0.42) f.vy = Math.max(f.vy, 20)
+      if (!f.hit && T >= 0.34) {
+        f.hit = true
+        emit('blast', { id: f.id, kind: f.kind, x: f.aim })
+        if (Math.abs(foe.x - f.aim) < 36 + RULES.half) strike(f, foe, { key: 'airSkill', elem: 'volt', dmg: 10, push: 190, lift: 380, stun: 0.5, stop: 0.12, guard: 18, heavy: true, fly: true, shot: true })
+      }
+      if (T > 0.5 || (f.hit && f.ground)) set(f, 'free')
+    } else if (f.stage === 0) {
+      // 泰山壓頂：懸空一瞬後直直砸下，落地震開兩側
+      if (T < 0.16) { f.vy = 90; f.vx = clamp((foe.x - f.x) * 4, -330, 330) } else { f.vx *= 0.98; f.vy = -1150 }
+      if (T >= 0.16 && !f.hit && !f.ground && !foe.ground && near(48, -30, 70)) f.hit = !!strike(f, foe, { key: 'airSkill', elem: 'rock', dmg: 11, push: 260, lift: 60, stun: 0.6, stop: 0.13, guard: 22, heavy: true, fly: true })
+      if (f.state !== 'airSkill') return
+      if (f.ground) {
+        f.stage = 1; f.t = 0; f.vx = 0; f.armor = 0
+        sim.freeze = Math.max(sim.freeze, 0.05)
+        emit('blast', { id: f.id, kind: f.kind, x: f.x })
+        if (!f.hit && Math.abs(foe.x - f.x) < 125 && foe.y < 40) { f.hit = true; strike(f, foe, { key: 'airSkill', elem: 'rock', dmg: 10, push: 300, lift: 460, stun: 0.55, stop: 0.13, guard: 26, heavy: true, fly: true, noParry: true, shot: true }) }
+      }
+    } else if (T > 0.36) set(f, 'free')
     if (f.state === 'free') f.armor = 0
   }
 
@@ -604,6 +713,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     return true
   }
 
+  sim.canBurst = canBurst
+
   function updateDuel(inputs) {
     const d = sim.duel
     const [a, b] = sim.fighters
@@ -661,12 +772,103 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     if (rest > 0) { if (Math.abs(a.x) >= RULES.wall) b.x += side * Math.min(rest, 420 * DT); else if (Math.abs(b.x) >= RULES.wall) a.x -= side * Math.min(rest, 420 * DT) }
   }
 
+  // ---- 炸彈：誰打到就飛向另一邊，來回越打越快，碰到人或引信燒完就爆 ----
+  function dropBomb(x = 0) {
+    sim.bomb = { x, y: 430, vx: 0, vy: 0, by: -1, fuse: BOMB.fuse, wait: 0, rally: 0, t: 0 }
+    emit('bombDrop', { x })
+  }
+  sim.dropBomb = dropBomb
+
+  function knock(b, by, dir, lift, boost = 1) {
+    b.rally += 1
+    b.by = by
+    b.vx = dir * Math.min(1150, (540 + b.rally * 85) * boost)
+    b.vy = lift
+    b.y = Math.max(b.y, 6)
+    b.wait = 0.18
+    b.fuse = Math.max(b.fuse, 1.2)
+  }
+
+  // 這名角色目前揮出的攻擊範圍，用來打炸彈
+  function swingBox(f) {
+    if (f.state === 'attack') { const m = MOVES[f.move]; return f.t >= m.wind - EPS && f.t < m.wind + m.live ? boxOf(f, m) : null }
+    if ((f.state === 'special' && ((f.kind === 'flame' && f.t > 0.12 && f.t < 0.38) || (f.kind === 'wind' && f.t > 0.1 && f.t < 0.62))) || (f.state === 'airSkill' && !f.stage && f.kind !== 'volt' && f.t > 0.1)) return boxOf(f, { reach: 82, lo: -20, hi: 120 })
+    return null
+  }
+
+  function explode(b) {
+    sim.bomb = null
+    sim.itemIn = 9 + rnd() * 4
+    emit('boom', { x: b.x, y: b.y, by: b.by, rally: b.rally })
+    for (const f of sim.fighters) {
+      const d = Math.hypot(f.x - b.x, f.y + 50 - b.y)
+      if (d > BOMB.blast || f.state === 'ultimate' || f.state === 'hold') continue
+      const r = strike(foeOf(f), f, { key: 'bomb', elem: 'flame', from: b.x, dmg: d < 95 ? 15 : 9, push: 560, lift: 540, stun: 0.6, stop: 0.16, guard: 34, heavy: true, fly: true, shot: true, noParry: true })
+      if (r === 'hit' && b.by === 1 - f.id) sim.fighters[b.by].stats.bombs += 1
+    }
+  }
+
+  function updateBomb() {
+    const b = sim.bomb
+    if (!b) return
+    b.t += DT
+    b.fuse -= DT
+    b.wait -= DT
+    b.vy -= (b.by < 0 && b.t < 2 && !b.landed ? 620 : 1500) * DT
+    b.x += b.vx * DT
+    b.y += b.vy * DT
+    if (b.y <= 0) {
+      b.y = 0
+      if (b.vy < -160) emit('bombLand', { x: b.x })
+      b.vy = b.vy < -160 ? -b.vy * 0.5 : 0
+      b.vx *= b.vy ? 0.82 : Math.exp(-3 * DT)
+      b.landed = true
+      if (!b.vy && Math.abs(b.vx) < 90) b.by = -1
+    }
+    if (Math.abs(b.x) > RULES.wall) { b.x = Math.sign(b.x) * RULES.wall; b.vx *= -0.6 }
+    if (b.fuse <= 0) { explode(b); return }
+    if (b.wait > 0) return
+    const ball = { a: b.x - BOMB.r, b: b.x + BOMB.r, lo: b.y, hi: b.y + BOMB.r * 2 }
+    const hitters = sim.fighters.filter((f) => { const box = swingBox(f); return box && overlap(box, ball) })
+    if (hitters.length === 2) {
+      // 兩人同時打到：直直彈上天，誰也不吃虧
+      knock(b, -1, 0, 760)
+      emit('bombHit', { id: -1, x: b.x, y: b.y + BOMB.r, rally: b.rally })
+      sim.freeze = Math.max(sim.freeze, 0.06)
+      return
+    }
+    if (hitters.length) {
+      const [f] = hitters
+      const up = f.move === 'upper'
+      knock(b, f.id, f.face, up ? 720 : f.move === 'sweep' ? 90 : 230, up ? 0.7 : f.state !== 'attack' || MOVES[f.move]?.heavy ? 1.15 : 1)
+      sim.freeze = Math.max(sim.freeze, 0.05)
+      emit('bombHit', { id: f.id, x: b.x, y: b.y + BOMB.r, rally: b.rally })
+      return
+    }
+    if (b.by < 0) return
+    const foe = sim.fighters[1 - b.by]
+    if (foe.invul > 0 || ['down', 'rise', 'ko', 'grabbed'].includes(foe.state) || !overlap(ball, bodyOf(foe))) return
+    const from = Math.sign(b.x - foe.x) || foe.face
+    if (foe.ground && canAct(foe) && foe.state !== 'dash' && foe.guardT < PARRY && foe.face === from) {
+      foe.guardT = 9
+      foe.stats.parries += 1
+      addGauge(foe, 45)
+      set(foe, 'free')
+      knock(b, foe.id, foe.face, 230, 1.25)
+      sim.freeze = Math.max(sim.freeze, 0.1)
+      emit('reflect', { id: foe.id, x: b.x, y: b.y + BOMB.r })
+    } else explode(b)
+  }
+
   function updateItem() {
     if (!items) return
+    if (sim.bomb) return
     if (!sim.item) {
       sim.itemIn -= DT
       if (sim.itemIn <= 0) {
         const mid = (sim.fighters[0].x + sim.fighters[1].x) / 2
+        // 第一次一定是炸彈，之後約三分之一；落在兩人正中間才公平
+        if (!sim.bombed || rnd() < 0.34) { sim.bombed = true; dropBomb(clamp(mid, -400, 400)); return }
         sim.item = { kind: ['bun', 'chi', 'chili'][Math.floor(rnd() * 3)], x: clamp(-mid * 0.4 + (rnd() - 0.5) * 60, -380, 380), y: 430, t: 0 }
         emit('itemDrop', { kind: sim.item.kind, x: sim.item.x })
       }
@@ -684,7 +886,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       else got.chili = 7
       emit('item', { id: got.id, kind: it.kind, x: it.x, y: it.y + 30 })
     }
-    if (got || it.t > 11) { sim.item = null; sim.itemIn = 12 + rnd() * 5 }
+    if (got || it.t > 11) { sim.item = null; sim.itemIn = 9 + rnd() * 4 }
   }
 
   function checkEnd() {
@@ -704,6 +906,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     sim.over = 0
     sim.roundWinner = w
     sim.shots = []
+    sim.bomb = null
     sim.duel = null
     if (w >= 0) sim.wins[w] += 1
     const byTime = !dead[0] && !dead[1]
@@ -732,7 +935,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
   sim.kinds = kinds
   sim.step = (raw) => {
     // 前一步的位置，供畫面插值
-    for (const o of [...sim.fighters, ...sim.shots]) { o.px = o.x; o.py = o.y }
+    for (const o of [...sim.fighters, ...sim.shots, ...(sim.bomb ? [sim.bomb] : [])]) { o.px = o.x; o.py = o.y }
     const inputs = raw.map((i) => ({ ...EMPTY, ...i }))
     sim.time += DT
     if (sim.phase === 'over') return
@@ -757,6 +960,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       separate()
       resolveHits()
       updateShots()
+      updateBomb()
       updateItem()
       checkEnd()
       return

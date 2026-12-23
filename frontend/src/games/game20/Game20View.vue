@@ -45,12 +45,15 @@ const game = {
     ['down power', '掃堂腿'],
     ['attack power', '靠近時摔投'],
     ['skill', '技能，用一格能量'],
+    ['up skill', '空中技能，用一格能量'],
     ['down skill', '奧義，用三格能量']
   ],
   tips: [
     '攻擊快打到你時才按「下」，就是完美格擋：對手會僵住，電球還會彈回去。',
     '對手一直防禦時，用摔投。被抓住的瞬間也按拳加腳，可以拆招。',
     '兩人的重招互撞會進入拚招，狂按拳和腳，按得多的人把對手轟飛。',
+    '擂台會掉下炸彈，用拳腳把它打向對手，來回越打越快。看準時機按「下」也能彈回去。',
+    '被連打時按技能鍵可以爆氣脫身，用一格能量，每局只有一次。',
     '昇拳打上天後還能追擊，把人打到擂台邊會撞牆反彈。',
     '天上會落下肉包（回血）、氣瓶（一格能量）和辣椒（攻擊變強），先搶先贏。'
   ],
@@ -72,6 +75,7 @@ const game = {
         { label: '最長連擊', a: a.maxCombo, b: b.maxCombo },
         { label: '完美格擋', a: a.parries, b: b.parries },
         { label: '摔投', a: a.throws, b: b.throws },
+        { label: '炸彈命中', a: a.bombs, b: b.bombs },
         { label: '拚招獲勝', a: a.clashes, b: b.clashes }
       ]
     }
@@ -109,6 +113,13 @@ const game = {
       case 'slam': s.hit(0.2 + e.k * 0.15); break
       case 'wall': s.hit(0.6); rumble(e.id, 0.8, 140); break
       case 'special': s.charge(3); s.bigSwing(); break
+      case 'airSkill': s.charge(3); s.swing(); break
+      case 'blast': e.kind === 'volt' ? (hiss({ t: 0.3, v: 0.5, f: 6000, to: 300 }), tone({ f: 1800, to: 90, t: 0.25, type: 'sawtooth', v: 0.14 })) : s.boom(); break
+      case 'burst': s.guardBreak(); s.bigSwing(); hiss({ t: 0.4, v: 0.45, f: 300, to: 3200 }); rumble(1 - e.id, 0.8, 200); break
+      case 'bombDrop': say('打飛炸彈！', 'small', 1000); tone({ f: 1400, to: 500, t: 0.6, type: 'triangle', v: 0.14 }); break
+      case 'bombLand': s.land(); break
+      case 'bombHit': s.hit(0.6); tone({ f: 420 + Math.min(8, e.rally) * 90, to: 900 + Math.min(8, e.rally) * 120, t: 0.1, type: 'square', v: 0.12 }); break
+      case 'boom': s.boom(); hiss({ t: 0.7, v: 0.5, f: 900, to: 90, type: 'lowpass' }); rumble(0, 1, 280); rumble(1, 1, 280); slowMo(0.35, 0.25); break
       case 'noGauge': tone({ f: 200, to: 140, t: 0.1, type: 'square', v: 0.08 }); break
       case 'ultimate': s.superStart(); cutin(e.id, FIGHTERS[e.kind].ultimate); break
       case 'shoot': e.kind === 'orb' ? tone({ f: 900, to: 300, t: 0.25, type: 'sawtooth', v: 0.12 }) : e.kind === 'quake' ? s.boom() : hiss({ t: 1.6, v: 0.35, f: 400, to: 1500, q: 1.4 }); break

@@ -27,6 +27,7 @@ export function createBot(id, { rnd = Math.random, level = 0.6 } = {}) {
       if (mash <= 0) { o[rnd() < 0.5 ? 'attackPress' : 'powerPress'] = true; mash = 12 + rnd() * (16 - level * 8) }
       return o
     }
+    if ((me.state === 'hit' || me.state === 'air') && me.gauge >= 100 && foe.combo > 2 && rnd() < 0.006 * level) { o.skillPress = true; return o }
     if (me.state === 'grabbed' && rnd() < 0.02 * level) { o.attackPress = o.powerPress = true; return o }
 
     wait -= 1
@@ -40,9 +41,17 @@ export function createBot(id, { rnd = Math.random, level = 0.6 } = {}) {
       wait = 7 + rnd() * 14 + (1 - level) * 26
       x = 0
       const r = rnd()
-      const threat = (foe.state === 'attack' && d < MOVES[foe.move].reach + 60) || (['special', 'ultimate'].includes(foe.state) && d < 420) || sim.shots.some((s) => s.by !== id && Math.abs(s.x - me.x) < 190)
+      const threat = (foe.state === 'attack' && d < MOVES[foe.move].reach + 60) || (['special', 'airSkill', 'ultimate'].includes(foe.state) && d < 420) || sim.shots.some((s) => s.by !== id && Math.abs(s.x - me.x) < 190)
+      const bomb = sim.bomb && Math.abs(sim.bomb.x - me.x) < 280 ? sim.bomb : null
       if (sim.item && Math.abs(sim.item.x - me.x) < 260 && r < 0.4) x = Math.sign(sim.item.x - me.x)
       else if (threat && r < level) { if (sim.shots.some((s) => s.kind === 'quake' && s.by !== id) && me.ground) o.jumpPress = true; else guard = 26 + rnd() * 20 }
+      else if (bomb && r < 0.75) {
+        // 炸彈在旁邊就打過去，太遠就走近；快爆了先躲開
+        const near = Math.abs(bomb.x - me.x)
+        if (bomb.fuse < 0.8 && bomb.by !== 1 - id) x = -Math.sign(bomb.x - me.x) || -to
+        else if (near < 100 && bomb.y < 90 && Math.sign(bomb.x - me.x) === me.face) o[r < 0.4 ? 'attackPress' : 'powerPress'] = true
+        else x = Math.sign(bomb.x - me.x)
+      } else if (!me.ground && me.gauge >= 100 && d < 260 && r < 0.4) o.skillPress = true
       else if (foe.state === 'down' || foe.state === 'rise') x = d < 130 ? -to : 0
       else if (me.gauge >= 300 && d < 330 && foe.ground && r < 0.35) { o.down = true; o.downPress = true; o.skillPress = true }
       else if (me.gauge >= 100 && r < 0.13 && (me.kind === 'volt' ? d > 200 : d < 250)) o.skillPress = true

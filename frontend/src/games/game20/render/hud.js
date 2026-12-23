@@ -124,15 +124,19 @@ export function createHud(canvas, cast) {
       box(x, y, 44, 11, INK); box(x + 1, y + 1, 42, 9, '#3a2a5a')
       strip(x + 1, y + 1, Math.round(42 * v), 9, full ? (Math.sin(time * 14 - k) > 0 ? ['#ffffff', '#fff0a0', '#ffc83a'] : ['#fffbe0', '#ffc83a', '#ff8a2a']) : v >= 1 ? ['#fffbe0', '#ffc83a', '#c8641e'] : ['#d9c0ff', '#8a5ce0', '#4a2a9a'])
     }
+    // 爆氣每局一次：還沒用時亮著
+    const can = sim.canBurst(f)
+    box(140, y - 9, 24, 21, INK); box(141, y - 8, 22, 19, !f.burst ? '#2a2044' : can && Math.sin(time * 30) > 0 ? '#ffffff' : '#ff7a2a')
+    text('爆', i ? ox - 152 : ox + 152, y + 1, 16, f.burst ? '#fffbe0' : '#6a5a8a', 0.5)
     // 提示字墊半透明深色底，不受地面花紋干擾
     if (f.gauge >= RULES.bar) {
-      const label = full ? (i ? '奧義 下 + /' : '奧義 S + H') : i ? '技能 /' : '技能 H'
-      const size = full ? 17 : 16
+      const label = can ? (i ? '爆氣脫身 /' : '爆氣脫身 H') : full ? (i ? '奧義 下 + /' : '奧義 S + H') : i ? '技能 /' : '技能 H'
+      const size = can ? 20 : full ? 17 : 16
       const w = glyph(label, size, CREAM, CREAM).width + 6
       c.globalAlpha = 0.72
       box(-2, y - 23, w, 21, INK)
       c.globalAlpha = 1
-      text(label, i ? ox - 1 : ox + 1, y - 12, size, full ? '#fffbe0' : CREAM, i, full ? '#ffc83a' : CREAM)
+      text(label, i ? ox - 1 : ox + 1, y - 12, size, full || can ? '#fffbe0' : CREAM, i, can ? '#ff7a2a' : full ? '#ffc83a' : CREAM)
     }
   }
 
@@ -181,10 +185,9 @@ export function createHud(canvas, cast) {
       const tx = i ? x + pw - 10 : x + 10
       text(`${D.name}　${D.title}`, tx, y + 17, 18, TEAM[i].l, i)
       text(`技能　${D.special}`, tx, y + 38, 16, CREAM, i)
-      text(`奧義　${D.ultimate}`, tx, y + 57, 16, '#ffd45a', i)
-      const [t1, t2] = D.tip.split('，')
-      text(`${t1}，`, tx, y + 77, 16, '#c8b8e8', i)
-      text(t2, tx, y + 95, 16, '#c8b8e8', i)
+      text(`空中　${D.air}`, tx, y + 57, 16, CREAM, i)
+      text(`奧義　${D.ultimate}`, tx, y + 76, 16, '#ffd45a', i)
+      text(D.tip, tx, y + 95, 16, '#c8b8e8', i)
       const ok = sim.picks[i].ok
       if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : i ? '方向鍵挑選　, 確定' : 'A D 挑選　F 確定', i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
     }
@@ -227,10 +230,10 @@ export function createHud(canvas, cast) {
         if (wait[i] <= 0) slow[i] -= Math.max(14, (slow[i] - now[i]) * 5) * dt
         slow[i] = Math.max(now[i], slow[i])
         if (now[i] !== f.hp || slow[i] > now[i] || hit[i]) live = true
-        if (jolt[i] || f.gauge >= RULES.gauge || (f.hp <= 25 && f.hp > 0)) live = true
+        if (jolt[i] || sim.canBurst(f) || f.gauge >= RULES.gauge || (f.hp <= 25 && f.hp > 0)) live = true
       })
       // 沒有變化就不重畫
-      const key = live ? `${Math.floor(time * 60)}${dt === 0}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard), Math.round(f.gauge), Math.ceil(f.chili)])])
+      const key = live ? `${Math.floor(time * 60)}${dt === 0}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard), Math.round(f.gauge), Math.ceil(f.chili), f.burst])])
       if (key === last) return
       last = key
       c.clearRect(0, 0, W, H)
