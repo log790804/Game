@@ -1,0 +1,3 @@
+"""python g18_faces.py <1|2> <out dir>：拔槍對決的 HUD 頭像（40x40）"""
+import sys; import render_sprites as rs, g18_rig as g; from rig import *; from brawl_faces import out
+who,d=int(sys.argv[1]),sys.argv[2]; rs.setup(2); p=[q for q in g.frames(who) if q[0]=='idle'][0][2]; g.pose(who,**{**p,'yaw':-46,'tilt':-8}); sc=bpy.context.scene; o=sc.camera; r=sc.render; r.resolution_x=r.resolution_y=40; o.data.ortho_scale=40/52; e=D(6); cx,cz=(.10,2.10) if who==1 else (.07,2.16); o.location=(cx,-20*math.cos(e),cz+20*math.sin(e)); o.rotation_euler=(math.pi/2-e,0,0); r.filepath=f'/tmp/_g18f{who}.exr'; bpy.ops.render.render(write_still=True); out(r.filepath,f'{d}/face{who}.png',[.055,.03,.12],32)
