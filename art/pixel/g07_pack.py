@@ -17,6 +17,6 @@ def make(names,src,out,name):
     Image.fromarray(b(A)).quantize(256,method=2,dither=0).save(f'{out}/{name}.png',optimize=True); Image.fromarray(b(N)).quantize(160,dither=0).save(f'{out}/{name}-n.png',optimize=True); print(name,A.shape[1],A.shape[0],os.path.getsize(f'{out}/{name}.png')//1024)
 if __name__=='__main__':
     s,o=sys.argv[1:3]; os.makedirs(o,exist_ok=True); G=dict(puck=[f'puck{i}' for i in range(6)],fans=['fansA','fansB'])
-    for n in ('arena','m1','m2','b1','b2','post','multi','big','wall','puck','fans'):
+    for n in ('arena','m1','m2','b1','b2','post','multi','big','wall','ice','puck','fans'):
         L=G.get(n,[n])
         if all(os.path.exists(f'{s}/{k}.exr') for k in L): make(L,s,o,n)
