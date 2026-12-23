@@ -63,7 +63,7 @@ export function createBot(id, { level = 0.6, seed = 7 + id } = {}) {
     if (s.piece !== piece) {
       piece = s.piece
       tries = 0
-      wait = 0.5 - level * 0.42 + rnd() * 0.12
+      wait = 0.78 - level * 0.7 + rnd() * 0.12
       const blur = (1 - level) * 1.1 + (s.fog > 0 ? 2.5 : 0)
       const noise = () => (rnd() - 0.5) * blur
       plan = best(s.board, piece.type, level, noise)
@@ -73,9 +73,11 @@ export function createBot(id, { level = 0.6, seed = 7 + id } = {}) {
         if (alt && (!plan || alt.v > plan.v + 0.6)) { out.holdPress = true; return out }
       }
     }
-    wait -= DT
+    // 領先時放慢、落後或對手快堆爆時加快，讓練習保持拉鋸
+    const foe = sim.sides[1 - id]
+    wait -= DT * (1 + 0.18 * (foe.wins - s.wins) + (s.danger ? 0.15 : 0))
     if (wait > 0) return out
-    wait = 0.13 - level * 0.09
+    wait = 0.17 - level * 0.13
     tries += 1
     if (!plan || tries > 16) { out.dropPress = true; return out }
     // 顛倒時偶爾會按錯邊，和真人一樣
