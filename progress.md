@@ -67,5 +67,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-06-17: Fixed black screen at /prototypes/animal-village/ by adding a Vite dev middleware rewrite to /prototypes/animal-village/index.html; verified both URLs return the standalone prototype HTML.
 - 2026-12-23: Rebuilt game19 as a 3D platform brawler (vendored Three.js): fixed 120Hz simulation in sim.js, combos / charge smash / parry / clash / bomb rally, new FX, audio, HUD, solo practice bot, and `npm test`. Shared loop, input and audio helpers live in frontend/src/shared/arcade.
 - 2026-12-23: game19 round 2: ledge grab / clean walk-off / cloud respawn, damage-charged supers (F+G, . + /), uppercut, ground wave, knockdown, hurt micro-animations and damage marks, capsule hitboxes matched to glove reach.
-
-- 2026-12-23: game16 投籃對決 rebuilt as 1-on-1 basketball on one court (sim.js fixed 120 Hz rules, bot.js, render/ placeholder visuals kept separate so the art can be swapped). Uses shared ArcadeGame shell. Tests: `node --test tests/game16.test.js`.
+- 2026-12-23: game19 round 3: a hand-painted vector 2D look was tried and rejected by the user; visuals reverted to the 3D version. Art direction is undecided (see frontend/src/shared/README.md).
