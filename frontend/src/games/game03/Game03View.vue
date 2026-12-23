@@ -26,6 +26,7 @@ const game = {
   controls: [
     ['left right', '移動吊車'],
     ['attack', '放下樓層（按下也可以）'],
+    ['up', '收起這塊，換成備用樓層'],
     ['power', `丟鐵球（能量 ${RULES.ballCost}）`],
     ['power', '鐵球飛來時：揮錘打回去'],
     ['power', '能量全滿：搶對手的樓層']
@@ -35,6 +36,8 @@ const game = {
     `完美落地會把歪掉的樓拉直。連續 ${RULES.bonusEvery} 次完美，免費加蓋一層。`,
     '樓的重心偏出去會開始倒數。照提示往另一邊補一層，就能救回來。',
     '鐵球飛來時，等外圈縮到球的大小再揮錘。每次回擊球都更快，兩回合後威力也會增加。',
+    '鋼骨樓層會把樓拉直，還能擋下一次鐵球。先收進備用，鐵球飛來或快倒時再換出來。',
+    '中間的縮圖是兩棟樓的全貌，閃白的地方就是快倒的接縫。',
     '搶樓時雙方狂按放下鍵。防守方按得比較多就能守住，還會把樓拉直。',
     '黃金樓層出現時，先成功疊上去的人多得一層。',
     '往擺動的反方向推吊車，可以讓樓層晃得小一點。'
@@ -52,7 +55,7 @@ const game = {
     const row = (label, key) => ({ label, a: a.stats[key], b: b.stats[key] })
     return {
       scores: [a.score, b.score],
-      rows: [{ label: '最後樓高', a: a.score, b: b.score }, row('完美落地', 'perfect'), row('最長連續完美', 'best'), row('打回鐵球', 'bats'), row('搶到的樓層', 'stolen'), row('失去的樓層', 'lost')]
+      rows: [{ label: '最後樓高', a: a.score, b: b.score }, row('完美落地', 'perfect'), row('最長連續完美', 'best'), row('打回鐵球', 'bats'), row('鋼骨擋下', 'blocks'), row('搶到的樓層', 'stolen'), row('失去的樓層', 'lost')]
     }
   },
   onEvent(e, { say, sfx: s, slowMo, rumble, audio }) {
@@ -74,6 +77,11 @@ const game = {
         }
         break
       case 'bonus': [784, 1047, 1319, 1568].forEach((f, i) => tone({ f, t: 0.18, type: 'square', v: 0.09, at: 0.1 + i * 0.06 })); break
+      case 'hold': tone({ f: 520, to: 780, t: 0.09, type: 'square', v: 0.08 }); tone({ f: 780, to: 1040, t: 0.09, type: 'square', v: 0.07, at: 0.07 }); break
+      case 'steel': [310, 466, 932].forEach((f, i) => tone({ f, to: f * 0.98, t: 0.4 - i * 0.08, type: 'triangle', v: 0.16, at: i * 0.02 })); hiss({ t: 0.12, v: 0.2, f: 5000 }); break
+      case 'block': s.parry(); tone({ f: 233, to: 180, t: 0.5, type: 'triangle', v: 0.3 }); slowMo(0.4, 0.2); rumble(e.id, 0.6, 160); break
+      case 'mark': [659, 784, 1047, 1319].forEach((f, i) => tone({ f, t: 0.2, type: 'square', v: 0.09, at: i * 0.07 })); break
+      case 'lead': tone({ f: 587, to: 880, t: 0.16, type: 'square', v: 0.08 }); break
       case 'miss': tone({ f: 330, to: 90, t: 0.35, type: 'sawtooth', v: 0.12 }); if (e.graze) s.hit(0.3); break
       case 'danger': [0, 0.14, 0.28].forEach((at) => tone({ f: 740, to: 700, t: 0.09, type: 'square', v: 0.1, at })); break
       case 'saved': s.parry(); break

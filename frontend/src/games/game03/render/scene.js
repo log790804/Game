@@ -7,6 +7,7 @@ import { createSway } from '@/shared/pixel/swing'
 import { KINDS, RULES } from '../sim'
 import { createArt } from './art'
 import { createWorld } from './world'
+import { createWorker } from './worker'
 
 const VIEW = 573
 const { H } = RULES
@@ -21,6 +22,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const fx = createPixelFx(stage)
   const art = createArt(kit, stage)
   const world = createWorld(kit, stage, fx)
+  const crew = [0, 1].map((id) => createWorker(art.workers[id], id, fx))
   const R = fx.R
 
   // ---- 程式繪製的面 ----
@@ -50,14 +52,52 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   // 落點影子：good 為 1 時是完美位置
   const ghosts = pair(() => quad(1, 'void main(){ vec2 q = floor(p + s*.5); float e = min(min(q.x, s.x - 1. - q.x), min(q.y, s.y - 1. - q.y)); vec3 k = mix(vec3(.85,.8,1.), vec3(.45,1.,.6), good); float al = e < 2. ? .95 : mod(q.x + q.y + floor(t*20.), 8.) < 3. ? .22 + good*.3 : .08 + good*.16; if (q.y < 4.) al = 1.; al *= a; gl_FragColor = vec4(k*al, al); }', { good: { value: 0 } }))
   const bars = pair(() => quad(36, 'void main(){ vec2 q = floor(p + s*.5); float e = min(min(q.x, s.x - 1. - q.x), min(q.y, s.y - 1. - q.y)); vec3 k = e < 2. ? vec3(.08,.05,.15) : v.x < a ? (q.y > s.y*.6 ? vec3(1.,.7,.6) : vec3(1.,.22,.3)) : vec3(.2,.13,.3); gl_FragColor = vec4(k, 1.); }'))
+  const racks = [0, 1, 2, 3].map(() => quad(0, 'void main(){ vec2 q = floor(p + s*.5); float e = min(min(q.x, s.x - 1. - q.x), min(q.y, s.y - 1. - q.y)); vec3 k = e < 2. ? vec3(.08,.05,.15) : e < 4. ? mix(vec3(.3,.24,.46), c, a) : vec3(.13,.09,.25); gl_FragColor = vec4(k*.94, .94); }'))
   const aim = quad(37, 'void main(){ float d = abs(length(p) - s.x*.5 + 4.); if (d > 3.) discard; gl_FragColor = vec4(d > 1.7 ? vec3(.08,.05,.15) : c, 1.); }')
   const frames = pair(() => quad(38, 'void main(){ vec2 q = abs(p) - s*.5; float e = -max(q.x, q.y); float k = ditherStep(max(0., 1. - e/46.)*a, 6.); gl_FragColor = vec4(vec3(1.,.16,.24)*k, k); }'))
   const dim = quad(9, 'void main(){ gl_FragColor = vec4(vec3(.03,.01,.1)*a, a); }')
-  const meter = quad(34, `void main(){ vec2 q = floor(p + s*.5); float e = min(q.x, s.x - 1. - q.x); vec3 k = e < 2. ? vec3(.08,.05,.15) : vec3(.12,.08,.22);
-    float y = (q.y - 8.)/(s.y - 16.)*n; float side = step(s.x*.5, q.x); float h = side > .5 ? h1 : h0; float x = side > .5 ? q.x - s.x*.5 : s.x*.5 - 1. - q.x;
-    if (mod(floor(y), 10.) < .5 && fract(y) < .16*n/24. && e > 3.) k = vec3(.36,.28,.55);
-    if (x > 1. && e > 4. && y > 0. && y < h) { k = side > .5 ? vec3(.29,.66,1.) : vec3(1.,.35,.35); if (x < 4.) k = mix(k, vec3(1.), .45); if (e < 7.) k *= .7; if (fract(y) < .18*max(1., n/60.) && n < 90.) k *= .62; if (y > h - .8) k = vec3(1.); if ((side > .5 ? f1 : f0) > .5) k = vec3(1.); }
-    gl_FragColor = vec4(k, .94); }`, { n: { value: 24 }, h0: { value: 0 }, h1: { value: 0 }, f0: { value: 0 }, f1: { value: 0 } })
+  // 中間的縮圖：整棟樓的歪斜、特殊樓層與快倒的接縫一眼看得出來
+  const map = document.createElement('canvas')
+  map.width = 104
+  map.height = 416
+  const pen = map.getContext('2d')
+  const mapTex = stage.prepare(new THREE.CanvasTexture(map))
+  const meter = quad(34, 'void main(){ gl_FragColor = vec4(texture2D(map, v).rgb, 1.); }', { map: { value: mapTex, tex: true } })
+  const PAINT = { normal: [['#e0586a', '#b83c58'], ['#5a9cf0', '#3c70c8']], steel: '#dfeaff', gold: '#ffd24a', bonus: '#7fe0a0' }
+  let mapWait = 0
+  function drawMap(sim, dt) {
+    mapWait -= dt
+    if (mapWait > 0) return
+    mapWait = 1 / 30
+    const { width: w, height: h } = map
+    const n = max(24, ...sim.players.map((p) => p.score + 5))
+    const k = min(11, (h - 14) / n)
+    const row = (u) => Math.round(h - 7 - u * k)
+    pen.fillStyle = '#140c26'
+    pen.fillRect(0, 0, w, h)
+    pen.fillStyle = '#211740'
+    pen.fillRect(3, 3, w - 6, h - 6)
+    pen.fillStyle = '#4a3a78'
+    for (let u = 10; u < n; u += 10) pen.fillRect(3, row(u), w - 6, u % 20 ? 1 : 2)
+    pen.fillStyle = '#140c26'
+    pen.fillRect(w / 2 - 1, 0, 2, h)
+    sim.players.forEach((p, id) => {
+      const mid = w * (id ? 0.75 : 0.25)
+      const blink = sin(time * 20) > 0
+      let u = 0
+      p.floors.forEach((f, i) => {
+        const y = row(u + f.u)
+        const tall = row(u) - y
+        const fw = Math.round(f.w * 4)
+        const x = Math.round(max(3, min(w - 3 - fw, mid + (f.x + sim.swayAt(p, u * H)) * 4 - fw / 2)))
+        const base = f.gold ? PAINT.gold : f.bonus ? PAINT.bonus : f.kind === 'steel' && f.armor ? PAINT.steel : PAINT.normal[id][i % 2]
+        pen.fillStyle = p.danger > 0 && i >= p.joint && blink ? '#ffffff' : base
+        pen.fillRect(x, y, fw, max(1, tall - (k > 5 ? 1 : 0)))
+        u += f.u
+      })
+    })
+    mapTex.needsUpdate = true
+  }
 
   // 持續顯示的像素字（狂按提示、補救方向）
   const glyphs = new Map()
@@ -83,7 +123,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     glyphs.set(key, g)
     return g
   }
-  const labels = Array.from({ length: 8 }, () => quad(39, 'void main(){ vec4 k = texture2D(map, v); if (k.a < .5) discard; gl_FragColor = vec4(k.rgb/max(k.a, .01), 1.); }', { map: { value: null, tex: true } }))
+  const labels = Array.from({ length: 14 }, () => quad(39, 'void main(){ vec4 k = texture2D(map, v); if (k.a < .5) discard; gl_FragColor = vec4(k.rgb/max(k.a, .01), 1.); }', { map: { value: null, tex: true } }))
   let labelAt = 0
   function label(str, x, y, size, color, k = 1) {
     const q = labels[labelAt % labels.length]
@@ -109,7 +149,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const inner = (id) => (id ? -1 : 1)
   const contact = (sim, id) => {
     const p = sim.players[id]
-    return [sx(id, sim.topX(p) + inner(id) * 2.3), sy(id, max(0.8, sim.topY(p) - 0.8))]
+    // 工人揮槌的位置
+    return [sx(id, sim.topX(p) + inner(id) * 2.3), sy(id, sim.topY(p) + 1)]
   }
   const say = (id, str, y, size, top, bottom, life = 1) => fx.text(str, cx(id), y, { size, top, bottom, life, vy: 2 })
 
@@ -193,25 +234,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     }
   }
 
-  function ballAndHammers(sim) {
+  function flyingBall(sim) {
     const b = sim.ball
     aim.hide()
-    for (const p of sim.players) {
-      const coming = b?.to === p.id
-      if (!coming && p.batRest <= 0) continue
-      const [x, y] = contact(sim, p.id)
-      const d = inner(p.id)
-      const k = p.batRest > 0 ? 1 - p.batRest / RULES.batRest : 0
-      const rot = p.batRest > 0 ? 1 - min(1, k * 3.4) * 2 : 1 + sin(time * 9) * 0.06
-      const s = art.take(`hammer${p.id}`, 12)
-      // 以握把為軸揮動
-      const px = x - d * 1.1
-      const py = y - 1.1
-      s.u.flip.value = d
-      s.u.rot.value = rot * d
-      s.at(px - sin(rot * d) * 1.2, py + Math.cos(rot * d) * 1.2)
-      if (p.bat > 0) s.flash('#ffffff', 0.55)
-    }
     if (!b) return
     const [x0, y0] = contact(sim, b.from)
     const [x1, y1] = contact(sim, b.to)
@@ -230,9 +255,29 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     aim.put(x1, y1, r, r)
   }
 
+  // 備用與下一塊，放在各自外側、吊臂下方
+  function slots(sim, p) {
+    const id = p.id
+    const x = cx(id) - inner(id) * 5
+    const y = halfH - 4.6
+    const show = (f, dy, name, on) => {
+      const g = racks[id * 2 + (dy ? 1 : 0)]
+      g.u.a.value = on ? 1 : 0.5
+      g.color(TINT[id])
+      g.put(stage.snap(x), stage.snap(y - dy), 1.75, 1.3)
+      const tall = f?.kind === 'tall'
+      if (f) art.floor({ ...f, u: KINDS[f.kind].u }, x, y - dy - (tall ? 0.48 : 0.32), 1, { size: tall ? 0.3 : 0.38 })
+      label(name, x, y - dy + 0.82, 12, on ? '#fff4e0' : '#a898c8')
+    }
+    show(p.hold, 0, p.hold ? '備用' : `備用 ${id ? '↑' : 'W'}`, !p.swapped)
+    show(p.next, 1.95, '下一塊', true)
+  }
+
   function notices(sim) {
     labelAt = 0
     for (const q of labels) q.hide()
+    if (sim.phase !== 'over') sim.players.forEach((p) => slots(sim, p))
+    else for (const q of racks) q.hide()
     for (const p of sim.players) {
       const id = p.id
       bars[id].hide()
@@ -262,6 +307,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const place = (e) => [sx(e.id, e.x), sy(e.id, e.y)]
   function event(e, sim) {
     const s = sides[e.id]
+    for (const w of crew) w.event(e, sim)
     const hit = (k) => { s.shake = min(1, s.shake + k * (calm ? 0.25 : 1)) }
     const throwBlock = (f, x, y, vx, vy, spin) => falling.push({ f, x, y, vx, vy, rot: 0, spin, life: 1.8, gold: f.gold })
     switch (e.type) {
@@ -325,6 +371,35 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         say(e.id, e.why === 'tilt' ? `倒塌！ -${e.n} 層` : `-${e.n} 層`, 0.4, 30, '#fff0e0', '#ff3a4a', 1.1)
         break
       }
+      case 'hold': { const [x, y] = place(e); fx.ring(x, y + 0.8, 2, RAMP[e.id], { life: 0.25 }); fx.sparks(x, y + 0.8, 12, RAMP[e.id], { speed: 7, life: 0.3 }); break }
+      case 'steel': {
+        const [x, y] = place(e)
+        for (const d of [-1, 1]) fx.sparks(x + d * 1.5, y, 14, 'ice', { angle: d > 0 ? -0.6 : PI + 0.6, spread: 0.4, speed: 12, life: 0.35 })
+        fx.ring(x, y + 0.8, 3.4, 'ice', { thick: 6, life: 0.4 })
+        fx.glow(x, y + 0.6, 3, 'ice', { light: 1.4, life: 0.4 })
+        fx.text('鋼骨加固！', x, y + 3.5, { size: 20, top: '#f4feff', bottom: '#5ab8ff', life: 0.9 })
+        hit(0.35)
+        break
+      }
+      case 'block': {
+        const [x, y] = contact(sim, e.id)
+        const by = sy(e.id, e.y) - 0.8
+        fx.ring(x - inner(e.id) * 0.6, by, 3.4, 'ice', { thick: 8, life: 0.45 })
+        fx.star(x - inner(e.id) * 0.6, by, 2.2, 'ice', { n: 14, life: 0.3 })
+        fx.sparks(x, by, 44, 'ice', { angle: inner(e.id) > 0 ? 0.5 : PI - 0.5, spread: 1, speed: 16, life: 0.5 })
+        fx.glow(x, by, 5, 'ice', { light: 2, life: 0.5 })
+        fx.text('鋼骨擋下！', cx(e.id), y + 1.6, { size: 26, top: '#f4feff', bottom: '#5ab8ff', life: 1 })
+        stage.shake(0.4)
+        stage.split(1.8)
+        hit(0.5)
+        break
+      }
+      case 'mark': {
+        say(e.id, `${e.n} 層達成！`, 1.8, 28, '#fffbe0', '#ffb02a', 1.4)
+        for (let i = 0; i < 4; i += 1) { const x = cx(e.id) + (i - 1.5) * 2.4; const y = R(-1, 2.5); fx.star(x, y, 1.5, ['gold', 'ice', 'violet'][i % 3], { delay: i * 0.1, life: 0.4 }); fx.sparks(x, y, 18, ['gold', 'ice', 'violet'][i % 3], { speed: 11, life: 0.8 }) }
+        break
+      }
+      case 'lead': say(e.id, '超車！', 3, 28, '#ffffff', TINT[e.id], 1); break
       case 'saved': say(e.id, '穩住了！', 1, 22, '#f4ffe8', '#8fe07a'); fx.ring(sx(e.id, sim.topX(sim.players[e.id])), sy(e.id, sim.topY(sim.players[e.id])), 2.4, 'leaf'); break
       case 'throw': { const [x, y] = contact(sim, e.id); fx.ring(x, y, 1.8, RAMP[e.id]); fx.sparks(x, y, 16, RAMP[e.id], { speed: 10 }); break }
       case 'swing': { const [x, y] = contact(sim, e.id); const d = inner(e.id); fx.slash(x - d * 1.1, y - 0.6, { from: 140, to: -20, r: 2.2, width: 0.9, ramp: RAMP[e.id], facing: d }); break }
@@ -409,10 +484,12 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     if (sim.tug) { dim.u.a.value = 0.4; dim.put(0, 0, halfW * 2 + 2, halfH * 2 + 2) }
     sim.players.forEach((p) => {
       tower(sim, p)
+      const top = sim.topY(p)
+      crew[p.id].frame(sim, p, dt, { x: sim.topX(p) + sides[p.id].lean, top, sx, sy, calm })
       crane(sim, p, alpha)
       ghosts[p.id].u.t.value = time
     })
-    ballAndHammers(sim)
+    flyingBall(sim)
     notices(sim)
     falling = falling.filter((o) => (o.life -= dt) > 0)
     for (const o of falling) {
@@ -422,11 +499,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       o.rot += o.spin * dt
       art.floor(o.f, o.x, o.y, 8, { rot: o.rot })
     }
-    const u = meter.u
-    u.n.value = max(24, ...sim.players.map((p) => p.score + 4))
-    sim.players.forEach((p, i) => { u[`h${i}`].value = p.score; u[`f${i}`].value = p.danger > 0 && sin(time * 20) > 0 ? 1 : 0 })
+    drawMap(sim, real)
     // 上方留給時鐘
-    meter.put(0, -0.9, 1.1, halfH * 2 - 3.9)
+    meter.put(0, -0.9, 2.6, halfH * 2 - 3.9)
     fx.update(dt)
     stage.look(0, 0, VIEW, 100)
     stage.render(dt, real)
@@ -437,7 +512,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     ready: stage.loaded(),
     event,
     frame,
-    reset() { sides = [fresh(), fresh()]; falling = [] },
+    reset() { sides = [fresh(), fresh()]; falling = []; for (const w of crew) w.reset() },
     resize: stage.resize,
     dispose() { for (const g of glyphs.values()) g.tex.dispose(); stage.dispose() }
   }

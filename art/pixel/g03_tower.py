@@ -1,7 +1,7 @@
 """python g03_tower.py <輸出資料夾> <名稱…>：高樓疊疊樂（game03）的樓層、機具與夜景。鏡頭不前傾，樓層才能無縫疊放"""
 import sys; import env; from env import *
 env.D=lambda _:0
-SIZE=dict(**{k:(128,64,0,0) for k in ('a','b','c','d','e','f','gold','bonus')},wide=(160,64,0,0),tall=(112,128,0,0),
+SIZE=dict(**{k:(128,64,0,0) for k in ('a','b','c','d','e','f','gold','bonus','steel')},wide=(160,64,0,0),tall=(112,128,0,0),
  trolley0=(60,36,0,0),trolley1=(60,36,0,0),hook=(36,48,0,0),claw0=(208,128,0,0),claw1=(208,128,0,0),hammer0=(60,104,0,0),hammer1=(60,104,0,0),ball1=(52,52,0,0),ball2=(60,60,0,0),ball3=(76,76,0,0),
  hat0=(56,56,0,0),hat1=(56,56,0,0),yard=(520,260,0,-.25),mid=(1040,300,0,0),near=(1040,260,0,0))
 def box(x0,x1,z0,z1,y0,y1,m,bev=.02): return block(((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),(x1-x0,y1-y0,z1-z0),m,bev=bev,jit=0,sub=0)
@@ -90,6 +90,13 @@ def fbonus():
     for x,c in zip(np.linspace(-1.25,1.25,8),['#ff6aa0','#ffd84a','#ff8a4a','#c88aff']*2): plant(x,-.66,1.15,c)
     for x in np.linspace(-1.2,1.2,7):
         for i in range(5): ball((x+R.uniform(-.05,.05),-.25,.6-i*.09*R.uniform(.6,1.2)),(.06,.05,.055),mat('lf%d'%(i%2),('#3f9a4a','#7fcf52')[i%2]),seg=8)
+def fsteel():  # 鋼骨樓層：交叉鋼樑與盾徽，可以擋一次鐵球
+    shell(3.2,1.6,'#33406a','#aebcd8',dark='#0e1024'); st=mat('stl','#c4d0e8',metal=.55,rough=.35); s2=mat('stl2','#6f80a8',metal=.5,rough=.4); hz=mat('hz','#ffbe2a',rough=.5); bk=mat('hk','#241c38',rough=.6)
+    for c in (-.95,.95):
+        for q in (-1,1): limb((c-.42,-.12-.03*q,-.52*q),(c+.42,-.12-.03*q,.52*q),[(0,.085),(1,.085)],(s2,st)[q>0],n=4,smooth=False)
+        ball((c,-.2,0),.12,hz,seg=12); [ball((c+a*.42,-.18,b*.52),.06,st,seg=10) for a in (-1,1) for b in (-1,1)]
+    for i in range(20): box(-1.5+i*.15,-1.35+i*.15,-.74,-.62,-.24,-.1,(hz,bk)[i%2],bev=.005); box(-1.5+i*.15,-1.35+i*.15,.62,.74,-.24,-.1,(st,s2)[i%2],bev=.005)
+    q=[(-.4,.46),(0,.56),(.4,.46),(.38,-.02),(.22,-.34),(0,-.54),(-.22,-.34),(-.38,-.02)]; obj('sd',[(x*1.14,-.16,z*1.12) for x,z in q],[tuple(range(8))],st,smooth=False,solid=.08); obj('sd2',[(x*.94,-.24,z*.93) for x,z in q],[tuple(range(8))],emi('shd','#38b8ff',.95),smooth=False,solid=.04); obj('sd3',[(x*.94,-.28,z*.93) for x,z in q[1:5]]+[(0,-.28,-.5)],[(0,1,2,3,4)],emi('shd2','#8ae4ff',1),smooth=False)
 def fwide():  # 超市
     shell(4.0,1.6,'#e8eef8','#38a0c8'); [window(x,-.14,.86,.62,'#3a5a8a',emi('sw','#d8ffff',.95),cross=False) for x in (-1.45,1.45)]; box(-.75,.75,-.65,.22,-.1,.1,mat('fd','#2a4a78')); [box(x,x+.62,-.63,.18,-.14,-.08,emi('sw','#d8ffff',.95)) for x in (-.68,.06)]
     cs=['#ff5a4a','#ffc83a','#58c868','#ff8a3a','#c86ae0']; [ball((sx*1.45-.33+i*.165,-.2,z),(.07,.05,.07),mat('fr%d'%((i+j)%5),cs[(i+j)%5],rough=.4),seg=10) for sx in (-1,1) for i in range(5) for j,z in enumerate((-.37,-.2))]
@@ -169,6 +176,6 @@ def yard():  # 工地街道：路緣、圍籬、街燈與下方擋土牆
     [box(-1.9+i*.32,-1.6+i*.32,-1.25,-.95,-.42,-.3,(ye,bk)[i%2],bev=.01) for i in range(12)]
 def mid(): skyline([('#453c7c','#3a326c','#b0609c',6.4,.9,1.9,20),('#332c62','#292350','#84488e',4.4,1.0,2.1,12)],-3.75,7.5,5)
 def near(): skyline([('#2a2456','#211b46','#5c3a7c',4.6,1.7,3.0,20),('#1e1940','#171332','#3c2860',2.9,2.0,3.6,12)],-3.25,6.5,11)
-B=dict(a=fa,b=fb,c=fc,d=fd,e=fe,f=ff,gold=fgold,bonus=fbonus,wide=fwide,tall=ftall,hook=hook,yard=yard,mid=mid,near=near,**{f'{n}{i}':(lambda f=f,i=i:f(i)) for n,f in (('trolley',trolley),('claw',claw),('hammer',hammer),('hat',hat)) for i in (0,1)},**{f'ball{p}':(lambda p=p:iron(p)) for p in (1,2,3)})
+B=dict(a=fa,b=fb,c=fc,d=fd,e=fe,f=ff,gold=fgold,bonus=fbonus,steel=fsteel,wide=fwide,tall=ftall,hook=hook,yard=yard,mid=mid,near=near,**{f'{n}{i}':(lambda f=f,i=i:f(i)) for n,f in (('trolley',trolley),('claw',claw),('hammer',hammer),('hat',hat)) for i in (0,1)},**{f'ball{p}':(lambda p=p:iron(p)) for p in (1,2,3)})
 if __name__=='__main__':
     for n in sys.argv[2:]: R.seed(4); MATS.clear(); render(n,f'{sys.argv[1]}/{n}.exr',SIZE[n],B[n],key=1.6)
