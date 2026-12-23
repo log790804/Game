@@ -131,8 +131,9 @@ export function createHud(canvas, cast) {
   function select(sim, time) {
     text('選擇你的鬥士', W / 2, 22, 26, '#fffbe0', 0.5, '#ffc83a')
     const cw = 92
-    const ch = 124
     const top = 44
+    // 畫面偏矮時縮短卡片，角色名才不會壓到下方的按鍵提示
+    const ch = Math.max(84, Math.min(124, H - 206))
     FIGHTER_IDS.forEach((k, j) => {
       const D = FIGHTERS[k]
       const cx = Math.round(W / 2 + (j - 1.5) * (cw + 10))

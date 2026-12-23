@@ -413,7 +413,7 @@ onBeforeUnmount(() => {
 :is(.chip, .go):focus-visible { outline: 4px solid var(--gold); outline-offset: 2px; }
 
 .stage {
-  position: relative; overflow: hidden; max-width: 1500px; margin: 0 auto; aspect-ratio: 16 / 9; max-height: calc(100vh - 84px); width: 100%;
+  position: relative; overflow: hidden; max-width: min(1500px, calc((100vh - 84px) * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; max-height: calc(100vh - 84px); width: 100%;
   border: 4px solid var(--ink); border-radius: 18px; background: var(--page, #6b4f9c); container-type: size;
 }
 canvas { display: block; width: 100%; height: 100%; }
