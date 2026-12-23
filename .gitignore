@@ -419,3 +419,4 @@ FodyWeavers.xsd
 
 # Standalone Comic desktop app (kept on codex/comic-desktop)
 /Comic/
+/month_check/
