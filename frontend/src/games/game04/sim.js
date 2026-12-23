@@ -6,7 +6,9 @@ import { think } from './bot.js'
 export { DT }
 export const RULES = {
   laps: 3, top: 29, reverse: -7, maxSeg: 8, startSeg: 3, segBonus: 0.009, segGap: 0.95,
-  tiers: [0.7, 1.5, 2.5], tierBoost: [0.65, 1.15, 1.9], dash: 2.4, star: 5, shield: 7, spin: 1.05, gravity: 24, hopAir: 1.15, bomb: 0.8, silkFly: 0.28
+  tiers: [0.7, 1.5, 2.5], tierBoost: [0.65, 1.15, 1.9], dash: 2.4, star: 5, shield: 7, spin: 1.05, gravity: 24, hopAir: 1.15, bomb: 0.8, silkFly: 0.28,
+  // recover：打滑剩下這段時間內按甩尾可以回正；sprint：離終點這麼近就進入衝刺
+  recover: 0.4, sprint: 300
 }
 export const ITEMS = {
   mushroom: '加速蘑菇', beetle: '追蹤甲蟲', peel: '香蕉皮', bubble: '泡泡護盾',
@@ -24,7 +26,7 @@ function makeKart(id, track) {
     id, human: id < 2, ...p, i: 0, w: 8, v: 0, vy: 0, kx: 0, kz: 0, air: false, airT: 0, trick: 0, trickCd: 0, g: 24, big: false, ramped: false,
     steer: 0, drift: 0, charge: 0, tier: 0, slip: 0, off: false,
     boost: 0, dash: 0, star: 0, shield: 0, inv: 0, spin: 0, blind: 0, slow: 0, stick: 0, draft: 0, pull: 0,
-    gauge: 0, seg: RULES.startSeg, crumb: 0, trail: [], tail: [], item: '', roll: 0, next: '', bumpCd: 0, biteCd: 0, padCd: 0, wallCd: 0, blockCd: 0,
+    gauge: 0, seg: RULES.startSeg, crumb: 0, trail: [], tail: [], item: '', roll: 0, next: '', chain: 0, chainT: 0, hopT: 9, fresh: false, fumble: false, bumpCd: 0, biteCd: 0, padCd: 0, wallCd: 0, blockCd: 0,
     total: 0, lap: 0, best: 0, lapStart: 0, rank: id + 1, wrong: 0, revIn: 0,
     stats: { drift: 0, hits: 0, bites: 0, maxSeg: RULES.startSeg, topSpeed: 0, items: 0 }
   }
@@ -33,7 +35,7 @@ function makeKart(id, track) {
 export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2 } = {}) {
   const track = buildTrack(course)
   const sim = createCore({ seed, ready: 2.4 }, {
-    track, course, elapsed: 0, lead: -1, finalLap: false,
+    track, course, elapsed: 0, lead: -1, finalLap: false, duel: false, sprint: false,
     karts: Array.from({ length: 2 + cpus }, (_, i) => makeKart(i, track)),
     boxes: track.boxes.map((b) => ({ ...b, off: 0 })),
     leaves: track.leaves.map((b) => ({ ...b, off: 0 })),
@@ -105,8 +107,9 @@ export function speedUp(sim, k, seconds, kind) {
 function topSpeed(sim, k) {
   let m = RULES.top * (1 + k.seg * RULES.segBonus)
   if (k.human) {
-    // 落後補償：差距越大越快，最多 6%
-    m *= 1 + clamp((other(sim, k).total - k.total - 15) / 180, 0, 1) * 0.06
+    // 落後補償：差距越大越快，兩位玩家才會一直碰得到彼此
+    const behind = other(sim, k).total - k.total
+    m *= 1 + clamp((behind - 10) / 110, 0, 1) * 0.15 + clamp((behind - 120) / 180, 0, 1) * 0.08
   } else {
     // 電腦跟著兩位玩家跑，製造車陣而不搶冠軍
     const mid = Math.max(sim.karts[0].total, sim.karts[1].total)
@@ -127,8 +130,19 @@ function drive(sim, k, inp) {
   for (const c of ['boost', 'dash', 'star', 'shield', 'inv', 'slow', 'stick', 'pull', 'bumpCd', 'biteCd', 'padCd', 'wallCd', 'blockCd', 'trickCd']) if (k[c] > 0) k[c] = Math.max(0, k[c] - DT)
   if (k.blind > 0) k.blind = Math.max(0, k.blind - DT * (fast(k) ? 3 : 1))
 
+  k.hopT += DT
+  if (k.chainT > 0 && !k.drift && (k.chainT -= DT) <= 0) k.chain = 0
+
   const top = topSpeed(sim, k)
-  if (k.spin > 0) {
+  if (k.spin > 0 && inp.driftPress && !k.fumble && !k.air) {
+    // 打滑快結束時按甩尾可以立刻回正並加速；太早按就只能等它轉完
+    if (k.spin <= RULES.recover) {
+      k.spin = 0
+      k.v = Math.max(k.v, RULES.top * 0.7)
+      gain(sim, k, 8)
+      speedUp(sim, k, 0.8, 'recover')
+    } else { k.fumble = true; sim.emit('fumble', at(k)) }
+  } else if (k.spin > 0) {
     k.spin -= DT
     k.v = damp(k.v, 2.2)
     k.steer = approach(k.steer, 0, DT * 6)
@@ -203,6 +217,9 @@ function steering(sim, k, inp, x) {
     sim.emit('trick', at(k, { n: k.trick }))
   } else if (inp.driftPress && !k.air && !k.drift) {
     hop(k, 2.7)
+    // 連續亂跳不算閃避，要隔一段時間才有效
+    k.fresh = k.hopT > 0.7
+    k.hopT = 0
     sim.emit('hop', at(k))
   }
   if (!k.drift && inp.drift && !k.ramped && Math.abs(x) > 0.3 && k.v > 12) {
@@ -223,7 +240,13 @@ function steering(sim, k, inp, x) {
       if (tier > k.tier) { k.tier = tier; sim.emit('tier', at(k, { tier })) }
     }
     if (!inp.drift || k.v < 9) {
-      if (k.tier && k.v >= 9) speedUp(sim, k, RULES.tierBoost[k.tier - 1], `mini${k.tier}`)
+      if (k.tier && k.v >= 9) {
+        // 放開後很快接上下一次甩尾，加速會越來越久
+        k.chain += 1
+        k.chainT = 2.4
+        speedUp(sim, k, RULES.tierBoost[k.tier - 1] * (1 + 0.15 * Math.min(4, k.chain - 1)), `mini${k.tier}`)
+        if (k.chain > 1) { gain(sim, k, 3 * Math.min(4, k.chain)); sim.emit('chain', at(k, { n: k.chain })) }
+      }
       k.drift = k.charge = k.tier = 0
     }
   } else {
@@ -296,7 +319,7 @@ function walls(sim, k) {
     const n = p.a - side * Math.PI / 2
     k.kx += Math.cos(n) * (3 + hard * 6)
     k.kz += Math.sin(n) * (3 + hard * 6)
-    if (hard > 0.35) k.drift = k.charge = k.tier = 0
+    if (hard > 0.35) k.drift = k.charge = k.tier = k.chain = 0
     sim.emit('wall', at(k, { k: hard }))
   }
 }
@@ -371,7 +394,7 @@ function pickups(sim, k) {
   if (k.air) return
   if (k.padCd <= 0) {
     for (const p of t.pads) {
-      if (Math.abs(gapS(t, p.s, k.s)) < 2.6 && Math.abs(k.d - p.d) < 2.2) { k.padCd = 0.8; speedUp(sim, k, 1.1, 'pad') }
+      if (Math.abs(gapS(t, p.s, k.s)) < 2.6 && Math.abs(k.d - p.d) < 2.2) { k.padCd = 0.8; speedUp(sim, k, sim.finalLap ? 1.6 : 1.1, 'pad') }
     }
     for (const r of t.ramps) {
       const g = gapS(t, r.s, k.s)
@@ -489,12 +512,24 @@ function block(sim, k) {
   return true
 }
 
+// 在被打中的前一瞬間小跳，可以完美閃避甲蟲、香蕉皮與衝撞
+export const dodging = (k) => k.air && !k.ramped && k.fresh && k.hopT < 0.24
+
 export function hit(sim, k, by, kind) {
   if (block(sim, k)) return false
+  if (dodging(k) && kind !== 'snail') {
+    k.fresh = false
+    k.inv = Math.max(k.inv, 0.6)
+    gain(sim, k, 20)
+    speedUp(sim, k, 0.9, 'dodge')
+    sim.emit('dodge', at(k, { by, kind }))
+    return false
+  }
   k.spin = RULES.spin
+  k.fumble = false
   k.inv = RULES.spin + 1.3
   k.v *= 0.35
-  k.drift = k.charge = k.tier = k.boost = k.pull = k.draft = 0
+  k.drift = k.charge = k.tier = k.boost = k.pull = k.draft = k.chain = 0
   const lost = Math.min(2, k.seg)
   addSeg(k, -lost)
   // 甲蟲把車炸上天，衝撞則是撞飛一小段
@@ -586,7 +621,7 @@ function objects(sim) {
   for (let i = sim.peels.length - 1; i >= 0; i -= 1) {
     const p = sim.peels[i]
     p.age += DT
-    const k = sim.karts.find((o) => !(o.id === p.owner && p.age < 0.8) && p.age > 0.35 && !o.air && touch(o, p, 1.9))
+    const k = sim.karts.find((o) => !(o.id === p.owner && p.age < 0.8) && p.age > 0.35 && (!o.air || dodging(o)) && touch(o, p, 1.9))
     if (k) hit(sim, k, p.owner, 'peel')
     if (k || p.age > 40) sim.peels.splice(i, 1)
   }
@@ -634,10 +669,15 @@ function standings(sim) {
   // 差距超過 2 公尺才算超車，避免並排時一直跳
   const lead = gap > 2 ? 0 : gap < -2 ? 1 : sim.lead
   if (lead !== sim.lead) {
-    if (sim.lead >= 0) sim.emit('overtake', at(sim.karts[lead]))
+    if (sim.lead >= 0) sim.emit('overtake', at(sim.karts[lead], { last: sim.finalLap }))
     sim.lead = lead
   }
   if (sim.phase !== 'fight') return
+  // 貼身對決：兩位玩家靠得很近時，雙方能量都漲得更快
+  const apart = Math.abs(gap)
+  if (sim.elapsed > 6 && (sim.duel ? apart > 40 : apart < 20)) { sim.duel = !sim.duel; sim.emit('duel', { on: sim.duel }) }
+  if (sim.duel) { gain(sim, a, 3 * DT); gain(sim, b, 3 * DT) }
+  if (!sim.sprint && RULES.laps * sim.track.len - Math.max(a.total, b.total) < RULES.sprint) { sim.sprint = true; sim.emit('sprint', { gap: apart }) }
   for (const k of sim.karts) {
     const lap = Math.floor(k.total / sim.track.len)
     if (lap <= k.lap) continue

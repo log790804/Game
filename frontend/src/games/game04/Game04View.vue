@@ -45,7 +45,11 @@ const game = {
     '跟在前車正後方會吃到氣流而加速，剛好可以趁機咬掉對方的尾巴。遇到分隔島時，一邊有加速板，另一邊有道具箱。',
     '集滿能量按狂衝，可以撞飛所有人，一次咬走兩節尾巴。甩尾、咬尾巴和命中對手都會集氣。',
     '落後時容易抽到無敵星、蠶絲鉤和互換位置。領先時留著泡泡護盾，可以擋下任何一次攻擊。',
-    '看到「甲蟲來襲」時，在身後放香蕉皮就能擋掉它。被花粉糊住時，加速可以更快甩乾淨。'
+    '甲蟲、香蕉皮或狂衝快打到你的瞬間，按甩尾小跳可以完美閃避，還會加速。連續亂跳沒有用，要抓準時機。',
+    '被打到打滑時，等指針進入綠色區再按甩尾，可以立刻回正並加速。太早按就只能等它轉完。',
+    '甩尾加速後很快接上下一次甩尾，就會變成連甩，加速越來越久。撞牆或被打中會中斷。',
+    '兩人靠得很近時會進入貼身對決，雙方能量都漲得更快。最後一圈的加速板也會更強。',
+    '在身後放香蕉皮也能擋掉甲蟲。被花粉糊住時，加速可以更快甩乾淨。'
   ],
   createSim: ({ seed }) => createSim({ seed, course }),
   createBot,
@@ -78,7 +82,9 @@ const game = {
       ]
     }
   },
-  onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin }) {
+  onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin, sim }) {
+    if (e.type === 'duel') { audio.setHot(e.on || sim.finalLap); if (e.on) s.guard(); return }
+    if (e.type === 'sprint') { s.go(); return }
     const mine = e.id < 2 || (e.type === 'item' && e.target >= 0 && e.target < 2)
     // 電腦車的聲音只留下重要的，避免蓋過玩家
     if (!mine && !['hit', 'pop', 'bump', 'bite', 'final', 'over', 'swap'].includes(e.type)) return
@@ -95,9 +101,12 @@ const game = {
       case 'boost':
         audio.hiss({ t: 0.45, v: 0.34, f: 500, to: 3400, q: 0.7 })
         audio.tone({ f: 180, to: 620, t: 0.35, type: 'sawtooth', v: 0.1 })
-        if (e.kind === 'mini3' || e.kind === 'launch') s.full()
+        if (['mini3', 'launch', 'recover'].includes(e.kind)) s.full()
         rumble(e.id, 0.4, 160)
         break
+      case 'dodge': s.parry(); audio.tone({ f: 700, to: 1900, t: 0.25, type: 'triangle', v: 0.16 }); slowMo(0.3, 0.16); rumble(e.id, 0.5, 140); break
+      case 'fumble': audio.tone({ f: 220, to: 120, t: 0.12, type: 'square', v: 0.08 }); break
+      case 'chain': for (let i = 0; i < Math.min(5, e.n); i += 1) audio.tone({ f: 520 * 1.122 ** (i * 2), t: 0.08, type: 'square', v: 0.08, at: i * 0.06 }); break
       case 'dash': s.superStart(); s.bigSwing(); cutin(e.id, '毛蟲狂衝'); rumble(e.id, 0.9, 400); break
       case 'ramp':
         s.doubleJump()
@@ -138,9 +147,9 @@ const game = {
       case 'wall': if (e.k > 0.2) { s.hit(e.k * 0.4); rumble(e.id, e.k * 0.6, 120) } break
       case 'mud': audio.hiss({ t: 0.2, v: 0.25, f: 400, to: 150, type: 'lowpass' }); break
       case 'gaugeFull': s.full(); break
-      case 'overtake': audio.tone({ f: 660, to: 990, t: 0.16, type: 'square', v: 0.09 }); break
+      case 'overtake': [660, 830, 990, 1320].forEach((f, i) => audio.tone({ f, t: 0.1, type: 'square', v: 0.09, at: i * 0.06 })); if (e.last) { s.full(); slowMo(0.4, 0.25) } break
       case 'lap': s.item(); break
-      case 'final': say('最後一圈！', 'hot', 1300); audio.setHot(true); s.go(); break
+      case 'final': say('最後一圈！加速板強化', 'small', 1500); audio.setHot(true); s.go(); break
       case 'over': slowMo(0.3, 1.2); s.ko(); course = (course + 1) % COURSES.length; break
       default:
     }
