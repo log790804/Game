@@ -120,7 +120,7 @@ def rock(p,t):
         within(hand(p,k),g)
     for a,w in ((0,.2),(3.1,.24)): ribbon(pel+V((math.cos(a)*.3,0,.02)),266+math.cos(a)*6,(p['ca']+266*2)/3+8*math.cos(a),.52,w,7+p['cw']*.4,p['cp']+a,tc,nu=10,nv=12,jag=.15,spread=1.1,fold=.02)
     def head():
-        block((0,0,0),(.34,.32,.36),st,bev=.07,jit=.015); block((.05,0,.13),(.34,.36,.12),tm,bev=.04,jit=.01); block((.1,0,-.17),(.26,.28,.14),s2,bev=.04,jit=.015)
+        block((0,0,0),(.34,.32,.36),st,bev=.07,jit=.015); block((.03,0,.145),(.36,.37,.11),tm,bev=.04,jit=.01); block((.1,0,-.17),(.26,.28,.14),s2,bev=.04,jit=.015)
         block((.17,0,.0),(.02,.27,.1),mat('void','#1a0c14',rough=1),bev=.005,jit=0,sub=1)
         for s in (-1,1):
             e=p['eye']; obj('e',[(.19,s*.125,.035*e+.01),(.19,s*.04,.015),(.19,s*.04,-.03),(.19,s*.12,-.02)],[(0,1,2,3)],emi('ryey','#ffd23a',8),smooth=False,solid=.02); limb((-.03,s*.16,.1),(-.12,s*.27,.3),[(0,.06),(1,.004)],am,n=5,smooth=False)

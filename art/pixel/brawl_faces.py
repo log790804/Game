@@ -8,6 +8,6 @@ def out(exr,png,line,k):
     ol=binary_dilation(al)&~al; im=np.zeros((*al.shape,4)); im[al,:3]=q[al]; im[ol,:3]=line; im[al|ol,3]=1; Image.fromarray((im*255+.5).astype('uint8')).save(png,optimize=True)
 if __name__=='__main__':
     who,d=sys.argv[1],sys.argv[2]; os.makedirs(d,exist_ok=True); rs.setup(int(os.environ.get('TH','2'))); n,t=who.split('-'); s=br.SIZE[n]
-    fz,fx={'flame':(1.86,.18),'wind':(1.87,.12),'volt':(1.90,.12),'rock':(1.72,.24)}[n]; dk=[.055,.03,.12]
-    shot(who,'idle',0,34,34,52 if n!='rock' else 62,fx*s,fz*s,f'/tmp/_{who}f.exr',-48,hF=(.4,.9),hB=(.2,.9)); out(f'/tmp/_{who}f.exr',f'{d}/face-{who}.png',dk,30)
-    if t=='1': shot(who,'idle',2,96,112,88 if n!='rock' else 74,.16*s,dict(flame=1.66,wind=1.60,volt=1.66,rock=1.46)[n]*s,f'/tmp/_{who}b.exr',-46,**dict(flame=dict(hF=(.56,1.2),hB=(.0,1.0)),wind=dict(hF=(.4,1.15),hB=(-.1,1.0)),volt=dict(hF=(.55,1.28),hB=(.0,1.0)),rock=dict(hF=(.6,1.0),hB=(.1,.8)))[n]); out(f'/tmp/_{who}b.exr',f'{d}/bust-{n}.png',dk,56)
+    fz,fx={'flame':(1.86,.18),'wind':(1.87,.12),'volt':(1.90,.12),'rock':(1.73,.22)}[n]; dk=[.055,.03,.12]
+    shot(who,'idle',0,34,34,52 if n!='rock' else 54,fx*s,fz*s,f'/tmp/_{who}f.exr',-48,hF=(.4,.9),hB=(.2,.9)); out(f'/tmp/_{who}f.exr',f'{d}/face-{who}.png',dk,30)
+    shot(who,'idle',2,96,112,88 if n!='rock' else 74,.16*s,dict(flame=1.66,wind=1.60,volt=1.66,rock=1.46)[n]*s,f'/tmp/_{who}b.exr',-46,**dict(flame=dict(hF=(.56,1.2),hB=(.0,1.0)),wind=dict(hF=(.4,1.15),hB=(-.1,1.0)),volt=dict(hF=(.55,1.28),hB=(.0,1.0)),rock=dict(hF=(.6,1.0),hB=(.1,.8)))[n]); out(f'/tmp/_{who}b.exr',f'{d}/bust-{who}.png',dk,56)
