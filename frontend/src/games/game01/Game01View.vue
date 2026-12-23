@@ -91,6 +91,11 @@ const game = {
     '翻開的牌對手也看得到。對手亮著一張時，你翻到另一半就能直接搶走，傷害還更高。',
     '攻擊飛過來時，圈圈縮到貼身再按格擋。抓得準會把攻擊彈回去，還能互相對打。',
     '牌框顏色就是效果：紅色攻擊、綠色補血、藍色冰凍、金色護盾、紫色透視或讓牌互換位置。',
+    '兩側掛出懸賞牌時，先湊成那一對的人會打出加倍的攻擊。',
+    '對手的攻擊還在飛時趕快配對，兩發法術會在中間對撞，威力強的那發繼續前進。',
+    '頭上的對話框是那個人正在找的牌。知道另一半在哪就去搶。',
+    '收走半副牌之後，亮起箭頭的那一排會整排移動一格，看清楚方向再翻。',
+    '體力剩 30 以下會進入背水一戰，立刻補能量，攻擊也變強。',
     '連續配對不失誤，傷害會一直往上加。翻錯會停頓一下，連續次數也歸零。',
     '被凍住時狂按翻牌鍵可以提早掙脫。',
     '上方可以換盤面大小、改成輪流翻牌，或放自己的照片當牌面。'
@@ -114,7 +119,7 @@ const game = {
     const row = (label, k) => ({ label, a: a.stats[k], b: b.stats[k] })
     return {
       scores: [a.stats.pairs, b.stats.pairs],
-      rows: [{ label: '剩餘體力', a: a.hp, b: b.hp }, row('配對', 'pairs'), row('搶走對手的牌', 'steals'), row('最多連續配對', 'maxCombo'), row('完美反彈', 'parries'), row('總傷害', 'dealt')]
+      rows: [{ label: '剩餘體力', a: a.hp, b: b.hp }, row('配對', 'pairs'), row('搶走對手的牌', 'steals'), row('搶下懸賞牌', 'bounties'), row('最多連續配對', 'maxCombo'), row('完美反彈', 'parries'), row('總傷害', 'dealt')]
     }
   },
   onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio, names }) {
@@ -127,7 +132,12 @@ const game = {
       case 'deal': s.deal(); if (e.n > 1) say('新的一副牌', 'small', 1100); break
       case 'deny': s.deny(); break
       case 'miss': s.miss(); rumble(e.id, 0.2, 90); break
-      case 'match': s.match(e.combo, e.steal); s.cast(); combo(e.id, e.combo, '連續配對'); break
+      case 'match': s.match(e.combo, e.steal); s.cast(); if (e.bounty) s.bountyWin(); combo(e.id, e.combo, '連續配對'); break
+      case 'bounty': s.bounty(); say('懸賞牌出現！', 'small', 900); break
+      case 'clash': s.clash(); slowMo(0.4, 0.22); rumble(0, 0.5, 140); rumble(1, 0.5, 140); break
+      case 'last': s.last(); rumble(e.id, 0.5, 200); break
+      case 'shiftWarn': s.shiftWarn(); break
+      case 'shift': s.shift(); break
       case 'heal': s.heal(); break
       case 'ward': s.ward(); break
       case 'reveal': s.reveal(); break
@@ -233,8 +243,11 @@ onBeforeUnmount(stop)
   .g01-opts { order: 3; margin: 0; gap: 8px; font-size: 0; }
   .g01-opts :is(select, button) { font-size: 14px; }
   .g01 .brawl .stage { height: calc(100vh - 130px); }
-  .g01 .brawl.pixel .plate { width: 46cqw; padding: 6px 8px; gap: 4px 6px; grid-template: 'name pct' auto 'gauge pct' auto 'lives pct' auto / 1fr auto; }
-  .g01 .brawl.pixel .plate-2 { grid-template: 'pct name' auto 'pct gauge' auto 'pct lives' auto / auto 1fr; }
+  .g01 .brawl.pixel .plate { width: 46cqw; padding: 6px 8px; gap: 4px 6px; grid-template: 'name pct' auto 'hp pct' auto 'gauge pct' auto / minmax(0, 1fr) auto; }
+  .g01 .brawl.pixel .plate-2 { grid-template: 'pct name' auto 'pct hp' auto 'pct gauge' auto / auto minmax(0, 1fr); }
+  .g01 .brawl.pixel .combo { top: 15cqh; font-size: 7cqw; }
+  .g01 .brawl.pixel .hp { height: 12px; border-width: 2px; }
+  .g01 .brawl.pixel .gauge { height: 11px; border-width: 2px; }
   .g01 .brawl.pixel .portrait { display: none; }
   .g01 .brawl.pixel .plate .pct { font-size: 7.6cqw; min-width: 0; }
   .g01 .brawl.pixel .plate .plate-name { font-size: 12px; }

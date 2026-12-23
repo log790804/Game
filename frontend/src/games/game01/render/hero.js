@@ -48,7 +48,7 @@ export function createHero(kit, id) {
       const moving = Math.abs(dx) > 0.3
       let name = 'idle'
       let i = Math.floor(time * 8)
-      let y = sim.floor
+      let y = p.floor
       const lean = sway.step(dt)
       const rot = koT >= 0 ? 0 : -lean
       let x = p.x + dx + lean * 1.2

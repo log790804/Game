@@ -27,7 +27,7 @@ export function createBot(id, { level = 0.55 } = {}) {
     if (sim.phase !== 'fight') return inp
 
     // 防禦：攻擊快到時決定要不要擋
-    const soon = sim.shots.find((s) => s.to === id && s.dur - s.t < 0.16)
+    const soon = sim.shots.find((s) => s.to === id && !s.clash && s.dur - s.t < 0.16)
     if (soon && reacted !== soon.id) {
       reacted = soon.id
       if (sim.rnd() < 0.2 + level * 0.4) me.botGuard = sim.time + 0.02 + sim.rnd() * 0.1
@@ -47,6 +47,7 @@ export function createBot(id, { level = 0.55 } = {}) {
       const rival = sim.players[1 - id].first
       if (rival && sim.rnd() < level) target = twin(keyOf(rival), rival)
       if (!target && me.first) target = twin(keyOf(me.first), me.first)
+      if (!target && !me.first && sim.bounty) target = open.find((c) => sim.wanted(c) && known.has(c.id) && twin(keyOf(c), c))
       if (!target && !me.first) target = open.find((c) => known.has(c.id) && twin(known.get(c.id), c))
       if (!target) {
         const fresh = open.filter((c) => !known.has(c.id))
