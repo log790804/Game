@@ -16,7 +16,12 @@ def setup(threads):
     except Exception: pass
     r.image_settings.file_format='OPEN_EXR_MULTILAYER'; r.image_settings.color_depth='16'
 if __name__=='__main__':
-    who=int(sys.argv[1]); out=sys.argv[2]; part,of=[int(x) for x in (sys.argv[3] if len(sys.argv)>3 else '0/1').split('/')]; flt=sys.argv[4].split(',') if len(sys.argv)>4 else None
+    who=sys.argv[1]
+    if who in '01': who=int(who)
+    else:
+        from brawl_rig import pose
+        from brawl_moves import frames   # 雙人格鬥：flame-1、rock-2…
+    out=sys.argv[2]; part,of=[int(x) for x in (sys.argv[3] if len(sys.argv)>3 else '0/1').split('/')]; flt=sys.argv[4].split(',') if len(sys.argv)>4 else None
     os.makedirs(out,exist_ok=True); setup(int(os.environ.get('TH','2'))); L=frames(who); L=[f for f in L if not flt or f[0] in flt]
     for i,(name,k,ps) in enumerate(L):
         if i%of!=part: continue

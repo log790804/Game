@@ -109,15 +109,15 @@ def reaper(p):
     within(Mh,head)
 def body(p,m):
     """骨架、四肢與武器；k=粗細"""
-    k=m['tk']; pel=V((p['px'],0,p['pz'])); Rt=Ry(p['lean'])@Rz(p['tw']); ch=pel+Ry(p['lean']*.8)@V((0,0,.46)); Mc=T(*ch)@Rt; Rh=Ry(p['lean']*.35+p['head']); hd=ch+Rt@V((.05,0,.27))+Rh@V((.02,0,.21)); Mh=T(*hd)@Rh@Rz(p['tw']*.35)@Matrix.Scale(1.22,4)
-    sF,sB=ch+Rt@V((0,-.30,.13)),ch+Rt@V((0,.30,.13)); p.update(_pel=pel,_ch=ch,_Mc=Mc,_Mh=Mh,_sF=sF,_sB=sB,_Rt=Rt)
+    k=m['tk']; ak=m.get('ak',k); lk=m.get('lk',k); sw=m.get('sw',.30); pel=V((p['px'],0,p['pz'])); Rt=Ry(p['lean'])@Rz(p['tw']); ch=pel+Ry(p['lean']*.8)@V((0,0,.46)); Mc=T(*ch)@Rt; Rh=Ry(p['lean']*.35+p['head']); hd=ch+Rt@V((.05,0,.27))+Rh@V((.02,0,.21)); Mh=T(*hd)@Rh@Rz(p['tw']*.35)@Matrix.Scale(m.get('hs',1.22),4)
+    sF,sB=ch+Rt@V((0,-sw,.13)),ch+Rt@V((0,sw,.13)); p.update(_pel=pel,_ch=ch,_Mc=Mc,_Mh=Mh,_sF=sF,_sB=sB,_Rt=Rt)
     for y,(fx,fz),tilt in ((-.15,p['fF'],p['tF']),(.15,p['fB'],p['tB'])):
-        a=pel+V((0,y,-.04)); c=V((fx,y*1.35,fz)); b=ik(a,c,.46,.45,(1,y*.4,.15)); c=b+(c-b).normalized()*min(.5,(c-b).length)
-        limb(a,b,[(0,.13*k),(.3,.155*k),(.8,.12*k),(1,.1*k)],m['th']); limb(a.lerp(b,.1),b.lerp(a,.18),[(0,.15*k),(.25,.18*k),(.75,.15*k),(1,.13*k)],m['plate'],sub=1)
-        limb(b,c,[(0,.12*k),(.35,.165*k),(.75,.12*k),(1,.13*k)],m['shin'],sub=1); limb(b.lerp(c,.84),b.lerp(c,1.02),[(0,.135*k),(.5,.15*k),(1,.13*k)],m.get('band',m['trim'])); ball(b+V((.04,0,0)),(.125*k,.13*k,.145*k),m['trim'])
+        a=pel+V((0,y,-.04)); c=V((fx,y*m.get('st',1.35),fz)); b=ik(a,c,.46,.45,(1,y*.4,.15)); c=b+(c-b).normalized()*min(.5,(c-b).length)
+        limb(a,b,[(0,.13*lk),(.3,.155*lk),(.8,.12*lk),(1,.1*lk)],m['th']); limb(a.lerp(b,.1),b.lerp(a,.18),[(0,.15*lk),(.25,.18*lk),(.75,.15*lk),(1,.13*lk)],m['plate'],sub=1)
+        limb(b,c,[(0,.12*lk),(.35,.165*lk),(.75,.12*lk),(1,.13*lk)],m['shin'],sub=1); limb(b.lerp(c,.84),b.lerp(c,1.02),[(0,.135*lk),(.5,.15*lk),(1,.13*lk)],m.get('band',m['trim'])); ball(b+V((.04,0,0)),(.125*lk,.13*lk,.145*lk),m['trim'])
         Mf=T(*c)@Ry(tilt)
         def foot(): limb((-.13,0,-.03),(.34,0,-.045),[(0,.07),(.25,.115),(.62,.12),(.9,.07),(1,.02)],m['boot'],sy=1.05); limb((.12,0,-.0),(.33,0,-.035),[(0,.09),(.6,.09),(1,.02)],m['trim'],sy=.9)
-        within(Mf,foot)
+        within(Mf,foot); p['_LF' if y<0 else '_LB']=(a,b,c,Mf)
     limb(pel+V((0,0,-.1)),ch+V((0,0,-.05)),[(0,.2*k),(.35,.185*k),(.7,.2*k),(1,.22*k)],m['belly'],sy=.86)
     within(Mc,lambda:[limb((-.02,0,-.26),(0,0,.26),[(0,.17*k),(.25,.24*k),(.6,.30*k),(.85,.27*k),(1,.13*k)],m['torso'],sy=.95,sub=1),*[limb((0,0,-.33+.09*i),(0,0,-.25+.09*i),[(0,(.19+.02*i)*k),(.55,(.225+.02*i)*k),(1,(.19+.02*i)*k)],m['rib'],sy=.92) for i in range(2)]])
     lathe([(.22*k,-.05),(.25*k,0),(.22*k,.05)],m['belt'],T(pel.x,0,pel.z+.05),sy=.9)
@@ -131,8 +131,8 @@ def body(p,m):
     hF=V((p['hF'][0],-.26,p['hF'][1])) if p['hF'] else g+d*.05; hB=V((p['hB'][0],.26,p['hB'][1])) if p['hB'] else g-d*p['gap']
     for s,h,y in ((sF,hF,-1),(sB,hB,1)):
         l=(h-s).length; L=max(.37,l*.505); e=ik(s,h,L,L,(-.35*p['bend'],y*.8,-.8))
-        limb(s,e,[(0,.12*k),(.45,.135*k),(1,.1*k)],m['up'],sub=1); limb(e,h,[(0,.1*k),(.3,.15*k),(.75,.12*k),(1,.125*k)],m['fore'],sub=1); limb(e.lerp(h,.76),e.lerp(h,.92),[(0,.115*k),(.5,.14*k),(1,.115*k)],m.get('band',m['trim'])); ball(e,(.11*k,.11*k,.11*k),m['trim']); ball(h,(.115,.11,.11),m['glove'])
-    (greatsword if p['who']==0 else scythe)(*((Mw,p.get('glow',0)) if p['who']==0 else (Mw,p['wf'],p.get('glow',0))))
+        limb(s,e,[(0,.12*ak),(.45,.135*ak),(1,.1*ak)],m['up'],sub=1); limb(e,h,[(0,.1*ak),(.3,.15*ak),(.75,.12*ak),(1,.125*ak)],m['fore'],sub=1); limb(e.lerp(h,.76),e.lerp(h,.92),[(0,.115*ak),(.5,.14*ak),(1,.115*ak)],m.get('band',m['trim'])); ball(e,(.11*ak,.11*ak,.11*ak),m['trim']); ball(h,(.115,.11,.11),m['glove']); p['_AF' if y<0 else '_AB']=(s,e,h)
+    if p['who'] in (0,1): (greatsword if p['who']==0 else scythe)(*((Mw,p.get('glow',0)) if p['who']==0 else (Mw,p['wf'],p.get('glow',0))))
 def pose(who,**k):
     """清掉上一格，生成新的一格。回傳武器尖端的位置"""
     for o in [o for o in bpy.context.scene.collection.objects if o.type in('MESH','CURVE')]: 
