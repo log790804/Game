@@ -32,6 +32,11 @@ export function createBot(id, { level = 0.5, seed = 5 + id * 31 } = {}) {
       think = 0.1 + rnd() * (1.9 - level * 1.6)
     }
     think -= DT
+    // 沒危險時先收著鋼骨；鐵球飛來、快倒或收到更急用的時候再換出來
+    if (level > 0.3 && !p.swapped && think < 0.5 && p.grow >= 0.6) {
+      const need = p.danger > 0 || (sim.ball?.to === id && sim.ball.time - sim.ball.t > 0.75)
+      if (p.kind === 'steel' ? !need && p.hold?.kind !== 'steel' : p.hold?.kind === 'steel' && need && !p.fall) o.jump = o.jumpPress = true
+    }
     // 快倒時往反方向補重量
     const lean = p.danger > 0 ? -Math.sign(p.ratio) * 0.5 : 0
     const goal = sim.topX(p) + aim + lean
