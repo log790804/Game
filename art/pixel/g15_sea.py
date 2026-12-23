@@ -1,6 +1,6 @@
 """python g15_sea.py <名稱> <out.exr>：大魚吃小魚（game15）的沉沒古城海底"""
 import sys; from env import *
-SIZE=dict(far=(1040,520,0,1.2),ruin=(1040,460,0,3.4),floor=(1040,110,0,-.55),reef=(140,120,0,1.05),reefF=(140,60,0,.35),kelpA=(70,190,0,2.2),kelpB=(60,120,0,1.35),bubble=(48,48,0,0))
+SIZE=dict(far=(1040,520,0,1.2),ruin=(1040,460,0,3.4),floor=(1040,110,0,-.55),reef=(184,120,0,1.05),reefF=(170,60,0,.35),kelpA=(70,190,0,2.2),kelpB=(60,120,0,1.35),bubble=(48,48,0,0))
 def fogm(name,top,bot,z0,z1):
     m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree; N=nt.nodes; L=nt.links; N.clear(); g=N.new('ShaderNodeNewGeometry'); s=N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'],s.inputs[0]); q=N.new('ShaderNodeMapRange'); q.inputs[1].default_value=z0; q.inputs[2].default_value=z1; L.new(s.outputs[2],q.inputs[0])
     c=N.new('ShaderNodeValToRGB'); c.color_ramp.elements[0].color=hexc(bot); c.color_ramp.elements[1].color=hexc(top); L.new(q.outputs[0],c.inputs[0]); e=N.new('ShaderNodeEmission'); L.new(c.outputs[0],e.inputs[0]); o=N.new('ShaderNodeOutputMaterial'); L.new(e.outputs[0],o.inputs[0]); return m
