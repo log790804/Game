@@ -205,3 +205,56 @@ test('空中對決贏的人從原地飛向籃框，不會瞬間移動', () => {
   const far = Math.max(...track.slice(1).map(([x, y], i) => Math.hypot(x - track[i][0], y - track[i][1])))
   assert.ok(far < 0.35, `一步移動了 ${far}`)
 })
+
+test('護球剋抄截，衝刺撞人剋護球，過人剋衝刺', () => {
+  const guard = setup({ x: 0, foe: 1 })
+  const a = run(guard, 0.4, { down: true }, (i) => ({ attackPress: i === 6 }))
+  assert.ok(has(a, 'guarded'))
+  assert.equal(guard.ball.holder, 0)
+
+  const bump = setup({ x: 0, foe: 2 })
+  const b = run(bump, 0.4, { down: true }, (i) => ({ x: -1, power: true, powerPress: i === 6 }))
+  assert.equal(b.find((e) => e.type === 'bump')?.broke, true)
+  assert.equal(bump.players[0].state, 'stun')
+
+  // 沒護球時只會被推開，球還在手上
+  const push = setup({ x: 0, foe: 2 })
+  const c = run(push, 0.25, {}, (i) => ({ x: -1, power: true, powerPress: i === 6 }))
+  assert.equal(c.find((e) => e.type === 'bump')?.broke, false)
+  assert.equal(push.ball.holder, 0)
+
+  const pass = setup({ x: 0, foe: 2 })
+  const d = run(pass, 0.4, (i) => ({ x: 1, attackPress: i === 8 }), (i) => ({ x: -1, power: true, powerPress: i === 6 }))
+  assert.ok(!has(d, 'bump'))
+  assert.ok(pass.players[0].x > pass.players[1].x)
+})
+
+test('在籃下空中搶到籃板並按住集氣就補扣，拿 3 分', () => {
+  const sim = setup({ x: 6.2 })
+  const p = sim.players[0]
+  Object.assign(sim.ball, { holder: -1, kind: 'shot', by: 0, x: 6.3, y: 3.1, vx: 0, vy: -0.5, touchedRim: true })
+  Object.assign(p, { y: 0.9, vy: 2, ground: false })
+  const events = run(sim, 0.8, { jump: true, power: true })
+  const score = events.find((e) => e.type === 'score')
+  assert.equal(score?.how, 'tip')
+  assert.equal(score.pts, 3)
+  assert.equal(p.stats.threes, 0)
+})
+
+test('連進 3 球進入火燙手感，對手得分就熄火並多拿能量', () => {
+  const sim = setup({ x: 5, foe: -8 })
+  const p = sim.players[0]
+  p.streak = 2
+  const normal = sim.zone(p).w
+  assert.ok(has(run(sim, 1, dunk), 'fire'))
+  assert.ok(p.fire)
+  p.x = 5
+  assert.ok(sim.zone(p).w > normal)
+
+  const cold = setup({ holder: 1, x: -5, foe: 8 })
+  cold.players[0].fire = true
+  const events = run(cold, 1, {}, (i) => ({ ...dunk(i), x: -1 }))
+  assert.ok(has(events, 'douse'))
+  assert.equal(cold.players[0].fire, false)
+  assert.equal(cold.players[1].gauge, 27)
+})

@@ -27,8 +27,9 @@ const JUMP = 8.6
 const GRAVITY = 22
 const CHARGE_TIME = 0.75 // 力道條從 0 走到底的秒數
 const SWEET = 0.74 // 力道條上的最佳點
+export const FIRE_STREAK = 3 // 連進幾球進入火燙手感
 
-const newStats = () => ({ made: 0, shots: 0, threes: 0, dunks: 0, perfect: 0, steals: 0, blocks: 0, ankles: 0, supers: 0 })
+const newStats = () => ({ made: 0, shots: 0, threes: 0, dunks: 0, perfect: 0, steals: 0, blocks: 0, ankles: 0, supers: 0, tips: 0, bumps: 0 })
 
 function newPlayer(id) {
   return {
@@ -38,7 +39,7 @@ function newPlayer(id) {
     charge: 0, power: 0, coyote: 0,
     dashCd: 0, invul: 0, immune: 0, noCatch: 0, stunFor: 0,
     buf: { jump: 0, attack: 0, power: 0 }, hold: false, move: 0,
-    big: 0, wind: 0, gauge: 0, score: 0, streak: 0, stats: newStats()
+    big: 0, wind: 0, gauge: 0, score: 0, streak: 0, fire: false, shield: false, tip: false, stats: newStats()
   }
 }
 
@@ -116,7 +117,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     const o = other(p)
     const near = Math.abs(o.x - p.x) < 1.7 && (o.x - p.x) * p.dir > -0.3 && o.state !== 'stun'
     let w = clamp(0.125 - distToHoop(p) * 0.0068, 0.056, 0.11)
-    if (near) w *= 0.62
+    if (p.fire) w *= 1.3 // 火燙手感：不怕貼身防守
+    else if (near) w *= 0.62
     if (p.big > 0) w *= 1.6
     return { c: SWEET, w, near }
   }
@@ -158,15 +160,17 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     emit('shoot', { id: p.id, perfect, early: d < 0, off, x: x0, y: y0, pts: ball.pts })
   }
 
-  function startDunk(p, big) {
+  function startDunk(p, big, tip = false) {
     setState(p, 'dunk')
     p.from = { x: p.x, y: p.y }
     p.big2 = big
-    p.dunkTime = big ? 0.75 : 0.42
+    p.tip = tip
+    p.dunkTime = big ? 0.75 : tip ? 0.3 : 0.42
+    p.shield = false
     p.face = p.dir
     p.charge = 0
     p.stats.shots += 1
-    emit('dunkStart', { id: p.id, big, x: p.x, y: p.y })
+    emit('dunkStart', { id: p.id, big, tip, x: p.x, y: p.y })
   }
 
   function finishDunk(p) {
@@ -193,7 +197,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       o.ground = false
     }
     sim.freeze = p.big2 ? 0.2 : 0.12
-    score(p, p.big2 ? 3 : 2, p.big2 ? 'super' : 'dunk')
+    if (p.tip) p.stats.tips += 1
+    score(p, p.big2 || p.tip ? 3 : 2, p.big2 ? 'super' : p.tip ? 'tip' : 'dunk')
   }
 
   function score(p, base, how) {
@@ -201,16 +206,24 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     const o = other(p)
     p.score += pts
     p.stats.made += 1
-    if (base === 3 && how !== 'super') p.stats.threes += 1
+    if (base === 3 && how !== 'super' && how !== 'tip') p.stats.threes += 1
     p.streak += 1
     o.streak = 0
+    const doused = o.fire
+    o.fire = false
+    if (doused) addGauge(p, 18) // 滅掉對手的火燙手感
     addGauge(p, how === 'super' ? 0 : 9)
     addGauge(o, 13) // 被得分的人累積更多，落後也有機會追上
     const hoop = hoopOf(p)
     emit('score', { id: p.id, pts, base, how, x: hoop.x, y: hoop.y, streak: p.streak, buzzer: sim.left <= 0 && !sim.sudden })
+    if (doused) emit('douse', { id: p.id, x: o.x, y: o.y })
+    if (p.streak >= FIRE_STREAK && !p.fire) {
+      p.fire = true
+      emit('fire', { id: p.id, x: p.x, y: p.y })
+    }
     sim.next = o.id
     sim.phase = 'dead'
-    sim.wait = 1.35
+    sim.wait = how === 'swish' || how === 'bank' ? 1.05 : 1.3
     sim.clash = null
   }
 
@@ -220,7 +233,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     const o = other(p)
     if (!hasBall(o) || p.t < 0.06 || p.t > 0.19) return
     const dx = o.x - p.x
-    if (Math.abs(dx) > 1.2 || dx * p.face < -0.2 || Math.abs(o.y - p.y) > 1.1) return
+    // 球在身體另一側時比較難抄到
+    if (Math.abs(dx) > (dx * o.face > 0 && !o.shield ? 0.8 : 1.12) || dx * p.face < -0.2 || Math.abs(o.y - p.y) > 1.1) return
     if (o.state === 'dunk' || o.state === 'super') return
     if (o.invul > 0) {
       // 在對手過人的瞬間出手，重心被晃開
@@ -232,6 +246,14 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       return
     }
     if (o.immune > 0) return
+    if (o.shield) {
+      // 對手背身護球，伸手的人被架開
+      stun(p, 0.6)
+      p.vx = -p.face * 4
+      addGauge(o, 6)
+      emit('guarded', { id: o.id, by: p.id, x: (p.x + o.x) / 2, y: 1 })
+      return
+    }
     stun(o, 0.4)
     o.vx = p.face * 2.5
     p.stats.steals += 1
@@ -240,6 +262,30 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     sim.freeze = 0.05
     emit('steal', { id: p.id, from: o.id, x: (p.x + o.x) / 2, y: 1 })
     give(p, 'steal')
+  }
+
+  // 沒球的人衝刺撞上持球者：一般只會推開，護球中則會把球撞掉
+  function tryBump(p) {
+    const o = other(p)
+    if (!hasBall(o) || !o.ground || o.invul > 0 || o.immune > 0) return
+    if (o.state !== 'free' && o.state !== 'charge') return
+    const dx = o.x - p.x
+    if (dx * p.dashDir <= 0 || Math.abs(dx) > 1.05 || p.y > 0.9) return
+    const broke = o.shield
+    setState(p, 'free')
+    p.vx = p.dashDir * 1.5
+    o.vx = p.dashDir * 7
+    sim.freeze = broke ? 0.09 : 0.03
+    if (broke) {
+      ball.x = o.x
+      ball.y = 1.1
+      loosen(p.dashDir * 2.6, 6.5, o)
+      stun(o, 0.55)
+      o.vx = p.dashDir * 6
+      p.stats.bumps += 1
+      addGauge(p, 10)
+    }
+    emit('bump', { id: p.id, from: o.id, broke, x: (p.x + o.x) / 2, y: 1.1 })
   }
 
   function tryBlock(p) {
@@ -368,6 +414,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     for (const k of ['dashCd', 'invul', 'immune', 'noCatch', 'big', 'wind', 'coyote']) p[k] = Math.max(0, p[k] - DT)
     p.hold = input.power
     p.move = Math.abs(input.x) > 0.25 ? Math.sign(input.x) : 0
+    p.shield = false
     const windy = p.wind > 0 ? 1.28 : 1
 
     if (p.state === 'dunk') {
@@ -400,6 +447,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
         setState(p, 'free')
         p.vx *= 0.5
       }
+      if (p.state === 'dash' && !holding) tryBump(p)
       if (p.state === 'steal') {
         trySteal(p)
         if (p.state === 'steal' && p.t > 0.5) setState(p, 'free')
@@ -473,15 +521,19 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       }
     }
 
+    // 按住下：背身護球，抄不走但走得慢
+    p.shield = input.down && holding && p.ground && p.state === 'free'
+
     // 移動
-    const top = p.state === 'charge' ? 1.5 : (RUN + (holding ? -0.2 : 0.3)) * windy
+    const top = p.state === 'charge' ? 1.5 : p.shield ? 2.3 : (RUN + (holding ? -0.2 : 0.3)) * windy
     if (p.state === 'dash') {
       p.vx = p.dashDir * (holding ? 11 : 10.5) * windy
     } else if (p.state === 'steal' || p.state === 'stun') {
       p.vx = approach(p.vx, 0, (p.ground ? 16 : 5) * DT)
     } else {
       p.vx = approach(p.vx, p.move * top, (p.ground ? 58 : 26) * DT)
-      if (p.move && p.state === 'free') p.face = p.move
+      if (p.shield) p.face = Math.sign(p.x - o.x) || p.face
+      else if (p.move && p.state === 'free') p.face = p.move
     }
 
     if (!p.ground) {
@@ -639,6 +691,8 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     ball.touchedRim = false
     if (best.state !== 'dash') setState(best, 'free')
     give(best, rebound ? 'rebound' : 'pick')
+    // 在自己攻的籃框旁空中搶到籃板，按著集氣鍵就直接補扣
+    if (rebound && best.hold && !best.ground && best.y > 0.25 && distToHoop(best) < DUNK_RANGE) startDunk(best, false, true)
   }
 
   // ───── 道具與籃框 ─────
@@ -691,6 +745,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
       p.ground = true
       p.face = p.dir
       p.charge = 0
+      p.shield = false
       p.dashCd = 0
       p.invul = 0
       p.noCatch = 0

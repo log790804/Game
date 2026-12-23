@@ -14,6 +14,7 @@ const SUPER = [['櫻花流星灌籃', '蒼雷天降灌籃'], ['櫻吹雪震地',
 const ITEM = { big: '大籃框！', wobble: '對手籃框亂飄！', wind: '疾風球鞋！' }
 
 function note(sim, p) {
+  if (p.fire) return '火燙手感'
   if (p.big > 0) return `大籃框 ${Math.ceil(p.big)}`
   if (p.wind > 0) return `疾風球鞋 ${Math.ceil(p.wind)}`
   if (sim.hoops[p.id].wobble > 0) return `籃框亂飄 ${Math.ceil(sim.hoops[p.id].wobble)}`
@@ -41,13 +42,17 @@ const game = {
     ['power', '有球：按住集氣，指針到綠區時放開投籃'],
     ['up power', '有球：在籃框旁跳起後按，直接灌籃'],
     ['attack', '有球：過人。集氣中按是假動作'],
+    ['down', '有球：背身護球，抄不走'],
     ['attack', '沒球：抄截，空中按是蓋火鍋'],
-    ['power', '沒球：衝刺'],
+    ['power', '沒球：衝刺，可以把護球的人撞開'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
   tips: [
     '指針停在綠區就是完美出手，一定空心進籃。離籃框越遠、被貼身防守時，綠區越窄。',
+    '護球剋抄截、衝刺撞人剋護球、過人剋衝刺，猜對手下一步出什麼。',
     '對手伸手抄球的瞬間按過人，會把他晃倒在地。',
+    '球彈框時在籃下跳起來，按住集氣就能補扣，拿 3 分。',
+    '連進 3 球進入火燙手感，綠區變寬而且不怕防守，直到對手得分。得分滅火的人會多拿能量。',
     '集氣後按攻擊是假動作。等對手跳起來封阻，再從他腳下過去。',
     '灌籃剛起跳就被蓋會直接掉球，晚一點則進入空中對決，雙方狂按攻擊，按得多的人贏。',
     '有球時的必殺技是長距離灌籃，拿 3 分。沒球時是震地，會把站在地上的對手震倒掉球，跳起來就能躲開。',
@@ -66,7 +71,7 @@ const game = {
     const row = (label, key) => ({ label, a: a.stats[key], b: b.stats[key] })
     return {
       scores: [a.score, b.score],
-      rows: [{ label: '得分', a: a.score, b: b.score }, row('完美出手', 'perfect'), row('三分球', 'threes'), row('灌籃', 'dunks'), row('抄截', 'steals'), row('蓋火鍋', 'blocks'), row('晃倒對手', 'ankles')]
+      rows: [{ label: '得分', a: a.score, b: b.score }, row('完美出手', 'perfect'), row('三分球', 'threes'), row('灌籃', 'dunks'), row('補扣', 'tips'), row('抄截', 'steals'), row('撞掉球', 'bumps'), row('蓋火鍋', 'blocks'), row('晃倒對手', 'ankles')]
     }
   },
   onEvent(e, { say, sfx: s, slowMo, rumble, combo, cutin, audio, sim }) {
@@ -87,6 +92,17 @@ const game = {
       case 'reach': case 'swat': s.swing(); break
       case 'steal': s.hit(0.25); s.item(); rumble(e.from, 0.5, 120); break
       case 'ankle': s.guardBreak(); slowMo(0.4, 0.35); cheer(audio, 0.4); rumble(e.id, 0.5, 200); break
+      case 'guarded': s.guard?.(); tone({ f: 240, to: 130, t: 0.14, type: 'square', v: 0.16 }); rumble(e.by, 0.4, 140); break
+      case 'bump':
+        s.hit(e.broke ? 0.8 : 0.2)
+        if (e.broke) { cheer(audio, 0.5); slowMo(0.4, 0.25); rumble(e.from, 0.8, 200) }
+        break
+      case 'fire':
+        say('火燙手感！', 'small', 1200)
+        cheer(audio, 1)
+        ;[523, 659, 784, 1047].forEach((f, i) => tone({ f, t: 0.18, type: 'sawtooth', v: 0.1, at: 0.25 + i * 0.07 }))
+        break
+      case 'douse': hiss({ t: 0.7, v: 0.3, f: 5200, to: 900, q: 0.7, at: 0.2 }); break
       case 'block':
         s.hit(e.big ? 1 : 0.7)
         cheer(audio, 0.5)
@@ -104,10 +120,13 @@ const game = {
       case 'catch': if (e.how !== 'check') tone({ f: 190, to: 120, t: 0.07, v: 0.25 }); break
       case 'violation': say('超過 12 秒，換邊！', 'small', 1100); s.guardBreak(); break
       case 'frenzy': say('得分加倍！', 'hot', 1500); audio.setHot(true); s.go(); break
-      case 'buzzer': if (!sim.sudden || sim.left <= 0) tone({ f: 175, to: 165, t: 0.8, type: 'sawtooth', v: 0.2 }); break
+      case 'buzzer':
+        if (sim.ball.kind === 'shot') slowMo(0.3, 0.6) // 壓哨球慢動作
+        if (!sim.sudden || sim.left <= 0) tone({ f: 175, to: 165, t: 0.8, type: 'sawtooth', v: 0.2 })
+        break
       case 'sudden': say('黃金進球！', 'hot', 1700); s.go(); break
       case 'score': {
-        const big = e.how === 'dunk' || e.how === 'super'
+        const big = ['dunk', 'super', 'tip'].includes(e.how)
         // 空心入網的「唰」
         hiss({ t: 0.24, v: 0.4, f: 3200, to: 1400, q: 1.4 })
         if (big) { s.boom(); slowMo(0.3, e.how === 'super' ? 0.7 : 0.4); rumble(e.id, 0.8, 260) } else [784, 988, 1175].slice(0, e.base).forEach((f, i) => tone({ f, t: 0.2, type: 'triangle', v: 0.2, at: 0.05 + i * 0.07 }))
