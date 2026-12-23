@@ -40,7 +40,7 @@ export function createBot(id, { level = 0.5, random = Math.random } = {}) {
       } else if (foe.act !== 'feint') seenFeint = false
       if (sim.sign && sim.sign !== seenSign) {
         seenSign = sim.sign
-        if (random() < 0.16 - level * 0.12) foulIn = react()
+        if (!sim.sign.hint && random() < (sim.sign.text === '開槍！' ? 0.3 - level * 0.2 : 0.16 - level * 0.12)) foulIn = react()
       }
       if (foulIn > 0 && (foulIn -= dt) <= 0) out.attackPress = true
     } else if (sim.phase === 'live') {

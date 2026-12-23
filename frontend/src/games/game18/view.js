@@ -84,6 +84,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   let impact = 0
   let bar = 0
   let cineBy = -1
+  let brink = null // 生死瞬間：{ id, left }
   let strays = []
 
   const chest = (id) => ({ x: duel[id].x, y: duel[id].y + 1.35 })
@@ -123,6 +124,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       case 'round':
         impact = 0
         cineBy = -1
+        brink = null
         strays = []
         if (sim.round === 1 && !e.replay) duel.forEach((q) => q.reset())
         duel.forEach((q) => q.round(sim))
@@ -153,7 +155,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       case 'bothFoul': duel.forEach((q) => say('偷跑！', q.x, 3.3, 24, '#ff5a3a')); break
       case 'fire':
         muzzle(id, e.super || e.gold)
-        if (e.reaction) say(`${e.reaction.toFixed(3)} 秒`, at.x, 3, 18, e.reaction < 0.3 ? '#ffb02a' : LIGHT[id], { life: 1.2 })
+        if (e.reaction) say(`${e.reaction.toFixed(3)} 秒`, at.x, 3, 18, e.reaction < 0.3 ? '#ffb02a' : LIGHT[id], { life: 0.85 })
+        if (e.behind > 0) say(`慢 ${e.behind.toFixed(3)}`, at.x, 2.45, 14, '#c8b8d8', { life: 0.85 })
         break
       case 'super':
         cineBy = id
@@ -165,12 +168,18 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         stage.flash(0.4, '#fff0b0')
         stage.shake(0.5)
         break
+      case 'brink':
+        brink = { id, left: 0.75 }
+        fx.ring(at.x, at.y + 0.3, 4, RAMP[1 - id], { life: 0.3, thick: 5 })
+        break
+      case 'regret': say(e.why === 'late' ? '太晚閃！' : '慢了一步！', d.x - d.side * 0.6, 4.3, 18, '#c8b8d8', { life: 1.1 }); break
       case 'volley': if (sim.duel[id].t > 0.1) muzzle(id, true); break
       case 'click': { const g = d.gun(); fx.sparks(g.x, 1.4, 4, 'white', { speed: 4, life: 0.2 }); say('喀！', g.x, 2.2, 14, '#c8b8d8', { life: 0.5 }); break }
       case 'duck': fx.dust(at.x, 0, 10, 1.2); fx.slash(at.x, 1.5, { from: 40, to: 330, r: 1.5, width: 0.35, ramp: c, life: 0.24, facing: d.face, delay: 0.03 }); break
       case 'dodge':
         strays.push({ x: d.x, v: id ? 30 : -30, from: 1 - id, kind: e.super ? 2 : 1 - id })
-        say(e.perfect ? '完美閃避！' : '閃！', at.x, 3.5, e.perfect ? 24 : 18, e.perfect ? '#ffb02a' : LIGHT[id])
+        if (e.clutch) brink = null
+        say(e.clutch ? '絕處逢生！' : e.perfect ? '完美閃避！' : '閃！', at.x - (e.perfect || e.clutch ? d.side * 1.6 : 0), 3.5, e.perfect || e.clutch ? 24 : 18, e.perfect || e.clutch ? '#ffb02a' : LIGHT[id])
         fx.sparks(d.x, LINE_Y, 10, RAMP[1 - id], { angle: id ? 0 : PI, spread: 0.4, speed: 14, life: 0.25 })
         if (e.perfect) {
           fx.ring(at.x, at.y + 0.4, 3.4, 'gold', { life: 0.45, thick: 6 })
@@ -201,8 +210,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         d.hit(k, e.ko)
         boom(at.x, 1.7, k, by)
         fx.sparks(at.x, 1.7, 16 + e.dmg * 10, by, { angle: d.side > 0 ? 0.3 : PI - 0.3, spread: 0.5, speed: 20, life: 0.5, size: 3 })
-        say(e.ko ? 'K.O.！' : e.dmg > 1 ? '砰！！' : '砰！', at.x - d.side * 2.2, 3, e.ko ? 40 : 20 + e.dmg * 6, '#ff4a3a')
-        fx.text(`-${e.dmg}`, at.x + d.side * 0.4, 2.7, { size: 20 + e.dmg * 5, vx: d.side * 1.4, vy: 5, g: 10, life: 0.95, top: '#fffbe0', bottom: e.dmg > 1 ? '#ff5a3a' : '#ffb02a' })
+        say(e.ko ? 'K.O.！' : e.dmg > 1 ? '砰！！' : '砰！', at.x - d.side * 3.1, 3.2, e.ko ? 40 : 20 + e.dmg * 6, '#ff4a3a')
+        fx.text(`-${e.dmg}`, at.x + d.side * 1.3, 2.5, { size: 20 + e.dmg * 5, vx: d.side * 1.4, vy: 5, g: 10, life: 0.95, top: '#fffbe0', bottom: e.dmg > 1 ? '#ff5a3a' : '#ffb02a' })
+        if (e.why === 'early') say(`早了 ${e.early.toFixed(2)} 秒`, at.x - d.side * 0.6, 4.3, 18, '#c8b8d8', { life: 1.1 })
+        brink = null
         if (e.ko) {
           fx.pillar(at.x, 1.5, 9, 3.4, d.side > 0 ? 0.25 : PI - 0.25, by, 0.6)
           fx.ring(at.x, 1.7, 7, by, { life: 0.6, thick: 10 })
@@ -346,10 +357,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     // 神射時壓暗場景並放出集中線
     if (cineBy >= 0 && !sim.bullets.some((b) => b.super && b.from === cineBy)) cineBy = -1
     const cu = cine.material.uniforms
-    cu.a.value = Math.max(0, Math.min(1, cu.a.value + (cineBy >= 0 ? real * 9 : -real * 4)))
+    // 生死瞬間也用同一層壓暗，集中線指向快要中彈的人
+    if (brink && (brink.left -= real) <= 0) brink = null
+    cu.a.value = Math.max(0, Math.min(1, cu.a.value + (cineBy >= 0 || brink ? real * 9 : -real * 4)))
     cu.t.value = clock
     cine.visible = cu.a.value > 0.02
-    if (cineBy >= 0) { colour(cine, cineBy ? '#3f8dff' : '#ff4a3a'); cu.o.value.set((duel[cineBy].x - stage.cam.x) * 40, (1.6 - stage.cam.y) * 40) }
+    const star = brink ? brink.id : cineBy
+    if (star >= 0) { colour(cine, brink ? '#8a1c3c' : cineBy ? '#3f8dff' : '#ff4a3a'); cu.o.value.set((duel[star].x - stage.cam.x) * 40, (1.6 - stage.cam.y) * 40) }
     impactQuad.visible = impact > 0
     const hurt = sim.duel.findIndex((p) => p.act === 'hit')
     if (impact > 0 && hurt >= 0) { colour(impactQuad, TINT[1 - hurt]); impactQuad.material.uniforms.o.value.set((duel[hurt].x - stage.cam.x) * 40, (1.6 - stage.cam.y) * 40) }
@@ -362,6 +376,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     if (sim.phase === 'intro' && sim.round === 1 && sim.t < 1.75 && !calm) {
       const d = duel[sim.t < 0.87 ? 0 : 1]
       stage.look(d.x + d.face * 0.7, 1.75, 200, 9)
+      cinema = 1
+    } else if (brink && !calm) {
+      const d = duel[brink.id]
+      stage.look(d.x + d.face * 1.9, 1.95, 250, 14)
       cinema = 1
     } else if (sim.phase === 'stand') {
       const v = calm ? wide : fit(VIEW - Math.min(46, sim.t * 11), 6.4)
@@ -397,6 +415,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       strays = []
       impact = 0
       cineBy = -1
+      brink = null
       cine.material.uniforms.a.value = 0
       Object.assign(sign, { y: 6, v: 0, t: 9, now: null })
       sign.board?.show(false)
