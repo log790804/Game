@@ -114,7 +114,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
           for (const [x, yy] of [[e.x0, e.y0], [e.x, e.y]]) { fx.ring(x, yy + 0.2, 1.5, 'violet', { thick: 5 }); fx.glow(x, yy + 0.3, 2.4, 'violet', { power: 0.9 }); fx.sparks(x, yy, 18, 'violet', { angle: PI / 2, spread: 0.5, speed: 9 }) }
           break
         case 'keyLand': fx.ring(e.x, e.y + 0.2, 2.6, 'gold', { thick: 6, life: 0.45 }); fx.glow(e.x, e.y + 0.3, 4, 'gold', { power: 1, life: 0.5 }); fx.sparks(e.x, e.y + 0.2, 28, 'gold', { speed: 11 }); fx.dust(e.x, e.y, 8, 1); stage.shake(0.3); break
-        case 'take': fx.ring(e.x, y, 1.6, 'gold', { thick: 5 }); fx.glow(e.x, y, 3, 'gold', { power: 0.9 }); fx.sparks(e.x, y, 20, 'gold', { speed: 9 }); if (e.steal) fx.text('搶走！', e.x, y + 1.3, { size: 18 }); heroes[e.id].impulse(6); break
+        case 'take': fx.ring(e.x, y, 1.6, 'gold', { thick: 5 }); fx.glow(e.x, y, 3, 'gold', { power: 0.9 }); fx.sparks(e.x, y, 20, 'gold', { speed: 9 }); if (e.steal) fx.text('搶走！', e.x, y + 2, { size: 18 }); heroes[e.id].impulse(6); break
         case 'drop': fx.dust(e.x, e.y, 5, 0.7); fx.sparks(e.x, e.y + 0.3, 12, 'gold', { angle: PI / 2, spread: 0.9, speed: 7 }); break
         case 'super': stage.focus(e.x, e.y + 0.4, 0.42, 0.7); stage.flash(0.35, LIGHT[e.id]); for (let i = 0; i < 26; i += 1) fx.gather(e.x, y, c, 2.6, 1); fx.glow(e.x, y, 4, c, { life: 0.6, power: 1 }); break
         case 'superGo': fx.ring(e.x, y, 3.4, c, { thick: 8, life: 0.45 }); fx.star(e.x, y, 2.2, c, { n: 18, life: 0.3 }); fx.pillar(e.x, e.y, 5, 1.6, PI / 2, c, 0.45); fx.sparks(e.x, y, 40, c, { speed: 17 }); stage.shake(0.6); stage.split(3); break
