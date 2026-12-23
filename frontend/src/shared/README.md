@@ -72,6 +72,8 @@
 
 - `slash` 刀光、`star` 命中、`ring` 衝擊波、`glow` 光暈、`puff` 煙、`pillar` 光柱、`crack` 地裂、`bolt` 閃電、`sparks` 火花、`gather` 聚氣、`dust` 塵土、`text` 像素字、`dot` 單顆粒子。每格呼叫 `update(dt)`。
 
+**`pixel/celebrate.js`** 獲勝慶祝：`createCelebration(canvas, { winner, podium, calm })` 畫煙火與彩帶，`podium: true` 是大廳的完整頒獎台；`playFanfare(audio, final)` 播號角。單局獲勝的橫幅由外殼的 `arcade/WinnerBurst.vue` 自動處理，各遊戲不用自己做。
+
 **HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。
 
 **素材**：原始檔在 `art/pixel/`（Python + `bpy`），輸出放 `frontend/public/assets/GNN/pixel/`。其他遊戲需要角色、道具或場景時，把清單交給「平台爭霸」討論串製作：名稱、大小（公尺）、需要的動作與格數、配色。

@@ -1,13 +1,11 @@
 <template>
-  <div class="victory-overlay">
-    <canvas
-      ref="canvasRef"
-      class="fx-canvas"
-    />
-
-    <div class="victory-content" role="dialog" aria-modal="true" aria-label="總結算">
-      <h2 :class="winner">{{ winner === 'draw' ? '兩邊平手' : `${names[winner === 'p1' ? 0 : 1]} 獲勝` }}</h2>
-      <p class="final-score"><b class="p1">{{ names[0] }} {{ scores[0] }}</b><b class="p2">{{ scores[1] }} {{ names[1] }}</b></p>
+  <div class="victory" :class="winner" role="dialog" aria-modal="true" aria-label="總結算">
+    <canvas ref="canvasRef" aria-hidden="true" />
+    <h2 :aria-label="title"><span v-for="(c, i) in title" :key="i" aria-hidden="true" :style="{ '--i': i }">{{ c === ' ' ? '\u00a0' : c }}</span></h2>
+    <div class="info">
+      <p class="score"><b class="p1">{{ names[0] }}</b><strong>{{ scores[0] }}</strong><i>比</i><strong>{{ scores[1] }}</strong><b class="p2">{{ names[1] }}</b></p>
+      <p v-if="star" class="star">最佳隊員 <b>{{ star.name }}</b>{{ star.wins }} 勝</p>
+      <ul v-if="members.length"><li v-for="(m, i) in members" :key="i" :style="{ '--i': i }">{{ m }}</li></ul>
       <div class="actions">
         <button ref="actionRef" type="button" class="px-btn primary big" @click="$emit('action')">{{ action }}</button>
         <button v-if="closable" type="button" class="px-btn" @click="$emit('close')">先看看結果</button>
@@ -17,196 +15,68 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createCelebration, playFanfare } from '@/shared/pixel/celebrate'
+import { createAudio } from '@/shared/arcade/audio'
 
 const props = defineProps({
   winner: { type: String, default: 'draw' },
   names: { type: Array, required: true },
   scores: { type: Array, required: true },
   action: { type: String, required: true },
-  closable: { type: Boolean, default: true }
+  closable: { type: Boolean, default: true },
+  star: { type: Object, default: null }, // { name, wins }
+  members: { type: Array, default: () => [] }
 })
 const emit = defineEmits(['action', 'close'])
 
 const canvasRef = ref(null)
 const actionRef = ref(null)
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const side = { p1: 0, p2: 1 }[props.winner] ?? -1
+const title = computed(() => (side < 0 ? '兩邊平手' : `${props.names[side]} 獲勝`))
+const audio = createAudio()
+let show = null
 const onKey = (e) => { if (e.key === 'Escape') emit('close') }
 
-const TEAM_COLORS = {
-  p1: ['#ff5a5a', '#ff9a7a', '#ffc83a', '#ffffff'],
-  p2: ['#4aa8ff', '#8ad0ff', '#ffc83a', '#ffffff'],
-  draw: ['#ffc83a', '#4aa8ff', '#ff5a5a', '#ffffff']
-}
-
-let ctx = null
-let rafId = 0
-let lastTime = 0
-let width = 0
-let height = 0
-let fireworks = []
-let sparks = []
-let confetti = []
-let launchTimer = 0
-
-function resize() {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  width = canvas.clientWidth
-  height = canvas.clientHeight
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  canvas.width = width * dpr
-  canvas.height = height * dpr
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-}
-
-function palette() {
-  return TEAM_COLORS[props.winner] || TEAM_COLORS.draw
-}
-
-// 粒子對齊 4 像素格子，維持像素風
-function block(x, y, w, h = w) {
-  ctx.fillRect(Math.round(x / 4) * 4, Math.round(y / 4) * 4, w, h)
-}
-
-function pick(arr) {
-  return arr[Math.floor(Math.random() * arr.length)]
-}
-
-function spawnConfetti() {
-  const colors = palette()
-  for (let i = 0; i < 3; i += 1) {
-    confetti.push({
-      x: Math.random() * width,
-      y: -20,
-      vx: (Math.random() - 0.5) * 60,
-      vy: 60 + Math.random() * 120,
-      rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 8,
-      color: pick(colors),
-      sway: Math.random() * Math.PI * 2
-    })
-  }
-}
-
-function launchFirework() {
-  fireworks.push({
-    x: width * (0.2 + Math.random() * 0.6),
-    y: height,
-    vy: -(height * 0.012 + Math.random() * height * 0.004),
-    targetY: height * (0.15 + Math.random() * 0.3),
-    color: pick(palette())
-  })
-}
-
-function explode(fw) {
-  const count = 46 + Math.floor(Math.random() * 26)
-  const colors = palette()
-  for (let i = 0; i < count; i += 1) {
-    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.15
-    const speed = 80 + Math.random() * 160
-    sparks.push({
-      x: fw.x,
-      y: fw.y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: 1,
-      color: Math.random() < 0.3 ? pick(colors) : fw.color
-    })
-  }
-}
-
-function frame(now) {
-  const dt = Math.min(48, now - lastTime) / 1000
-  lastTime = now
-
-  ctx.clearRect(0, 0, width, height)
-
-  launchTimer -= dt
-  if (launchTimer <= 0) {
-    launchTimer = 0.45 + Math.random() * 0.5
-    launchFirework()
-  }
-  if (Math.random() < 0.9) spawnConfetti()
-
-  // fireworks rising
-  for (let i = fireworks.length - 1; i >= 0; i -= 1) {
-    const fw = fireworks[i]
-    fw.y += fw.vy
-    ctx.globalAlpha = 1
-    ctx.fillStyle = fw.color
-    block(fw.x, fw.y, 8)
-    if (fw.y <= fw.targetY) {
-      explode(fw)
-      fireworks.splice(i, 1)
-    }
-  }
-
-  // sparks
-  for (let i = sparks.length - 1; i >= 0; i -= 1) {
-    const s = sparks[i]
-    s.x += s.vx * dt
-    s.y += s.vy * dt
-    s.vy += 120 * dt
-    s.vx *= 0.98
-    s.life -= dt * 0.7
-    if (s.life <= 0) {
-      sparks.splice(i, 1)
-      continue
-    }
-    ctx.fillStyle = s.color
-    block(s.x, s.y, s.life > 0.5 ? 8 : 4)
-  }
-
-  // confetti
-  for (let i = confetti.length - 1; i >= 0; i -= 1) {
-    const c = confetti[i]
-    c.sway += dt * 4
-    c.x += (c.vx + Math.sin(c.sway) * 30) * dt
-    c.y += c.vy * dt
-    c.rot += c.vr * dt
-    if (c.y > height + 30) {
-      confetti.splice(i, 1)
-      continue
-    }
-    ctx.globalAlpha = 1
-    ctx.fillStyle = c.color
-    block(c.x, c.y, 8, Math.sin(c.rot) > 0 ? 8 : 4)
-  }
-  ctx.globalAlpha = 1
-
-  rafId = requestAnimationFrame(frame)
-}
-
 onMounted(() => {
-  ctx = canvasRef.value.getContext('2d')
   actionRef.value.focus({ preventScroll: true })
   window.addEventListener('keydown', onKey)
-  resize()
-  window.addEventListener('resize', resize)
-  if (calm) return
-  // initial burst
-  for (let i = 0; i < 4; i += 1) launchFirework()
-  lastTime = performance.now()
-  rafId = requestAnimationFrame(frame)
+  show = createCelebration(canvasRef.value, { winner: side, podium: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches })
+  audio.unlock()
+  playFanfare(audio, true)
 })
-
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', resize)
   window.removeEventListener('keydown', onKey)
-  if (rafId) cancelAnimationFrame(rafId)
+  show?.dispose()
+  audio.dispose()
 })
 </script>
 
 <style scoped>
-.victory-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgb(18 10 36 / 0.92); }
-.fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.victory-content { position: relative; display: grid; gap: 26px; padding: 2rem; text-align: center; animation: slam 0.35s steps(6); }
-h2 { font: 900 clamp(44px, 8vw, 96px)/1.15 var(--display); color: var(--gold); -webkit-text-stroke: 14px var(--ink); paint-order: stroke fill; }
-.p1 { color: var(--red); }
-.p2 { color: var(--blue); }
-.final-score { display: flex; justify-content: center; gap: 48px; font: 900 32px/1.2 var(--display); }
+.victory { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: var(--ink); --team: var(--gold); }
+.victory.p1 { --team: var(--red); }
+.victory.p2 { --team: var(--blue); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+h2 {
+  position: absolute; top: 3vh; left: 0; right: 0; display: flex; justify-content: center; font: 900 min(14vh, 13vw)/1.15 var(--display); color: var(--gold);
+  -webkit-text-stroke: 0.16em var(--ink); paint-order: stroke fill; text-shadow: 0 0.07em 0 var(--ink);
+}
+/* 標題在冠軍落地後逐字砸下，之後輪流閃亮 */
+h2 span { animation: slam 0.32s calc(1.05s + var(--i) * 0.11s) steps(6) backwards, shine 2.4s calc(2.2s + var(--i) * 0.12s) steps(1) infinite; }
+.info { position: absolute; left: 0; right: 0; bottom: 2.6vh; display: grid; justify-items: center; gap: 1.5vh; padding: 0 16px; text-align: center; animation: rise 0.4s 1.9s steps(6) backwards; }
+.score { display: flex; align-items: center; gap: 0.5em; padding: 0.1em 0.7em; font: 900 min(5vh, 34px)/1.3 var(--display); background: var(--ink); border: 3px solid var(--team); }
+.score strong { font-size: 1.4em; line-height: 1.1; }
+.score i { font-style: normal; font-size: 0.6em; color: var(--dim); }
+.score .p1 { color: var(--red); }
+.score .p2 { color: var(--blue); }
+.star { padding: 2px 14px; font: 900 min(2.6vh, 20px)/1.5 var(--display); color: var(--ink); background: var(--gold); }
+.star b { margin: 0 0.5em; font-size: 1.2em; }
+ul { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 900px; }
+li { padding: 2px 12px; font: 900 16px/1.5 var(--display); color: var(--ink); background: var(--team); border: 3px solid var(--ink); animation: slam 0.25s calc(2.4s + var(--i) * 0.09s) steps(5) backwards; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
-@keyframes slam { from { transform: scale(2); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .victory-content { animation: none; } }
+@media (max-height: 760px) { ul { display: none; } .actions .px-btn { padding-block: 9px; font-size: 17px; } }
+@keyframes slam { from { transform: scale(3.4); opacity: 0; } 70% { transform: scale(0.88); } }
+@keyframes shine { 0%, 7% { color: #fff; transform: translateY(-0.06em); } 8% { color: var(--gold); transform: none; } }
+@keyframes rise { from { transform: translateY(110%); } }
+@media (prefers-reduced-motion: reduce) { h2 span, .info, li { animation: none; } }
 </style>

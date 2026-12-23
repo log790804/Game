@@ -39,6 +39,8 @@
         <div v-if="callout.text" :key="callout.key" class="callout" :class="callout.kind">{{ callout.text }}</div>
       </template>
 
+      <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
+
       <div v-if="screen === 'intro' && !error" class="panel">
         <h2>{{ game.heading }}</h2>
         <p>{{ game.blurb }}</p>
@@ -124,6 +126,8 @@ import { loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
+import { playFanfare } from '@/shared/pixel/celebrate'
+import WinnerBurst from './WinnerBurst.vue'
 
 const props = defineProps({ game: { type: Object, required: true } })
 const game = props.game
@@ -158,6 +162,7 @@ const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEn
 const records = ref([])
 const streak = reactive([0, 0])
 const result = reactive({ winner: -1, title: '', rows: [] })
+const burst = ref(false) // 分出勝負後的慶祝，直到離開結算畫面
 const callout = reactive({ text: '', kind: '', key: 0 })
 const cutin = reactive({ name: '', id: 0, key: 0 })
 const combo = reactive({ n: 0, id: 0, label: '連擊', key: 0 })
@@ -203,6 +208,7 @@ const ctx = {
 function start(bot) {
   timers.forEach(clearTimeout)
   timers.clear()
+  burst.value = false
   if (bot !== vsBot.value) streak.splice(0, 2, 0, 0)
   vsBot.value = bot
   audio.unlock()
@@ -227,6 +233,7 @@ function start(bot) {
 }
 
 function toIntro() {
+  burst.value = false
   audio.stopMusic()
   sim = game.createSim({ seed: newSeed() })
   view.reset?.(sim)
@@ -265,7 +272,7 @@ function handle(e) {
 function finish() {
   const w = sim.winner
   const { scores, rows } = game.result(sim)
-  ctx.say(w < 0 ? '平手！' : game.overText ?? '分出勝負！', 'start', 1900)
+  ctx.say(w < 0 ? '平手！' : game.overText ?? '分出勝負！', 'start', w < 0 ? 1900 : 900)
   result.winner = w
   result.title = w < 0 ? '平手' : `${names.value[w]} 獲勝`
   result.rows = rows
@@ -274,12 +281,19 @@ function finish() {
     streak[1 - w] = 0
   }
   const finished = sim
-  later(() => { audio.stopMusic(); audio.sfx.win() }, 900)
+  // 輸給電腦或平手時不放煙火
+  const party = w >= 0 && !(w === 1 && vsBot.value)
+  later(() => {
+    audio.stopMusic()
+    if (!party) { audio.sfx.win(); return }
+    burst.value = true
+    playFanfare(audio)
+  }, 900)
   later(() => {
     if (sim !== finished) return
     screen.value = 'result'
     nextTick(() => againRef.value?.focus({ preventScroll: true }))
-  }, 2600)
+  }, party ? 3200 : 2600)
   // 練習不列入大廳比分與戰績
   if (!vsBot.value) save(w, scores)
 }

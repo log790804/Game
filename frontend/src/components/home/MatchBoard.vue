@@ -20,6 +20,8 @@ const number = computed(() => run.matches.indexOf(match.value) + 1)
 const history = computed(() => run.matches.filter((m) => m.result).map((m, i) => ({ ...m, n: i + 1 })).reverse())
 const stats = computed(() => Object.fromEntries(TEAMS.map((t) => [t, playerStats(run, t)])))
 const winner = computed(() => winnerOf(run))
+// 冠軍隊勝場最多的人；勝場一樣時，上場較少的優先
+const star = computed(() => (winner.value === 'draw' ? null : [...stats.value[winner.value]].sort((a, b) => b.wins - a.wins || a.played - b.played)[0]))
 const results = computed(() => Object.fromEntries(run.matches.filter((m) => m.result).map((m) => [m.route, m.result])))
 
 // 抽籤動畫：名字與封面快速輪播，最後停在真正的結果
@@ -165,6 +167,8 @@ onBeforeUnmount(() => clearTimeout(timer))
     :scores="[score.red, score.blue]"
     action="看每個人的成績"
     :closable="false"
+    :star="star"
+    :members="winner === 'draw' || run.players[winner].length > 10 ? [] : run.players[winner]"
     @action="close"
     @close="close"
   />
