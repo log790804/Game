@@ -1,12 +1,11 @@
-// 頂著籃子的主角：共用紙娃娃＋籃子，姿勢由速度、狀態與彈簧推算。
-import { createAvatar } from '@/shared/arcade2d/avatar'
+// 頂著籃子的暫代角色，姿勢由速度、狀態與彈簧推算。
 import { cel } from '@/shared/arcade2d/paint'
-import { drawBasketBack, drawBasketFront, drawFruit, TEAM } from './art'
+import { drawBasketBack, drawBasketFront, drawBody, drawFace, drawLimb, FACES, TEAM } from './art'
 import { GROUND, RIM, RULES, W } from './sim'
 
 export const X = (x) => (x - W / 2) / 100
 export const Y = (y) => (GROUND - y) / 100
-const SCALE = 0.74
+const HIP = 0.46
 const REST = { hf: [0.24, -0.02], hb: [-0.16, 0.0], ff: [0.12, -0.52, 0], fb: [-0.11, -0.52, 0], rot: 0, sq: 1, hr: 0 }
 
 // 籃內水果由下往上堆：5、4、3
@@ -19,19 +18,27 @@ function pilePos(i) {
 export function createCatcher(paint, id, textures) {
   const { THREE } = paint
   const order = 100 + id * 45
-  const av = createAvatar(paint, id, { order, weapon: false })
+  const flash = { value: new THREE.Vector4(1, 1, 1, 0) }
   const root = new THREE.Group()
-  const doll = new THREE.Group()
-  doll.scale.setScalar(SCALE)
-  doll.add(av.root)
-  root.add(doll)
+  const flip = new THREE.Group()
+  const pivot = new THREE.Group()
+  root.add(flip)
+  flip.add(pivot)
+  pivot.position.y = HIP
+  const part = (w, h, draw, o, oy) => { const m = paint.layer(w, h, draw, { unit: 100, res: 2.4, order: order + o, flash, oy }); pivot.add(m); return m }
+  const limb = (o) => part(34, 30, (c) => drawLimb(c, id), o)
+  const limbs = { fb: limb(8), hb: limb(9), ff: limb(18), hf: limb(24) }
+  const parts = [part(70, 130, (c) => drawBody(c, id), 12, 122)]
+  const faces = {}
+  for (const k of FACES) { faces[k] = part(70, 130, (c) => drawFace(c, k), 13, 122); parts.push(faces[k]) }
+  parts.forEach((m) => { m.position.y = -HIP })
 
   // 籃子以頭頂為軸心搖晃，籃口固定在判定高度
   const basket = new THREE.Group()
   const REST_Y = RIM / 100 - 0.42
   basket.position.y = REST_Y
   root.add(basket)
-  const px = { unit: 100, res: 2.4, flash: av.flash }
+  const px = { unit: 100, res: 2.4, flash }
   const back = paint.layer(130, 50, drawBasketBack, { ...px, order: order + 33 })
   const front = paint.layer(140, 90, (c) => drawBasketFront(c, id), { ...px, oy: 20, order: order + 43 })
   back.position.y = front.position.y = 0.42
@@ -86,7 +93,6 @@ export function createCatcher(paint, id, textures) {
   let dip = 0
   let dipV = 0
   let run = 0
-  let wave = 0
   let flashA = 0
   let hurtT = 0
   let joy = 0
@@ -113,7 +119,7 @@ export function createCatcher(paint, id, textures) {
       const breathe = Math.sin(time * (3.2 + full * 4) + id)
       if (stunned) {
         Object.assign(T, { hf: [0.38, 0.32], hb: [-0.24, 0.34], ff: [0.28, -0.46, 0.4], fb: [-0.12, -0.52, -0.2], rot: 0.22 + Math.sin(time * 30) * 0.05, sq: 0.94 })
-        mood = 'dizzy'
+        mood = 'hurt'
         snap = 40
       } else if (cat.dash > 0) {
         Object.assign(T, { hf: [0.46, 0.16], hb: [0.3, 0.1], ff: [0.34, -0.5, 0.2], fb: [-0.44, -0.4, -0.9], rot: -0.42, sq: 1.06 })
@@ -147,8 +153,7 @@ export function createCatcher(paint, id, textures) {
         T.hb = [-0.18, 0.02 + breathe * 0.02 + full * 0.34]
         T.sq = 1 + breathe * 0.016
       }
-      if (full >= 0.8 && mood === 'idle') mood = 'charge'
-      if (cat.bomb && mood !== 'dizzy') {
+      if (cat.bomb && !stunned) {
         T.hf = [0.34, 0.4 + Math.sin(time * 26) * 0.08]
         T.hb = [-0.26, 0.4 - Math.sin(time * 26) * 0.08]
         mood = 'hurt'
@@ -179,22 +184,18 @@ export function createCatcher(paint, id, textures) {
       const sq = Math.max(0.6, Math.min(1.35, cur.sq + squash))
       turn += (cat.face - turn) * (1 - Math.exp(-34 * dt))
       const face = Math.abs(turn) < 0.22 ? 0.22 * (Math.sign(turn) || 1) : turn
-      av.flip.scale.set(face / Math.sqrt(sq), sq, 1)
-      av.pivot.rotation.z = cur.rot
-      av.head.rotation.z = -cur.rot * 0.7
-      av.body.position.y = T.ff[1] > -0.5 ? 0 : (Math.abs(cur.ff[0]) + Math.abs(cur.fb[0])) * -0.05
-      const wind = Math.min(1, (speed + Math.abs(vy) * 0.5) / 5)
-      wave += dt * (4 + wind * 14)
-      av.tails.forEach((j, i) => { j.rotation.z = (1 - wind) * (i ? 0.08 : 1.05) - (i ? 0 : vy * 0.05 * wind) + Math.sin(wave - i * 1.1) * (0.07 + wind * 0.13) })
-      av.backHair.rotation.z = -wind * 0.26 + Math.sin(wave * 0.6) * (0.03 + wind * 0.05) + Math.max(-0.3, Math.min(0.3, vy * 0.025))
-      av.pose(cur, 0)
+      flip.scale.set(face / Math.sqrt(sq), sq, 1)
+      pivot.rotation.z = cur.rot
+      for (const key in limbs) {
+        limbs[key].position.set(cur[key][0] * 0.8, cur[key][1] * 0.74, 0)
+        limbs[key].rotation.z = cur[key][2] ?? 0
+      }
 
       hurtT = Math.max(0, hurtT - dt)
       joy = Math.max(0, joy - dt)
-      if (mood !== 'dizzy' && hurtT > 0) mood = 'hurt'
+      if (hurtT > 0) mood = 'hurt'
       else if (mood === 'idle' && joy > 0) mood = 'happy'
-      else if (mood === 'idle' && Math.sin(time * 1.3 + id * 2) > 0.985) mood = 'blink'
-      av.face(mood)
+      for (const k of FACES) faces[k].visible = k === mood
 
       // 籃子跟著頭移動
       const lean = -cur.rot * cat.face
@@ -237,7 +238,7 @@ export function createCatcher(paint, id, textures) {
       bubble.scale.setScalar(1 + Math.sin(time * 5) * 0.02)
 
       flashA = Math.max(0, flashA - dt * 7)
-      const v = av.flash.value
+      const v = flash.value
       if (flashA > 0) v.set(1, flashA > 0.45 ? 1 : 0.3, flashA > 0.45 ? 1 : 0.25, flashA > 0.45 ? 0.95 : flashA)
       else if (cat.magnet > 0) v.set(0.8, 0.6, 1, 0.14 + 0.1 * Math.sin(time * 10))
       else v.w = 0

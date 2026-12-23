@@ -1,5 +1,6 @@
-// 接水果的原創美術：水果、道具、籃子、果汁攤與果園場景。
-// 座標為像素（與 sim 相同），以共用的手繪風筆法繪製。
+// 接水果的畫面素材：水果、道具、籃子、果汁攤、場景與角色。
+// 全部是暫代圖：新畫風定案後，替換 art.js、catcher.js、view.js 即可，不影響規則。
+// 座標為像素（與 sim 相同）。
 import { cel, stroke } from '@/shared/arcade2d/paint'
 import { GROUND, W } from './sim'
 
@@ -358,107 +359,57 @@ export function drawChute(c) {
   }
 }
 
-/* ---------- 場景（全部為 1280×720 像素座標） ---------- */
-export function drawSky(c) {
+/* ---------- 暫代場景（1280×720 像素座標）：只求清楚，不代表最終畫風 ---------- */
+export function drawBackdrop(c) {
   const sky = c.createLinearGradient(0, 0, 0, GROUND)
-  ;[['#3f93ea', 0], ['#7cc6f7', 0.35], ['#bfeaf6', 0.62], ['#fdf4d2', 0.86]].forEach(([k, a]) => sky.addColorStop(a, k))
+  sky.addColorStop(0, '#26355e')
+  sky.addColorStop(1, '#5c83a6')
   c.fillStyle = sky
   c.fillRect(-60, -60, W + 120, 860)
-  const sun = c.createRadialGradient(910, 210, 0, 910, 210, 420)
-  ;[['rgba(255,255,236,1)', 0], ['rgba(255,247,196,.85)', 0.12], ['rgba(255,240,170,.35)', 0.35], ['rgba(255,240,170,0)', 1]].forEach(([k, a]) => sun.addColorStop(a, k))
-  c.fillStyle = sun
-  c.fillRect(400, -60, 940, 760)
-}
-export function drawFar(c, n) {
-  const { R, pick } = n
-  const ridge = (base, amp, tones, step) => {
-    let d = `M -60 800 L -60 ${base}`
-    for (let x = -60; x < W + 60; x += step) d += ` Q ${x + step * 0.28} ${base - amp * R(0.5, 1.1)} ${x + step * 0.5} ${base - amp * R(0.5, 1)} T ${x + step} ${base - amp * R(0, 0.3)}`
-    cel(c, `${d} L ${W + 60} 800 Z`, { fill: tones, y: [base - amp, base + 130] })
+  for (const [y, amp, color] of [[470, 60, '#4b7294'], [540, 40, '#3f6681']]) {
+    c.fillStyle = color
+    c.beginPath()
+    c.moveTo(-60, 800)
+    for (let x = -60; x <= W + 60; x += 20) c.lineTo(x, y - Math.sin(x / 170 + amp) * amp)
+    c.lineTo(W + 60, 800)
+    c.fill()
   }
-  ridge(400, 170, ['#93c4ee', '#b2dcf2', '#d6f1ec'], 310)
-  ridge(430, 120, ['#84c3d8', '#9ad8d0', '#c4ecc9'], 230)
-  // 丘陵上的果園梯田
-  const hill = (cx, top, w, tones) => cel(c, `M ${cx - w} 760 Q ${cx - w * 0.5} ${top} ${cx} ${top} Q ${cx + w * 0.5} ${top} ${cx + w} 760 Z`, { fill: tones, y: [top, 640], inner: () => {
-    for (let i = 0; i < 60; i += 1) { c.fillStyle = pick(['rgba(235,255,160,.25)', 'rgba(40,130,90,.14)']); c.beginPath(); c.ellipse(cx + R(-w, w), top + R(8, 200), R(16, 54), R(3, 8), R(-0.2, 0.2), 0, 7); c.fill() }
-  } })
-  hill(1090, 408, 480, ['#b4e78c', '#7ccb7c', '#56b27c'])
-  hill(170, 420, 470, ['#b4e78c', '#7ccb7c', '#56b27c'])
-  const pale = ['#4aa076', '#67ba7a', '#8fd384', '#c2eb95']
-  for (const [x, y, h] of [[30, 470, 92], [118, 448, 84], [390, 470, 88], [470, 500, 80], [845, 500, 80], [930, 462, 86], [1180, 440, 92], [1262, 462, 90]]) n.tree(c, x, y, h, { tones: pale, line: '#3f8f70' })
-  // 風車磨坊
-  c.save()
-  c.translate(252, 470)
-  c.scale(0.62, 0.62)
-  cel(c, 'M -34 20 L -24 -92 L 24 -92 L 34 20 Z', { fill: ['#fffaf0', '#ecd9c4'], y: [-92, 20], line: '#8a7288', lw: 3, dark: [['M 8 20 L 6 -92 L 40 -92 L 40 20 Z', 'rgba(150,120,170,.25)']] })
-  cel(c, 'M -34 -90 Q 0 -146 34 -90 Z', { fill: ['#ffb09a', '#e2685c'], y: [-136, -90], line: '#8f4050', lw: 3 })
-  cel(c, 'M -11 20 L -11 -8 Q 0 -24 11 -8 L 11 20 Z', { fill: '#a8683a', line: '#6b3f42', lw: 2.6 })
-  c.restore()
-  n.mushroomHouse(c, 1046, 452, 0.34, '#ff8a5c')
-  hill(640, 486, 860, ['#c6ef8c', '#8ad576', '#5cb97a'])
-  const haze = c.createLinearGradient(0, 300, 0, GROUND)
-  haze.addColorStop(0, 'rgba(226,247,240,0)')
-  haze.addColorStop(1, 'rgba(240,252,226,.72)')
-  c.fillStyle = haze
-  c.fillRect(-60, 300, W + 120, 360)
 }
-// 風車葉片：原點在軸心
-export function drawSails(c) {
-  for (let i = 0; i < 4; i += 1) {
-    c.save()
-    c.rotate((i * Math.PI) / 2)
-    cel(c, 'M -2 0 L -2 -52 L 11 -52 L 7 -8 Z', { fill: ['#fff', '#ffe6d2'], y: [-52, 0], line: '#8a7288', lw: 2 })
-    c.restore()
+export function drawGround(c) {
+  c.fillStyle = '#39465f'
+  c.fillRect(-60, GROUND, W + 120, 200)
+  c.fillStyle = '#7fc37a'
+  c.fillRect(-60, GROUND, W + 120, 14)
+  c.fillStyle = '#4c8f64'
+  c.fillRect(-60, GROUND + 14, W + 120, 6)
+}
+export function drawPlatform(c, p) {
+  cel(c, `M ${-p.w / 2} 0 h ${p.w} v 16 q 0 6 -6 6 h ${12 - p.w} q -6 0 -6 -6 Z`, { fill: ['#7fc37a', '#4c8f64'], y: [0, 22], line: '#24443c', lw: 2 })
+}
+export function drawCanopy(c) {
+  c.fillStyle = '#24505a'
+  c.fillRect(-60, -60, W + 120, 118)
+  for (let x = -40; x < W + 60; x += 64) { dot(c, x, 56, 40, 24); c.fill() }
+}
+
+/* ---------- 暫代角色：原點在腳底中央，面向右 ---------- */
+export function drawBody(c, id) {
+  const t = TEAM[id]
+  cel(c, 'M -25 -92 Q -25 -112 0 -112 Q 25 -112 25 -92 L 25 -30 Q 25 -14 9 -14 L -9 -14 Q -25 -14 -25 -30 Z', { fill: [t.light, t.main, t.dark], y: [-112, -14], line: t.line, lw: 3 })
+}
+export function drawLimb(c, id) {
+  const t = TEAM[id]
+  cel(c, 'M -11 0 a 11 9 0 1 0 22 0 a 11 9 0 1 0 -22 0 Z', { fill: [t.main, t.dark], y: [-9, 9], line: t.line, lw: 3 })
+}
+export const FACES = ['idle', 'fight', 'happy', 'hurt']
+export function drawFace(c, mood) {
+  c.strokeStyle = c.fillStyle = '#231a38'
+  c.lineWidth = 4
+  for (const s of [-1, 1]) {
+    const x = 6 + s * 9
+    if (mood === 'idle') { dot(c, x, -84, 3.6, 6); c.fill() }
+    if (mood === 'fight') { dot(c, x, -82, 3.6, 5); c.fill(); stroke(c, `M ${x - 6} ${-91 - s * 3} L ${x + 6} ${-91 + s * 3}`, '#231a38', 3.5) }
+    if (mood === 'happy') stroke(c, `M ${x - 5} -82 Q ${x} -92 ${x + 5} -82`, '#231a38', 4)
+    if (mood === 'hurt') stroke(c, `M ${x - 5} -89 L ${x + 5} -79 M ${x + 5} -89 L ${x - 5} -79`, '#231a38', 3.5)
   }
-  dot(c, 0, 0, 5); c.fillStyle = '#c96a5c'; c.fill()
-}
-const ORCHARD = [[262, 238, 'apple'], [520, 200, 'peach'], [772, 204, 'orange'], [1022, 240, 'apple']]
-export function drawOrchard(c, n) {
-  for (const [x, h, fruit] of ORCHARD) {
-    n.tree(c, x, GROUND - 6, h, { tones: ['#2f8a5a', '#48a860', '#6cc46a', '#a0de7c', '#d5f3a0'], line: '#2a6f58' })
-    for (let i = 0; i < 9; i += 1) {
-      const a = i * 2.4
-      c.save()
-      c.translate(x + Math.cos(a) * h * (0.1 + (i % 3) * 0.11), GROUND - 6 - h * 0.78 + Math.sin(a) * h * (0.08 + (i % 3) * 0.06))
-      c.scale(0.2, 0.2)
-      drawFruit(c, fruit)
-      c.restore()
-    }
-  }
-  n.fence(c, 176, 470, GROUND)
-  n.fence(c, 566, 720, GROUND)
-  n.fence(c, 818, 1110, GROUND)
-  for (const x of [330, 650, 906]) n.foliage(c, [[x - 24, GROUND - 6, 20], [x + 4, GROUND - 14, 26], [x + 30, GROUND - 5, 19]], { leaf: 7 })
-  // 讓背景退後一層
-  c.globalCompositeOperation = 'source-atop'
-  c.fillStyle = 'rgba(222,247,226,.22)'
-  c.fillRect(-60, 0, W + 120, 720)
-  c.globalCompositeOperation = 'source-over'
-}
-export function drawGround(c, n) {
-  c.save()
-  c.translate(W / 2, GROUND)
-  c.scale(0.72, 0.72)
-  n.island(c, 1500, 460, { flowers: 26 })
-  c.restore()
-}
-export function drawPlatform(c, n, p) {
-  c.save()
-  c.scale(0.72, 0.72)
-  n.island(c, p.w / 2 / 0.72, 46, { flowers: 4 })
-  c.restore()
-}
-export function drawCanopy(c, n) {
-  const back = []
-  const front = []
-  for (let x = -20; x <= W + 40; x += 58) {
-    back.push([x + n.R(0, 18), 60 + n.R(0, 14), 40])
-    front.push([x + n.R(0, 18), 16 + n.R(0, 16), 44])
-  }
-  n.foliage(c, back, { tones: ['#175a44', '#1f6f4a', '#2f8a50'], leaf: 12 })
-  n.foliage(c, front, { leaf: 12 })
-}
-// 小花與枝葉前景
-export function drawFront(c, n) {
-  for (let x = -10; x < W + 20; x += n.R(60, 130)) n.tuft(c, x, 720, n.R(24, 44), ['#1f6b4a', '#3fa050', '#86d05a'], 7)
 }

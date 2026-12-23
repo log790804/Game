@@ -1,7 +1,6 @@
-// 把模擬狀態畫成手繪風果園，並把事件轉成特效與鏡頭震動。
+// 把模擬狀態畫出來，並把事件轉成特效與鏡頭震動。美術為暫代圖。
 import { createStage2d } from '@/shared/arcade2d/stage'
-import { createNature } from '@/shared/arcade2d/nature'
-import { drawAwning, DRAW, drawCanopy, drawChute, drawFar, drawFront, drawFruit, drawGround, drawJar, drawMelon, drawOrchard, drawPlatform, drawSails, drawSky, drawStall, JUICE, TEAM } from './art'
+import { DRAW, drawAwning, drawBackdrop, drawCanopy, drawChute, drawFruit, drawGround, drawJar, drawMelon, drawPlatform, drawStall, JUICE, TEAM } from './art'
 import { createCatcher, X, Y } from './catcher'
 import { GROUND, H, PLATFORMS, RIM, W } from './sim'
 
@@ -12,31 +11,19 @@ const JAR_FULL = 2400 // 玻璃罐裝滿所需分數，只影響畫面
 export function createView(THREE, canvas, { calm = false } = {}) {
   const stage = createStage2d(THREE, canvas, { calm, view: [W / 100, H / 100], center: [0, (GROUND - H / 2) / 100], background: '#8ed0f4' })
   const { paint, fx, scene } = stage
-  const n = createNature(23)
   const add = (m, order) => { if (order != null) m.renderOrder = order; scene.add(m); return m }
   // 以整個畫面的像素座標繪製的圖層
   const full = (draw, order, opts = {}) => {
-    const m = paint.layer(W + 120, H + 60, (c) => draw(c, n), { ox: 60, oy: 30, unit: 100, order, res: 1.6, ...opts })
+    const m = paint.layer(W + 120, H + 60, draw, { ox: 60, oy: 30, unit: 100, order, res: 1.6, ...opts })
     m.position.set(X(0), Y(0), 0)
     return add(m)
   }
 
   const warm = [] // 狂熱時間會染成夕陽色的圖層
-  warm.push(full(drawSky, 0, { res: 0.5 }))
-  const cloudTex = [0, 1, 2].map(() => paint.texture(420, 200, (c) => n.cloud(c, 380, 140), { oy: 150, res: 1 }))
-  const clouds = Array.from({ length: 6 }, (_, i) => {
-    const m = add(paint.sprite(cloudTex[i % 3], { unit: 100 / R(0.5, 0.95), order: 2, opacity: 0.92 }))
-    m.position.y = Y(R(130, 300))
-    warm.push(m)
-    return { m, x: i * 2.9, v: R(0.06, 0.16) }
-  })
-  warm.push(full(drawFar, 4))
-  const sails = add(paint.layer(120, 120, drawSails, { unit: 162, order: 5 }))
-  sails.position.set(X(252), Y(470 - 62), 0)
-  warm.push(sails, full(drawOrchard, 10))
+  warm.push(full(drawBackdrop, 0, { res: 1 }))
   full(drawGround, 50)
   for (const p of PLATFORMS) {
-    const m = add(paint.layer(p.w + 60, 170, (c) => drawPlatform(c, n, p), { oy: 40, unit: 100, order: 52 }))
+    const m = add(paint.layer(p.w + 60, 170, (c) => drawPlatform(c, p), { oy: 40, unit: 100, order: 52 }))
     m.position.set(X(p.x), Y(p.y), 0)
   }
 
@@ -62,7 +49,6 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   })
 
   full(drawCanopy, 86, { res: 1.4 })
-  full(drawFront, 194, { res: 1.2 })
 
   /* ---------- 物件 ---------- */
   const textures = {}
@@ -440,8 +426,6 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         chute.visible = !m.landed
       }
 
-      for (const c of clouds) c.m.position.x = ((c.x + time * c.v) % 17.4) - 8.7
-      sails.rotation.z = -time * 0.6
       hot += ((sim.frenzy || sim.sudden ? 1 : 0) - hot) * (1 - Math.exp(-dt * 1.2))
       for (const w of warm) w.material.uniforms.tint.value.copy(day).lerp(dusk, hot)
       if (dt && Math.random() < dt * (1.4 + hot * 9)) fx.back.add('leaf', { x: R(-6.4, 6.4), y: 5.7, vx: R(-0.8, -0.1), vy: -0.4, g: 0.35, drag: 0.3, sway: 5, size: R(0.05, 0.1), spin: R(-3, 3), life: 4.5, color: hot > 0.5 ? ['#ffb03a', '#ff7f4a', '#ffd95a'][Math.floor(R(0, 3))] : ['#8fdc5a', '#5cbf55'][Math.floor(R(0, 2))] })
