@@ -83,7 +83,7 @@ test('準的人每小節出手，對方扣血', () => {
   assert.ok(events.filter((e) => e.type === 'duel').every((e) => e.winner === 0))
 })
 
-test('亂按不會贏過完全不按以外的人', () => {
+test('一直亂按贏不過普通玩家', () => {
   let k = 0
   const mash = () => { k += 1; const o = {}; for (let l = 0; l < 4; l += 1) o[`l${l}Press`] = k % 10 === 0; return o }
   assert.equal(play(4, mash, ace(1, 0.07)).sim.winner, 1)
@@ -137,7 +137,7 @@ test('暫停後倒數期間樂曲不前進，也不會漏接', () => {
   const at = sim.song
   sim.pauseSong()
   const count = []
-  for (let i = 0; i < Math.round(RULES.resume / STEP); i += 1) { sim.step([{}, {}]); count.push(...sim.events.splice(0)) }
+  for (let i = 0; i < Math.ceil(RULES.resume / STEP) + 1 && (i === 0 || sim.hold > 0); i += 1) { sim.step([{}, {}]); count.push(...sim.events.splice(0)) }
   assert.equal(sim.song, at)
   assert.deepEqual(count.map((e) => e.n), [3, 2, 1])
   sim.step([{}, {}])

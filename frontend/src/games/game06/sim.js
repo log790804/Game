@@ -8,7 +8,7 @@ export const RULES = { hp: 100, approach: 1.5, resume: 1.5, jamBars: 2, maxWrite
 export const JAMS = { fog: '濃霧', sway: '亂流', rush: '疾落' }
 const POINTS = { perfect: 3, great: 2, good: 1 }
 const SCORE = { perfect: 100, great: 70, good: 40 }
-const CHARGE = { perfect: 2.6, great: 1.8, good: 1 }
+const CHARGE = { perfect: 1.7, great: 1.2, good: 0.7 }
 
 const newPlayer = (id, notes) => ({
   id, x: 0, y: 0, hp: RULES.hp, gauge: 0, combo: 0, score: 0, jam: null, down: [false, false, false, false],
@@ -57,7 +57,7 @@ export function createSim({ seed = 1 } = {}) {
     b.max += POINTS.perfect
     b.miss += 1
     sim.emit('miss', { id: p.id, lane, echo: !!n.echo })
-    if (n.echo) hurt(p.id, n.charged ? 3.5 : 2, 'echo', 0.2)
+    if (n.echo) hurt(p.id, n.charged ? 2.5 : 1.5, 'echo', 0.2)
   }
 
   function score(p, n, err) {
@@ -153,7 +153,7 @@ export function createSim({ seed = 1 } = {}) {
       if (b.count && !b.miss) {
         const flawless = b.perfect === b.count
         sim.emit('reflect', { id: info.answerer, flawless })
-        strike(info.answerer, flawless ? 10 : 6, at)
+        strike(info.answerer, flawless ? 8 : 5, at)
       }
       return
     }
@@ -168,7 +168,7 @@ export function createSim({ seed = 1 } = {}) {
       return
     }
     const by = diff > 0 ? 0 : 1
-    strike(by, (2.5 + Math.abs(diff) * 13) * (1 + Math.min(sim.players[by].combo, 60) / 150), at)
+    strike(by, (1.2 + Math.abs(diff) * 7) * (1 + Math.min(sim.players[by].combo, 60) / 150), at)
   }
 
   function duels() {
@@ -186,7 +186,7 @@ export function createSim({ seed = 1 } = {}) {
       if (winner < 0) { sim.emit('clash'); continue }
       sim.players[winner].stats.duels += 1
       gain(sim, sim.players[winner], 10)
-      hurt(1 - winner, Math.max(ea, eb) === 9 ? 10 : 7, 'duel', 0.7)
+      hurt(1 - winner, Math.max(ea, eb) === 9 ? 8 : 5, 'duel', 0.7)
     }
   }
 
@@ -201,7 +201,7 @@ export function createSim({ seed = 1 } = {}) {
     p.jam = null
     foe.jam = { kind, from: sim.song, until }
     sim.emit('skill', { id: p.id, kind, bounced })
-    hurt(foe.id, bounced ? 9 : 5, 'skill', 0.8)
+    hurt(foe.id, bounced ? 8 : 4, 'skill', 0.8)
   }
 
   sim.update = (inputs) => {

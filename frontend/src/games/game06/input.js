@@ -13,7 +13,7 @@ export function createRhythmInput(bindings, options) {
   const base = createInput(bindings, options)
   let frame = 0
   let last = 0
-  let clock = 0 // 目前這一步對應的實際時間（毫秒）
+  let clock = 0 // 這一步執行前的樂曲時間所對應的實際時間（毫秒）
 
   return {
     ...base,
@@ -29,7 +29,7 @@ export function createRhythmInput(bindings, options) {
       const out = base.read()
       out.forEach((p, i) => {
         for (const k in stamps[i]) {
-          if (p[`${k}Press`]) p[`${k}At`] = Math.max(-0.05, Math.min(0.05, (stamps[i][k] - clock) / 1000))
+          if (p[`${k}Press`]) p[`${k}At`] = Math.max(-0.06, Math.min(0.06, (stamps[i][k] - clock) / 1000 - STEP))
           delete stamps[i][k]
         }
       })
