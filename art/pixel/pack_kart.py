@@ -18,7 +18,7 @@ for n,fs in G.items():
     D=[load(f) for f in fs]
     if n[:4] in('road','gras','wall'):
         c=D[0][0]; p=pal(c.reshape(-1,3),20); Image.fromarray(b(quant(c,p))).save(f'{out}/{n}.png',optimize=True); continue
-    p=pal(np.concatenate([c[a] for c,a in D]),44 if n[:4]=='kart' else 28)
+    p=pal(np.concatenate([c[a] for c,a in D]),44 if n[:4] in('kart','flyA','flyB') else 28)
     if n[:4]=='face':
         c,a=D[0]; o=np.zeros((*a.shape,4)); o[a,:3]=quant(c,p)[a]; o[a,3]=1; Image.fromarray(b(o)).save(f'{out}/{n}.png',optimize=True); continue
     for k,(c,a) in enumerate(D):
@@ -27,7 +27,7 @@ for n,fs in G.items():
 META={}
 for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'kart_rig.py')):
     for m in re.finditer(r"'(\w+)':\((\d+),(\d+),(-?\d+),(\d+),",l): META[m[1]]=(int(m[4]),int(m[5]))
-for i in range(4): META[f'kart{i}']=(30,42); META[f'seg{i}']=(16,42)
+for i in range(4): META[f'kart{i}']=(30,42); META[f'seg{i}']=(16,42); META[f'flyA{i}']=META[f'flyB{i}']=(46,42)
 SW=2048; x=y=row=0; pos=[]
 items.sort(key=lambda i:-i[2].shape[0])
 for it in items:

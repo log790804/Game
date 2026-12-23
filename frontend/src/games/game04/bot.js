@@ -1,5 +1,5 @@
 // 電腦駕駛：看前方彎道選路線，會甩尾、閃障礙、撿道具。電腦車與單人練習對手共用。
-import { place, gapS, curveAt } from './track.js'
+import { place, gapS, curveAt, isleAt } from './track.js'
 
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -39,6 +39,9 @@ export function think(sim, k, level, st) {
       d = clamp(o.d + side * size, -w + 1, w - 1)
     }
   }
+  // 分隔島：提早選一邊走
+  const isle = Math.max(isleAt(t, k.s + 6), isleAt(t, k.s + 22), isleAt(t, k.s + 38))
+  if (isle > 0.1 && Math.abs(d) < isle + 2.6) d = (Math.sign(Math.abs(k.d) > 0.5 ? k.d : d) || 1) * (isle + 2.8)
   const wobble = Math.sin(sim.time * 1.3 + k.id * 2) * (1 - level) * 1.6
   const p = place(t, k.s + 6 + v * 0.42, clamp(d + wobble, -w + 1, w - 1))
   const diff = wrapA(Math.atan2(p.z - k.z, p.x - k.x) - k.a)
@@ -53,7 +56,7 @@ export function think(sim, k, level, st) {
     inp.x = Math.sign(near)
     inp.drift = true
   }
-  if (k.ramped && !k.trick && k.airT > 0.2 && level > 0.5) inp.driftPress = true
+  if (k.ramped && k.trickCd <= 0 && k.trick < (level > 0.75 ? 2 : 1) && k.airT > 0.2 && level > 0.5) inp.driftPress = true
 
   // 道具：拿到後等一小段時間再用
   if (k.item) {

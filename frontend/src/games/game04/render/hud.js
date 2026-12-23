@@ -11,18 +11,19 @@ export function createHud() {
   const g = cv.getContext('2d')
   const floats = []
   const splats = [[], []]
+  const banners = [null, null]
   let map = null
   let W = 2
   let H = 2
 
-  const text = (t, x, y, color, size = 14, align = 0.5) => { const w = word(t, color, size); g.drawImage(w.c, Math.round(x - w.w * align), Math.round(y - w.h / 2), w.w, w.h) }
+  const text = (t, x, y, color, size = 14, align = 0.5) => { const w = word(t, color, size); g.drawImage(w.c, Math.round(x - w.w * align), Math.round(y - w.h / 2), w.w, w.h); return w.w }
   const box = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)) }
 
   // 小地圖只在換賽道時重畫
   function drawMap(track) {
     const minX = Math.min(...track.x)
     const minZ = Math.min(...track.z)
-    const k = 62 / Math.max(Math.max(...track.x) - minX, Math.max(...track.z) - minZ)
+    const k = 84 / Math.max(Math.max(...track.x) - minX, Math.max(...track.z) - minZ)
     const to = (x, z) => [6 + (x - minX) * k, 6 + (z - minZ) * k]
     const w = Math.ceil((Math.max(...track.x) - minX) * k) + 12
     const h = Math.ceil((Math.max(...track.z) - minZ) * k) + 12
@@ -73,7 +74,7 @@ export function createHud() {
       }
     }
     // 道具欄放在外側下角
-    const S = 40
+    const S = 60
     const bx = i ? x0 + w - S - 10 : x0 + 10
     const by = H - S - 12
     const rolling = k.roll > 0
@@ -82,11 +83,11 @@ export function createHud() {
     box(item ? ITEM_COLORS[item] : '#6a4ab0', bx, by, S, S)
     box('#1e1238', bx + 2, by + 2, S - 4, S - 4)
     if (item) {
-      g.drawImage(icon(item), bx + 7, by + 7 - (rolling ? 0 : Math.round(Math.abs(Math.sin(time * 5)) * 3)))
+      g.drawImage(icon(item), bx + 5, by + 5 - (rolling ? 0 : Math.round(Math.abs(Math.sin(time * 5)) * 4)), 50, 50)
       if (!rolling) {
-        text(ITEMS[item], i ? bx + S : bx, by - 13, ITEM_COLORS[item], 13, i ? 1 : 0)
-        box('#ffe9c0', bx + S - 12, by + S - 13, 14, 14)
-        text(i ? '.' : 'F', bx + S - 5, by + S - (i ? 9 : 6), INK, 10)
+        text(ITEMS[item], i ? bx + S : bx, by - 13, ITEM_COLORS[item], 16, i ? 1 : 0)
+        box('#ffe9c0', bx + S - 15, by + S - 16, 18, 18)
+        text(i ? '.' : 'F', bx + S - 6, by + S - (i ? 11 : 7), '#ffffff', 13)
       }
     }
     // 圈數與時速
@@ -109,8 +110,8 @@ export function createHud() {
     const blink = Math.floor(time * 8) % 2
     const near = sim.beetles.filter((b) => b.target === i).map((b) => gapS(sim.track, b.s, k.s)).filter((v) => v > -2).sort((a, b) => a - b)[0]
     if (near !== undefined) {
-      g.drawImage(icon('beetle'), Math.round(cx - 12), H - 58 - (blink ? 2 : 0))
-      text(`${Math.max(0, Math.round(near))} 公尺`, cx, H - 26, blink ? '#ff5a5a' : '#ffe27a', 13)
+      g.drawImage(icon('beetle'), Math.round(cx - 25), H * 0.6 - (blink ? 4 : 0), 50, 50)
+      text(`甲蟲 ${Math.max(0, Math.round(near))} 公尺`, cx, H * 0.6 + 58, blink ? '#ff5a5a' : '#ffe27a', 16)
     }
     if (sim.swap && blink) text('即將互換位置！', cx, H * 0.42, '#5affa8', 18)
     if (k.wrong > 0.6 && blink) text('方向錯了！', cx, H * 0.45, '#ff5a5a', 20)
@@ -121,18 +122,20 @@ export function createHud() {
     canvas: cv,
     resize(w, h) { W = w; H = h; cv.width = w * TEXT_SCALE; cv.height = h * TEXT_SCALE; g.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, 0, 0); g.imageSmoothingEnabled = false },
     // 浮動文字：只出現在該玩家的半邊，新的在下、舊的往上推，最多三行
-    say(i, t, color, { size = 18, ms = 900 } = {}) {
+    say(i, t, color, { size = 18, ms = 900, mark = '' } = {}) {
       if (i > 1) return
       const mine = floats.filter((f) => f.i === i)
       if (mine.length > 2) floats.splice(floats.indexOf(mine[0]), 1)
       mine.forEach((f) => { f.row += 1 })
-      floats.push({ i, t, color, size, row: 0, life: ms / 1000, max: ms / 1000 })
+      floats.push({ i, t, color, size, mark, row: 0, life: ms / 1000, max: ms / 1000 })
     },
+    // 中招橫幅：從外側滑入，附上道具圖示
+    banner(i, name, t, color) { if (i < 2) banners[i] = { name, t, color, life: 1.25 } },
     splat(i) {
       const h = (n) => { const v = Math.sin(n * 127.1 + i * 31.7) * 43758.5; return v - Math.floor(v) }
       splats[i] = Array.from({ length: 26 }, (_, j) => ({ x: 0.06 + h(j) * 0.88, y: 0.2 + h(j + 50) * 0.55, r: j < 8 ? 20 + h(j + 90) * 18 : 4 + h(j + 90) * 8 }))
     },
-    reset() { floats.length = 0 },
+    reset() { floats.length = 0; banners.fill(null) },
     draw(sim, dt, time, calm, live) {
       g.clearRect(0, 0, W, H)
       if (map?.track !== sim.track) drawMap(sim.track)
@@ -146,8 +149,29 @@ export function createHud() {
         f.life -= dt
         if (f.life <= 0) { floats.splice(j, 1); continue }
         const pop = Math.max(0, f.life - f.max + 0.12) * 60
-        text(f.t, hw * (f.i + 0.5), H * 0.42 - f.row * 24 + pop, f.color, f.size)
+        const y = H * 0.47 - f.row * 28 + pop
+        const w = text(f.t, hw * (f.i + 0.5) + (f.mark ? 17 : 0), y, f.color, f.size)
+        if (f.mark) g.drawImage(icon(f.mark), Math.round(hw * (f.i + 0.5) - w / 2 - 17), Math.round(y - 17), 32, 32)
       }
+      banners.forEach((b, i) => {
+        if (!b) return
+        b.life -= dt
+        if (b.life <= 0) { banners[i] = null; return }
+        const slide = Math.max(0, (b.life - 1.1) / 0.15) ** 2 + Math.max(0, (0.15 - b.life) / 0.15) ** 2
+        const x = hw * i + (i ? 1 : -1) * slide * hw
+        const y = Math.round(H * 0.195)
+        const a = Math.max(hw * i, x)
+        const w = Math.min(hw * (i + 1), x + hw) - a
+        if (w <= 0) return
+        box(INK, a, y, w, 50)
+        box(b.color, a, y + 2, w, 3)
+        box(b.color, a, y + 45, w, 3)
+        if (slide > 0.05) return
+        const tw = word(b.t, b.color, 25).w
+        const left = hw * (i + 0.5) - (tw + 56) / 2
+        if (b.name) g.drawImage(icon(b.name), Math.round(left), y, 50, 50)
+        text(b.t, left + 56, y + 25, b.color, 25, 0)
+      })
       box(INK, hw - 2, 0, 4, H)
       if (live) {
         const mx = Math.round(hw - map.w / 2)
@@ -155,7 +179,7 @@ export function createHud() {
         g.drawImage(map.c, mx, my)
         ;[...sim.karts].reverse().forEach((k) => {
           const [x, y] = map.to(k.x, k.z)
-          const r = k.human ? 3 : 2
+          const r = k.human ? 4 : 3
           box(INK, mx + x - r - 1, my + y - r - 1, r * 2 + 2, r * 2 + 2)
           box(KARTS[k.id].main, mx + x - r, my + y - r, r * 2, r * 2)
         })

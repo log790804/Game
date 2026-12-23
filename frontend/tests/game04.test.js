@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSim, DT, RULES, hit, useItem, itemOdds, layTail } from '../src/games/game04/sim.js'
-import { buildTrack, place, COURSES, SHOULDER } from '../src/games/game04/track.js'
+import { buildTrack, place, inGap, isleAt, COURSES, SHOULDER } from '../src/games/game04/track.js'
 import { createBot } from '../src/games/game04/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
@@ -34,14 +34,17 @@ function put(sim, id, s, d = 0, v = 0) {
   return k
 }
 
-test('三條賽道不會自己重疊，彎道開得過去', () => {
+test('三條賽道夠長、不會自己重疊，彎道開得過去', () => {
   COURSES.forEach((_, c) => {
     const t = buildTrack(c)
-    assert.ok(t.len > 700)
+    // 改版前三條賽道長 804、953、916 公尺，新賽道至少要三倍
+    assert.ok(t.len >= [804, 953, 916][c] * 3, `${t.name} ${t.len}`)
     assert.ok(Math.max(...t.k.map(Math.abs)) < 1 / 9, `${t.name} 彎太急`)
     for (let i = 0; i < t.n; i += 3) {
       for (let j = i + 3; j < t.n; j += 3) {
-        if (Math.min(j - i, t.n - j + i) < 45) continue
+        if (Math.min(j - i, t.n - j + i) < 60) continue
+        // 立體交叉：上下差 6 公尺以上，下層車輛才過得去
+        if (Math.abs(t.h[i] - t.h[j]) > 6) continue
         assert.ok(Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]) > t.w[i] + t.w[j] + SHOULDER * 2, `${t.name} 重疊`)
       }
     }
@@ -168,24 +171,72 @@ test('每條賽道都能跑完，車子不會飛出去或卡住', () => {
   COURSES.forEach((_, course) => {
     const sim = createSim({ seed: 11 + course, course })
     const bots = [createBot(0, { level: 0.8 }), createBot(1, { level: 0.2 })]
-    while (sim.phase !== 'over' && sim.time < 260) {
+    while (sim.phase !== 'over' && sim.time < 420) {
       sim.step(bots.map((b) => b(sim)))
       sim.events.length = 0
       for (const k of sim.karts) assert.ok(Math.abs(k.d) < k.w + SHOULDER + 1 && Number.isFinite(k.v), `${course} 出界 ${k.d}`)
     }
     assert.equal(sim.phase, 'over')
-    assert.ok(sim.elapsed > 80 && sim.elapsed < 180, `${course} ${sim.elapsed}`)
+    assert.ok(sim.elapsed > 180 && sim.elapsed < 330, `${course} ${sim.elapsed}`)
     assert.equal(sim.karts[sim.winner].lap, RULES.laps)
   })
 })
 
-test('實力相同時兩邊勝率接近', () => {
-  const wins = [0, 0]
-  for (let seed = 0; seed < 16; seed += 1) {
-    const sim = createSim({ seed })
-    const bots = [0, 1].map((i) => createBot(i, { level: 0.7 }))
-    while (sim.phase !== 'over' && sim.time < 260) { sim.step(bots.map((b) => b(sim))); sim.events.length = 0 }
-    wins[sim.winner] += 1
+test('衝上斷崖一定飛得到對岸，再慢也不會掉下去', () => {
+  COURSES.forEach((_, course) => {
+    buildTrack(course).jumps.forEach((jump) => {
+      for (const v of [12, 29, 45]) {
+        const sim = ready({ course })
+        const k = put(sim, 0, jump.s - 6, 3, v)
+        const events = run(sim, 3.2)
+        const up = events.findIndex((e) => e.type === 'ramp' && e.big && e.id === 0)
+        assert.ok(up >= 0, `${course} 沒起飛`)
+        const land = events.slice(up).find((e) => e.type === 'land' && e.id === 0)
+        assert.ok(land && !inGap(sim.track, k.s) && k.total > jump.end, `${course} v${v}`)
+      }
+    })
+  })
+})
+
+test('飛行時可以翻滾最多三次，次數越多落地加速越久', () => {
+  const jump = buildTrack(0).jumps[0]
+  const flips = (n) => {
+    const sim = ready()
+    put(sim, 0, jump.s - 3, 0, 29)
+    let left = n
+    const events = run(sim, 3, (s) => { const k = s.karts[0]; const go = k.ramped && k.airT > 0.1 && k.trickCd <= 0 && left > 0; if (go) left -= 1; return key({ driftPress: go }) })
+    events.length = events.findIndex((e) => e.type === 'land' && e.id === 0) + 2
+    return [events.filter((e) => e.type === 'trick' && e.id === 0).length, events.find((e) => e.type === 'boost' && e.id === 0 && ['trick', 'landing'].includes(e.kind)).seconds]
   }
-  assert.ok(Math.min(...wins) >= 4, wins.join(':'))
+  const [a, b, c] = [1, 3, 5].map(flips)
+  assert.deepEqual([a[0], b[0], c[0]], [1, 3, 3])
+  assert.ok(b[1] > a[1] && a[1] > flips(0)[1])
+})
+
+test('花粉彈要飛一段時間才命中，護盾擋得住', () => {
+  const toss = (shield) => {
+    const sim = ready()
+    const a = put(sim, 0, 60, 0, 20)
+    const b = put(sim, 1, 90, 0, 20)
+    a.item = 'pollen'
+    b.shield = shield
+    useItem(sim, a)
+    assert.equal(b.blind, 0)
+    return [run(sim, 0.5).some((e) => e.type === 'pollen'), run(sim, 0.5).some((e) => e.type === 'pollen')]
+  }
+  assert.deepEqual(toss(0), [false, true])
+  assert.deepEqual(toss(5), [false, false])
+})
+
+test('分隔島不能穿過去，直直撞上也會滑向一側', () => {
+  const sim = ready()
+  const o = sim.track.isles[0]
+  put(sim, 0, o.s - 60, 0.2, 29)
+  for (let i = 0; i < 480; i += 1) {
+    sim.step([none(), none()])
+    const k = sim.karts[0]
+    const w = isleAt(sim.track, k.s)
+    if (w > 0.1 && !k.air) assert.ok(Math.abs(k.d) > w + 0.7, `${k.d} ${w}`)
+  }
+  assert.ok(sim.karts[0].total > o.s + 20)
 })

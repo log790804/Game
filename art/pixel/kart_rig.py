@@ -72,6 +72,22 @@ def kart(w):
         for i,y in enumerate((-.2,.2)): ribbon(V((-.5,y,1.26)),200,190+i*10,1.0,.16,15,i*1.4,q['c'],spread=1.3,jag=.2,nu=12)
     if w>1:
         for y in (-1,1): sheet(lambda u,v:V((-.42-v*.85,y*(.12+.5*v*(.4+u)),1.12+.42*v*math.sin(u*2.4)+.12*v)),mat(f'wing{w}',TEAM[w]['light'],rough=.25,emit=TEAM[w]['glow'],es=.35),nu=10,nv=14,solid=.02)
+def fly(w,up):
+    # 飛越時從背上張開的蝶翼：up=1 翅膀上揚、車頭抬起；up=0 翅膀下壓
+    q=mats(w); c=TEAM[w]; fm=mat(f'wg{w}',c['main'],rough=.3,emit=c['glow'],es=.5,coat=.6); hm=mat(f'wh{w}',c['light'],rough=.3,emit=c['glow'],es=.7,coat=.6); vein=emi(f'wv{w}',c['light'],4)
+    def body():
+        kart(w)
+        for y in(-1,1):
+            a=D(48 if up else -4)
+            def wing(L,C,sw,z0,m):
+                ch=lambda u:C*(.22+.95*math.sin(math.pi*min(1,.12+u*.86))**.8)*(1 if u<.8 else 1-(u-.8)*1.6)
+                P=lambda u,v:V((-.42+sw*u*L+ch(u)*(v-.5),y*(.12+L*u*math.cos(a+(.25-u*.5))),z0+L*u*math.sin(a+(.25-u*.5))))
+                sheet(P,m,nu=16,nv=10,solid=.05)
+                for v in(.12,.38,.64,.9): tube([P(t/8,.5+(v-.5)*(t/8)) for t in range(9)],lambda t:.045*(1-t)+.012,vein)
+                tube([P(t/12,1) for t in range(13)],.04,q['k']); tube([P(1,t/6) for t in range(7)],.05,q['k'])
+                for t in(.55,.75): ball(P(t,.5),(.11,.05,.11),vein,seg=12)
+            wing(2.25,1.35,.22,1.12,fm); wing(1.5,1.1,-.42,.95,hm)
+    within(T(0,0,.35)@Ry(-15 if up else -3)@T(0,0,-.35),body)
 def seg(w):
     q=mats(w); ball((0,0,.5),(.42,.44,.42),q['m']); lathe([(.4,-.12),(.47,-.06),(.47,.06),(.4,.12)],q['t'],T(0,0,.5)@Ry(90)); ball((-.02,0,.52),(.36,.47,.3),q['l'])
     limb((-.02,0,.84),(-.26,0,1.2),[(0,.13),(.4,.11),(1,.004)],q['t'],n=8)
@@ -150,7 +166,8 @@ def tuft(cols,seed):
 GT=['#1f6a5e','#2f8f6a','#6ac88a','#164a52']; GR=['#7a2a4a','#a83a4a','#f07a4a','#4a1a42']; GB=['#2a4a9a','#3a6ac0','#7ac0ff','#1c2a6a']
 # 名稱:(寬,高,腳底離下緣,每公尺像素,仰角,格數,每格度數,建模)
 OBJ={**{f'kart{w}':(150,142,30,42,20,32,11.25,lambda _,w=w:kart(w)) for w in range(4)},**{f'seg{w}':(56,66,16,42,20,8,45,lambda _,w=w:seg(w)) for w in range(4)},
- 'box':(84,84,22,42,14,6,15,box),'leaf':(44,54,6,42,10,8,45,leaf),'orb':(50,54,8,42,16,1,0,orb),'peel':(72,58,14,42,20,1,0,peel),'beetle':(120,90,26,42,18,8,45,beetle),'snail':(136,120,26,42,14,8,45,snail),'stump':(130,100,30,42,16,1,0,stump),
+ **{f'fly{"BA"[u]}{w}':(230,200,46,42,20,16,22.5,lambda _,w=w,u=u:fly(w,u)) for w in range(4) for u in(0,1)},
+ 'box':(126,126,33,63,14,6,15,box),'leaf':(66,81,9,63,10,8,45,leaf),'orb':(75,81,12,63,16,1,0,orb),'peel':(108,87,21,63,20,1,0,peel),'beetle':(180,135,39,63,18,8,45,beetle),'snail':(170,150,33,53,14,8,45,snail),'stump':(130,100,30,42,16,1,0,stump),
  'treeA':(210,240,14,28,8,1,0,lambda _:tree(['#3aa08a','#23786e','#17505c','#123a50'],3)),'treeB':(210,240,14,28,8,1,0,lambda _:tree(['#ff8a4a','#d84a4a','#8a2a5a','#5a1c4e'],5)),'treeC':(210,240,14,28,8,1,0,lambda _:tree(['#8ac0ff','#4a78d8','#2f4aa8','#232f7a'],8)),
  'shroomA':(180,170,14,30,8,1,0,lambda _:shroom('#d83a9a','#ff9af0',4)),'shroomB':(180,170,14,30,8,1,0,lambda _:shroom('#2a7ae0','#7af0ff',6)),'shroomC':(180,170,14,30,8,1,0,lambda _:shroom('#e0502a','#ffc85a',9)),
  'crysA':(130,130,12,30,8,1,0,lambda _:crys('#2fb8ff','#1f9dff',2)),'crysB':(130,130,12,30,8,1,0,lambda _:crys('#ff7a2a','#ff4a1a',7)),'crysC':(130,130,12,30,8,1,0,lambda _:crys('#c45aff','#a03aff',11)),
@@ -193,7 +210,7 @@ if __name__=='__main__':
             W,H,P,fn=TILE[n]; fn(); cam(W,H,W/P,H/2,0); o=bpy.context.scene.camera; o.location=(P/2,P/2*H/W,20); o.rotation_euler=(0,0,0); [setattr(l.data,'energy',0) for l in bpy.data.objects if l.type=='LIGHT']; light('SUN',(-3,4,6),'#fff0dc',3.4,.1,target=(0,0,0))
             r.filepath=f'{out}/{n}_00.exr'; bpy.ops.render.render(write_still=True); continue
         W,H,foot,ppm,el,fr,st,fn=OBJ[n]; fn(0); bpy.context.view_layer.update(); L=[(o,o.matrix_world.copy()) for o in bpy.context.scene.collection.objects if o.type in('MESH','CURVE')]; cam(W,H,ppm,foot,el)
-        yaw=lambda k:(90-k*st) if st>=0 and n[:4] in('kart','seg0','seg1','seg2','seg3','beet','snai') else -k*st if n[:4]!='face' else 90-st
+        yaw=lambda k:(90-k*st) if st>=0 and n[:4] in('kart','flyA','flyB','seg0','seg1','seg2','seg3','beet','snai') else -k*st if n[:4]!='face' else 90-st
         for k in mine:
             for o,M in L: o.matrix_world=Rz(yaw(k))@M
             r.filepath=f'{out}/{n}_{k:02d}.exr'; bpy.ops.render.render(write_still=True)

@@ -13,7 +13,7 @@ export const THEMES = {
   sunset: { grass: 'grassB', tree: 'treeB', tuft: 'tuftB', shrooms: ['shroomC'], crystal: 'crysB', light: SHROOM, rune: '#ffb04a', fog: '#8a3a62', skyTint: [1.05, 0.74, 0.72], amb: [1.16, 0.94, 0.98], ground: 1.6, roadK: 0.95 }
 }
 export const TIERS = ['#ffffff', '#5ad0ff', '#ffa02a', '#d86aff']
-export const ITEM_COLORS = { mushroom: '#ff5a5a', beetle: '#b05aff', peel: '#ffe04a', bubble: '#6ae0ff', star: '#ffd83a', pollen: '#ffb02a', silk: '#f4fbff', swap: '#5affa8' }
+export const ITEM_COLORS = { mushroom: '#ff5a5a', beetle: '#cf8cff', peel: '#ffe04a', bubble: '#6ae0ff', star: '#ffd83a', pollen: '#ffb02a', silk: '#f4fbff', swap: '#5affa8' }
 
 const INK = '#1a1030'
 export function pixels(w, h, draw) {

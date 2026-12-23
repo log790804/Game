@@ -41,8 +41,8 @@ const game = {
   pad: { drift: [0, 5, 7], item: [2, 4], dash: [3], brake: [1, 6] },
   tips: [
     '轉彎時按住甩尾，輪胎火花會從藍、橘變成紫。顏色越後面，放開後的加速越久。',
-    '「出發」出現前一瞬間按甩尾，可以完美起跑。跳台飛起來時按甩尾做特技，落地會加速。',
-    '跟在前車正後方會吃到氣流而加速，剛好可以趁機咬掉對方的尾巴。',
+    '「出發」出現前一瞬間按甩尾，可以完美起跑。跳台和斷崖飛起來時連按甩尾可以翻滾最多三次，落地加速更久。',
+    '跟在前車正後方會吃到氣流而加速，剛好可以趁機咬掉對方的尾巴。遇到分隔島時，一邊有加速板，另一邊有道具箱。',
     '集滿能量按狂衝，可以撞飛所有人，一次咬走兩節尾巴。甩尾、咬尾巴和命中對手都會集氣。',
     '落後時容易抽到無敵星、蠶絲鉤和互換位置。領先時留著泡泡護盾，可以擋下任何一次攻擊。',
     '看到「甲蟲來襲」時，在身後放香蕉皮就能擋掉它。被花粉糊住時，加速可以更快甩乾淨。'
@@ -69,6 +69,7 @@ const game = {
       scores: [done(a), done(b)],
       rows: [
         row('完成度 %', done),
+        row('最快一圈 秒', (k) => (k.best ? Number(k.best.toFixed(1)) : 0)),
         row('最高時速', (k) => Math.round(k.stats.topSpeed * 4)),
         row('甩尾秒數', (k) => Math.round(k.stats.drift)),
         row('命中次數', (k) => k.stats.hits),
@@ -78,7 +79,7 @@ const game = {
     }
   },
   onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin }) {
-    const mine = e.id < 2
+    const mine = e.id < 2 || (e.type === 'item' && e.target >= 0 && e.target < 2)
     // 電腦車的聲音只留下重要的，避免蓋過玩家
     if (!mine && !['hit', 'pop', 'bump', 'bite', 'final', 'over', 'swap'].includes(e.type)) return
     switch (e.type) {
@@ -98,25 +99,34 @@ const game = {
         rumble(e.id, 0.4, 160)
         break
       case 'dash': s.superStart(); s.bigSwing(); cutin(e.id, '毛蟲狂衝'); rumble(e.id, 0.9, 400); break
-      case 'ramp': s.doubleJump(); break
-      case 'trick': s.item(); break
-      case 'land': s.land(); break
+      case 'ramp':
+        s.doubleJump()
+        audio.hiss({ t: e.seconds, v: 0.2, f: 500, to: 1600, q: 1.2 })
+        if (e.big) { s.bigSwing(); audio.tone({ f: 300, to: 1100, t: 0.6, type: 'triangle', v: 0.14 }) }
+        rumble(e.id, 0.5, 200)
+        break
+      case 'trick': s.item(); audio.tone({ f: 500 + e.n * 200, to: 1100 + e.n * 250, t: 0.22, type: 'square', v: 0.09 }); break
+      case 'land': s.land(); if (e.big) { s.hit(0.5); rumble(e.id, 0.8, 220) } break
       case 'box': if (e.got) { for (let i = 0; i < 6; i += 1) audio.tone({ f: 500 + (i % 3) * 180, t: 0.06, type: 'square', v: 0.05, at: i * 0.12 }) } break
       case 'ready': s.item(); break
       case 'leaf': audio.tone({ f: e.big ? 880 : 1180, to: e.big ? 1320 : 1480, t: 0.08, type: 'triangle', v: 0.12 }); break
       case 'item':
         if (e.item === 'beetle') { audio.tone({ f: 180, to: 480, t: 0.4, type: 'sawtooth', v: 0.14 }); if (e.target >= 0 && e.target < 2) rumble(e.target, 0.3, 300) }
-        if (e.item === 'silk') s.swing()
+        if (e.item === 'mushroom') s.bigSwing()
+        if (e.item === 'pollen') { s.swing(); audio.tone({ f: 900, to: 300, t: 0.8, type: 'triangle', v: 0.12 }) }
+        if (e.item === 'silk') { s.swing(); audio.hiss({ t: 0.3, v: 0.25, f: 2600, to: 900, q: 5 }) }
         if (e.item === 'peel') s.grab()
         if (e.item === 'bubble') s.jump()
         if (e.item === 'star') s.full()
         if (e.item === 'swap') audio.tone({ f: 300, to: 1500, t: 0.9, type: 'square', v: 0.1 })
         break
       case 'swap': s.parry(); s.boom(); break
-      case 'pollen': audio.hiss({ t: 0.3, v: 0.4, f: 700, to: 200, type: 'lowpass' }); break
+      case 'snare': s.grab(); rumble(e.id, 0.6, 250); break
+      case 'pollen': s.hit(0.5); rumble(e.id, 0.8, 300); audio.hiss({ t: 0.3, v: 0.4, f: 700, to: 200, type: 'lowpass' }); break
       case 'hit':
         s.hit(mine ? 0.85 : 0.35)
-        if (mine) { s.fall(); rumble(e.id, 1, 350) }
+        if (e.kind === 'beetle') s.boom()
+        if (mine) { s.fall(); rumble(e.id, 1, 350); slowMo(0.25, 0.14) }
         break
       case 'block': s.guard(); break
       case 'pop': s.hit(0.3); break
