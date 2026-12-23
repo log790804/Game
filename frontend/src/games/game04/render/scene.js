@@ -225,14 +225,14 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   // ---- 事件特效 ----
   const FX = {
     boost(e) {
-      const c = { mini1: TIERS[1], mini2: TIERS[2], mini3: TIERS[3], draft: '#b8f0ff', trick: '#5affa8' }[e.kind] ?? '#ffd45a'
+      const c = { mini1: TIERS[1], mini2: TIERS[2], mini3: TIERS[3], draft: '#b8f0ff', trick: '#5affa8', recover: '#5affa8', dodge: '#8af0ff' }[e.kind] ?? '#ffd45a'
       ring(e.x, e.y + 0.6, e.z, 3, c, 0.3, false)
       burst(e.x, e.y + 0.4, e.z, 16, 9, ['#ffffff', c, c, '#4a2a6a'])
       ground(e, 'ring', 0.8, c, 0.3)
       if (e.kind === 'mushroom' || e.kind === 'mini3') { play('boom', e.x, e.y + 0.7, e.z, { life: 0.42, size: 0.62, near: -0.6, tie: e.id, back: 1.3 }); if (!calm && e.id < 2) cams[e.id].kick = 1 }
       if (!calm && e.id < 2) cams[e.id].split = 2
-      const t = { mini1: '甩尾加速', mini2: '強力甩尾', mini3: '極限甩尾！', draft: '氣流加速', trick: '特技加速！', landing: '完美落地', launch: '完美起跑！' }[e.kind]
-      if (t) hud.say(e.id, t, c, { size: e.kind === 'mini3' || e.kind === 'launch' ? 22 : 15 })
+      const t = { mini1: '甩尾加速', mini2: '強力甩尾', mini3: '極限甩尾！', draft: '氣流加速', trick: '特技加速！', landing: '完美落地', launch: '完美起跑！', recover: '快速回正！', dodge: '完美閃避！' }[e.kind]
+      if (t) hud.say(e.id, t, c, { size: ['mini3', 'launch', 'recover'].includes(e.kind) ? 22 : e.kind === 'dodge' ? 28 : 15 })
       karts[e.id].view.squash = 0.3
     },
     tier(e) { burst(e.x, e.y + 0.3, e.z, 12, 7, ['#ffffff', TIERS[e.tier], TIERS[e.tier], '#3a2060']); star(e.x, e.y + 0.4, e.z, 1.2, TIERS[e.tier], 0.12) },
@@ -326,11 +326,43 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     },
     pop(e) { play('hex', e.x, e.y + 0.7, e.z, { life: 0.5, size: 0.9 }); ring(e.x, e.y + 0.6, e.z, 3, '#d86aff', 0.3, false); burst(e.x, e.y + 0.6, e.z, 24, 10, ['#ffffff', '#d9a0ff', '#9a5cff', '#4a2a9a']) },
     swap(e, sim) { for (const k of sim.karts.slice(0, 2)) { play('pillar', k.x, k.y, k.z, { life: 0.7, size: 1.3, tint: rgb('#8affc0'), kind: 0, tie: k.id }); play('warp', k.x, k.y + 1, k.z, { life: 0.55, size: 1.2, tie: k.id }); ground(k, 'ring', 1.7, '#5affa8', 0.5) } cams.forEach((c, i) => { c.fresh = true; flash(i, 1, '#5affa8'); if (!calm) c.split = 6; hud.banner(i, 'swap', '位置互換！', '#5affa8') }) },
-    overtake(e) { hud.say(e.id, '超車！', '#ffc83a', { size: 22 }) },
+    // 閃避：車子側翻一圈，留下殘影圈與閃光
+    dodge(e) {
+      Object.assign(karts[e.id].view, { flip: 1, way: Math.random() < 0.5 ? -1 : 1, squash: -0.4 })
+      play('spark', e.x, e.y + 1, e.z, { life: 0.26, size: 1.3, tint: rgb('#8af0ff'), near: -0.6, tie: e.id })
+      ground(e, 'ring', 1.6, '#8af0ff', 0.45)
+      ring(e.x, e.y + 0.9, e.z, 5, '#ffffff', 0.3, false)
+      sparkle(e, 14, 9, ['#ffffff', '#8af0ff', '#ffe27a'])
+      flash(e.id, 0.35, '#8af0ff')
+      if (e.id < 2 && !calm) cams[e.id].kick = 1
+      if (e.by >= 0 && e.by < 2) hud.say(e.by, '被閃掉了！', '#c8b8e8', { size: 18 })
+    },
+    fumble(e) { hud.say(e.id, '太早按了', '#c8b8e8', { size: 15, ms: 600 }) },
+    chain(e) {
+      const c = TIERS[Math.min(3, e.n - 1)]
+      hud.say(e.id, `連甩 ×${e.n}`, c, { size: 18 + Math.min(4, e.n) * 3 })
+      ring(e.x, e.y + 0.6, e.z, 3 + e.n, c, 0.35, false)
+      sparkle(e, 4 + e.n * 3, 8, ['#ffffff', c])
+    },
+    duel(e) { if (e.on) for (const i of [0, 1]) { hud.say(i, '貼身對決 能量加速！', '#ffc83a', { size: 18, ms: 1300 }); flash(i, 0.25, '#ffc83a') } },
+    overtake(e) {
+      hud.say(e.id, e.last ? '逆轉！' : '超車！', '#ffc83a', { size: e.last ? 32 : 24 })
+      hud.say(1 - e.id, '被超車了！', '#ff7a5a', { size: 18 })
+      play('spark', e.x, e.y + 1, e.z, { life: 0.24, size: 1.1, tint: rgb('#ffe27a'), near: -0.6, tie: e.id })
+      sparkle(e, 10, 8, ['#ffffff', '#ffc83a'])
+    },
+    sprint() { for (const i of [0, 1]) hud.banner(i, '', '最後 300 公尺！', '#ffc83a') },
     lap(e) { if (e.id < 2) { hud.banner(e.id, '', `第 ${e.lap}／${RULES.laps} 圈`, '#ffe27a'); hud.say(e.id, `單圈 ${e.time.toFixed(1)} 秒`, '#fff4e0', { size: 18, ms: 1800 }) } },
     mud(e) { burst(e.x, e.y + 0.3, e.z, 14, 6, ['#a07a6a', '#7a544a', '#5a3a3a']) },
     gaugeFull(e) { hud.say(e.id, `按 ${e.id ? '↑' : 'W'} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
-    over(e) { const w = e.winner; if (w < 0) return; for (let i = 0; i < 160; i += 1) emit(goal.x + R(-8, 8), goal.y + R(2, 9), goal.z + R(-8, 8), R(-2, 2), R(0, 6), R(-2, 2), R(1.5, 3), 0.26, [['#ff5a5a'], ['#4aa8ff'], ['#ffc83a'], ['#5affa8']][i % 4], { g: 4, drag: 1 }) }
+    over(e, sim) {
+      const w = e.winner
+      if (w < 0) return
+      const by = Math.max(0, sim.karts[w].total - sim.karts[1 - w].total)
+      hud.banner(w, '', by < 25 ? `驚險獲勝，只差 ${by.toFixed(1)} 公尺！` : `領先 ${Math.round(by)} 公尺！`, '#ffc83a')
+      hud.banner(1 - w, '', by < 25 ? `就差 ${by.toFixed(1)} 公尺…` : '下一場討回來！', '#c8b8e8')
+      for (let i = 0; i < 160; i += 1) emit(goal.x + R(-8, 8), goal.y + R(2, 9), goal.z + R(-8, 8), R(-2, 2), R(0, 6), R(-2, 2), R(1.5, 3), 0.26, [['#ff5a5a'], ['#4aa8ff'], ['#ffc83a'], ['#5affa8']][i % 4], { g: 4, drag: 1 })
+    }
   }
   const goal = { x: 0, y: 0, z: 0 }
 
@@ -509,6 +541,8 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   }
 
   let time = 0
+  let hudWait = 0
+  let hudDt = 0
   let W = 4
   let H = 4
   const api = {
@@ -565,8 +599,15 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       world.update(time)
 
       cams.forEach((c, i) => poseCamera(sim, i, dt, real, time))
-      hud.draw(sim, dt, time, calm, sim.phase !== 'over')
-      hudTex.needsUpdate = true
+      // HUD 整張重畫並上傳很花時間，每秒 45 次就足夠順暢
+      hudWait -= real
+      hudDt += dt
+      if (hudWait <= 0) {
+        hud.draw(sim, hudDt, time, calm, sim.phase !== 'over')
+        hudTex.needsUpdate = true
+        hudWait = Math.max(0, hudWait + 1 / 45)
+        hudDt = 0
+      }
 
       renderer.setRenderTarget(target)
       target.scissorTest = true
@@ -613,6 +654,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       target.setSize(W, H)
       glow.forEach((g) => g.setSize(Math.ceil(W / 4), Math.ceil(H / 4)))
       hud.resize(W, H)
+      hudWait = 0
       pMat.uniforms.top.value = Math.max(6, Math.round(H * 0.03))
       hudTex.dispose()
       post.uniforms.size.value.set(W, H)

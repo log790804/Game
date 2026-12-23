@@ -65,6 +65,11 @@ export function think(sim, k, level, st) {
     const keep = (k.item === 'mushroom' && !straight) || (k.item === 'bubble' && !sim.beetles.some((b) => b.target === k.id) && st.wait > -4)
     if (st.wait <= 0 && !keep) { inp.itemPress = true; st.wait = undefined }
   }
+  // 甲蟲貼上來時小跳閃避；打滑時抓時機回正。等級越高越常成功
+  const bug = sim.beetles.find((b) => b.target === k.id && gapS(t, b.s, k.s) > 0 && gapS(t, b.s, k.s) < 4.2)
+  if (bug && st.bug !== bug) { st.bug = bug; if (!k.air && !k.drift && sim.rnd() < level * 0.5) inp.driftPress = true }
+  if (k.spin > 0.9) st.fix = undefined
+  else if (k.spin > 0 && k.spin < 0.3 && st.fix === undefined) { st.fix = sim.rnd() < level * 0.7; if (st.fix) inp.driftPress = true }
   if (k.gauge >= 100 && Math.abs(far) < 0.022) inp.dashPress = true
   return inp
 }
