@@ -6,7 +6,7 @@
     />
 
     <div class="victory-content" role="dialog" aria-modal="true" aria-label="總結算">
-      <h2 :class="winner">{{ winner === 'draw' ? '兩邊平手' : `${names[winner === 'p1' ? 0 : 1]}獲勝` }}</h2>
+      <h2 :class="winner">{{ winner === 'draw' ? '兩邊平手' : `${names[winner === 'p1' ? 0 : 1]} 獲勝` }}</h2>
       <p class="final-score"><b class="p1">{{ names[0] }} {{ scores[0] }}</b><b class="p2">{{ scores[1] }} {{ names[1] }}</b></p>
       <div class="actions">
         <button ref="actionRef" type="button" class="px-btn primary big" @click="$emit('action')">{{ action }}</button>
