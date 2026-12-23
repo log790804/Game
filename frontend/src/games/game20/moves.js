@@ -16,23 +16,23 @@ export const MOVES = {
 
 export const THROW = { wind: 0.06, live: 0.07, rest: 0.34, reach: 72, tech: 0.2, dmg: 13 }
 
-// special：一格能量；ultimate：三格能量
+// special、air（空中）：一格能量；ultimate：三格能量
 export const FIGHTERS = {
   flame: {
-    name: '阿焰', title: '熱血火拳', tip: '最均衡，衝拳追擊快。', speed: 1, power: 1, tough: 1,
-    special: '烈焰衝拳', ultimate: '炎龍百裂拳', color: '#ff6a3d', glow: '#ffd257'
+    name: '阿焰', title: '熱血火拳', tip: '最均衡，追擊快', speed: 1, power: 1, tough: 1,
+    special: '烈焰衝拳', air: '隕火腳', ultimate: '炎龍百裂拳', color: '#ff6a3d', glow: '#ffd257'
   },
   wind: {
-    name: '小嵐', title: '旋風舞者', tip: '動作最快，連踢能打空中的對手。', speed: 1.14, power: 0.95, tough: 0.97,
-    special: '旋風連踢', ultimate: '青嵐龍捲', color: '#2fc48d', glow: '#b9ffd9'
+    name: '小嵐', title: '旋風舞者', tip: '動作快，擅長空戰', speed: 1.14, power: 0.98, tough: 0.97,
+    special: '旋風連踢', air: '旋風升空', ultimate: '青嵐龍捲', color: '#2fc48d', glow: '#b9ffd9'
   },
   volt: {
-    name: '雷雷', title: '電光射手', tip: '遠距離放電球，貼身時較弱。', speed: 1.02, power: 1.01, tough: 1,
-    special: '奔雷電球', ultimate: '萬雷天光砲', color: '#7a6bff', glow: '#fff27a'
+    name: '雷雷', title: '電光射手', tip: '能遠攻，貼身較弱', speed: 1.02, power: 1.01, tough: 1,
+    special: '奔雷電球', air: '天雷', ultimate: '萬雷天光砲', color: '#7a6bff', glow: '#fff27a'
   },
   rock: {
-    name: '大磐', title: '震地力士', tip: '慢而重，放技能時能硬吃一拳。', speed: 0.88, power: 1.02, tough: 1.04,
-    special: '裂地波', ultimate: '崩山落岩', color: '#d08a3a', glow: '#ffe0a3'
+    name: '大磐', title: '震地力士', tip: '慢而重，能硬吃一拳', speed: 0.88, power: 1, tough: 1.04,
+    special: '裂地波', air: '泰山壓頂', ultimate: '崩山落岩', color: '#d08a3a', glow: '#ffe0a3'
   }
 }
 export const FIGHTER_IDS = Object.keys(FIGHTERS)

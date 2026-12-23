@@ -89,6 +89,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   const beam = quad(1, 2.6, 32, `void main(){ float x = p.x + s.x*.5; float n = fbm(vec2(x*.03 - t*13., p.y*.07)) - .5; float w = s.y*.5*a*(.72 + n*.35); w *= smoothstep(0., 16., x + 6.);
     float d = abs(p.y + n*6.)/max(w, .01); if (d > 1.) discard; d += bayer(gl_FragCoord.xy)*.12; float st = step(.72, vnoise(vec2(x*.05 - t*24., floor(p.y/2.)*.7)));
     vec3 k = d < .2 ? vec3(1.) : d < .44 ? vec3(1.,.95,.48) : d < .74 ? vec3(.66,.44,1.) : vec3(.36,.18,.78); k = mix(k, vec3(1.), st*.45*step(d, .85)); gl_FragColor = vec4(k*.96, .85); }`)
+  // 天雷落點
+  const aims = [0, 1].map(() => { const m = quad(2, 0.5, 13, 'void main(){ float d = length(p/s)*2.; float q = 1. - t; if (d > 1.) discard; float k = d > .84 ? 1. : abs(d - q) < .1 ? .95 : .3; gl_FragColor = vec4(c*k, k); }'); colour(m, '#fff27a'); return m })
+  // 炸彈：t 是引信剩餘比例，a 是發紅程度，o.x 是滾動角度
+  const bomb = quad(1.4, 1.4, 24, `void main(){ vec2 q = floor(p) + .5; float r = length(q); float R = 19.; if (r > R) { gl_FragColor = vec4(0.); discard; }
+    vec2 n = q/R; float l = n.x*-.45 + n.y*.7 + sqrt(max(0., 1. - dot(n, n)))*.55; vec3 k = l > .82 ? vec3(.62,.60,.86) : l > .5 ? vec3(.30,.27,.50) : l > .1 ? vec3(.17,.14,.32) : vec3(.09,.07,.19);
+    vec2 w = mat2(cos(o.x), sin(o.x), -sin(o.x), cos(o.x))*q; if (abs(w.y) < 3.) k = l > .4 ? vec3(1.,.72,.25) : vec3(.72,.34,.16); if (length(w - vec2(0., 17.)) < 5.) k = vec3(.85,.75,.6);
+    if (length(q - vec2(-7., 9.)) < 2.6) k = vec3(1.); k = mix(k, vec3(1.,.25,.12), a); if (r > R - 1.6) k = mix(vec3(.05,.02,.10), c, .85); gl_FragColor = vec4(k, 1.); }`)
+  // 炸彈的落點與影子，還在畫面外時就先看得到
+  const shade = quad(1.8, 0.4, 13, 'void main(){ float d = length(p/s)*2.; if (d > 1.) discard; float k = d > .78 ? .95 : .45*a; gl_FragColor = vec4(mix(vec3(.05,.02,.1), c, step(.78, d))*k, k); }')
+  colour(shade, '#ff8a2a')
+  let roll = 0
   // 裂地與落岩：從地面竄起的尖岩
   const spikes = Array.from({ length: 16 }, () => ({ life: 0, max: 1, m: quad(1, 1, 14, `void main(){ vec2 q = floor(p); float u = q.y/s.y + .5; float j = (vnoise(vec2(q.y*.16, t)) - .5)*.35; float w = (1. - u)*(.86 + j) + .03; float x = q.x/(s.x*.5); if (abs(x) > w || u > a) discard;
     float e = abs(x)/w; float f = x/w + (vnoise(q*.12 + t) - .5)*.8; vec3 k = f < -.25 ? vec3(1.,.86,.55) : f < .2 ? vec3(.80,.52,.24) : vec3(.42,.24,.26); if (vnoise(vec2(q.x*.3 + t, q.y*.1)) > .74) k = vec3(1.,.82,.30);
@@ -205,7 +216,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         callout('完美格擋！', fxX, 3, '#5fe6ff', 24)
         stage.focus(X, 1.9, 0.35, 0.78); stage.flash(0.35, '#c8fbff'); stage.shake(0.3); stage.split(3); arena.cheer(0.8)
         break
-      case 'reflect': callout('反彈！', X, Y + 1.4, '#d9a0ff'); break
+      case 'reflect': fx.star(X, Y, 1.5, 'ice', { n: 14, life: 0.25 }); fx.ring(X, Y, 2.4, 'ice', { life: 0.3 }); callout('反彈！', X, Y + 1.4, '#d9a0ff'); break
       case 'clash': fx.star(X, Y, 1.8, 'white', { n: 16, life: 0.26 }); fx.ring(X, Y, 2.8, 'gold', { life: 0.35 }); fx.sparks(X, Y, 24, 'gold', { speed: 15 }); callout('鏘！', X, Y + 1.5, '#ffb02a', 24); stage.shake(0.4); stage.split(3); break
       case 'duel':
         fx.star(X, Y, 2.4, 'white', { n: 18, life: 0.3 })
@@ -234,6 +245,41 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         stage.shake(0.45); arena.cheer(0.4)
         break
       case 'special': fx.ring(fxX, 0.05, 2.2, kind, { squash: 0.3, life: 0.35, thick: 5 }); fx.glow(fxX, fxY + 1, 2.2, kind, { life: 0.3, light: 1.2 }); break
+      case 'airSkill': fx.ring(fxX, fxY + 1, 1.8, kind, { life: 0.25, thick: 4 }); fx.glow(fxX, fxY + 1, 2, kind, { life: 0.25, light: 1.1 }); if (e.kind !== 'volt') fx.puff(fxX, fxY, 0.3, 'dust', { life: 0.3 }); break
+      case 'blast':
+        if (e.kind === 'flame') {
+          fx.star(X, 0.4, 1.6, 'fire', { n: 13, life: 0.24 }); fx.ring(X, 0.1, 3, 'fire', { squash: 0.3, life: 0.35, thick: 5 }); fx.crack(X, 0.02, 2.6, 'fire')
+          for (let i = 0; i < 12; i += 1) fx.puff(X + fx.R(-1.3, 1.3), fx.R(0.1, 0.7), fx.R(0.18, 0.4), 'fire', { vy: 2, life: fx.R(0.25, 0.5) })
+        } else if (e.kind === 'volt') {
+          for (let i = 0; i < 4; i += 1) fx.bolt(X + fx.R(-0.8, 0.8), 9, X, 0.1, i ? '#d9a0ff' : '#ffffff', { w: i ? 2 : 6, life: 0.16 + i * 0.04 })
+          fx.pillar(X, 0, 9, 1.1, PI / 2, ELEM.volt, 0.24); fx.star(X, 0.2, 1.6, ELEM.volt, { n: 12 }); fx.ring(X, 0.1, 2.8, ELEM.volt, { squash: 0.3, life: 0.3 }); fx.crack(X, 0.02, 2.4, ELEM.volt); stage.flash(0.2, '#f0e0ff')
+        } else {
+          fx.star(X, 0.2, 1.8, 'gold', { n: 14 }); fx.crack(X, 0.02, 5, 'gold'); fx.ring(X, 0.1, 4.6, 'gold', { squash: 0.24, life: 0.4, thick: 6 }); fx.dust(X, 0, 14, 1.6)
+          for (const s of [-1, 1]) for (let i = 1; i <= 2; i += 1) spike(X + s * i * 1.05, 1.3 - i * 0.25, -s * 0.2)
+          stage.split(2)
+        }
+        stage.shake(0.4)
+        break
+      case 'burst':
+        fx.ring(X, Y, 5, 'white', { life: 0.35, thick: 6 }); fx.ring(X, Y, 3.4, team, { life: 0.45, thick: 5 }); fx.star(X, Y, 1.7, team, { n: 18, life: 0.26 });
+        fx.sparks(X, Y, 44, team, { speed: 18, life: 0.5 }); fx.dust(X, 0, 12, 1.6)
+        callout('爆氣！', X, Y + 2.2, TEAM[e.id], 28)
+        m.glow(1, '#ffffff'); stage.flash(0.18); stage.shake(0.5); stage.split(2); stage.focus(X, Math.max(1.8, Y), 0.2, 0.84); arena.cheer(0.9)
+        break
+      case 'bombDrop': arena.cheer(0.5); break
+      case 'bombLand': fx.dust(X, 0, 5, 0.8); stage.shake(0.05); break
+      case 'bombHit':
+        fx.star(X, Y, 1.4, HUE[e.id] ?? 'white', { n: 12, life: 0.18 }); fx.ring(X, Y, 2, HUE[e.id] ?? 'white', { life: 0.25 }); fx.sparks(X, Y, 18, 'gold', { speed: 13, life: 0.3 })
+        if (e.rally > 1) callout(`${e.rally} 回合`, X, Y + 1.5, '#ffd45a', 18 + Math.min(12, e.rally * 2))
+        stage.shake(0.16 + Math.min(0.3, e.rally * 0.04)); arena.cheer(0.15 + e.rally * 0.08)
+        break
+      case 'boom':
+        fx.star(X, Y + 0.4, 3, 'fire', { n: 18, life: 0.32 }); fx.glow(X, Y + 0.4, 4.5, 'fire', { life: 0.5, power: 1, light: 2.2 }); fx.ring(X, Y + 0.4, 5.5, 'fire', { life: 0.4, thick: 7 }); fx.ring(X, Y + 0.4, 3.6, 'white', { life: 0.28, thick: 4 })
+        for (let i = 0; i < 22; i += 1) fx.puff(X + fx.R(-1.6, 1.6), Y + fx.R(-0.2, 2), fx.R(0.25, 0.6), i % 3 ? 'fire' : 'dust', { vy: fx.R(1, 3), life: fx.R(0.35, 0.8) })
+        fx.sparks(X, Y + 0.4, 46, 'fire', { speed: 19, life: 0.6, size: 3 }); fx.crack(X, 0.02, 5, 'fire'); fx.dust(X, 0, 14, 1.8)
+        callout('轟！', X, Y + 3, '#ff5a3a', 34)
+        stage.flash(0.55, '#ffe0a0'); stage.shake(0.9); stage.split(3.5); arena.cheer(1)
+        break
       case 'noGauge': fx.puff(fxX + f.face * 0.5, fxY + 1.5, 0.14, 'dust'); break
       case 'ultimate':
         fx.star(fxX, fxY + 1.1, 2.6, kind, { n: 18, life: 0.45 })
@@ -283,6 +329,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       if (f.state === 'air' && Math.hypot(f.vx, f.vy) > 420 && ticks % 2) fx.puff(x, y + 1, fx.R(0.08, 0.16), 'dust', { life: 0.32 })
       if (f.hp > 0 && f.hp <= 25 && ticks % 26 === 0) fx.puff(x + f.face * 0.2, y + 2.1, 0.12, 'dust', { vy: 1.4, life: 0.5 })
       if (f.walk && f.ground && ticks % 14 === 0) fx.puff(x, 0.05, 0.08, 'dust', { life: 0.25 })
+      if (f.state === 'airSkill' && !f.stage) {
+        stage.light(x, y + 1, FIGHTERS[f.kind].glow, 3, 0.9, 0.05)
+        if (f.kind === 'flame') { for (let i = 0; i < 3; i += 1) fx.dot({ x: x + fx.R(-0.3, 0.3), y: y + fx.R(0.2, 1.4), vx: -f.face * fx.R(2, 8), vy: fx.R(2, 9), life: 0.32, size: 4, ramp: 'fire', glow: 0.5 }); if (ticks % 2) fx.puff(x - f.face * 0.4, y + 1.1, fx.R(0.16, 0.32), 'fire', { life: 0.28 }) }
+        else if (f.kind === 'wind') { if (ticks % 5 === 0) fx.slash(x, y + fx.R(0.7, 1.4), { from: 0, to: 300, r: 1.8, width: 0.5, ramp: c, life: 0.18, facing: f.face, squash: 0.34 }); fx.dot({ x: x + fx.R(-1, 1), y, vx: fx.R(-3, 3), vy: fx.R(-6, -2), life: 0.3, size: 2, streak: 0.05, ramp: c }) }
+        else if (f.kind === 'volt') { if (f.t < 0.34) { fx.gather(x + f.face * 0.5, y + 1.8, c, 1.4, 2); if (ticks % 4 === 0) fx.bolt(f.aim / U + fx.R(-0.7, 0.7), 0.1, f.aim / U + fx.R(-0.7, 0.7), fx.R(0.8, 1.6), '#fff27a', { w: 1, life: 0.08 }) } }
+        else fx.dot({ x: x + fx.R(-0.7, 0.7), y: y + fx.R(0, 2), vy: 10, life: 0.26, size: 3, streak: 0.09, ramp: 'gold' })
+      }
       if (f.state === 'special' || f.state === 'ultimate') {
         const ult = f.state === 'ultimate'
         stage.light(x + f.face * 0.6, y + 1.2, FIGHTERS[f.kind].glow, 3.4, 0.9, 0.05)
@@ -302,6 +355,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       if (s.kind === 'quake' && ticks % 4 === 0) { spike(x, 0.9 + s.t * 1.1, -s.dir * fx.R(0, 0.25)); if (ticks % 8 === 0) chunk(x, s.dir * fx.R(1, 4), fx.R(6, 10)); stage.shake(0.07) }
     }
     if (sim.duel) { const x = sim.duel.x / U; if (ticks % 3 === 0) fx.sparks(x, 1.4, 3, ticks % 2 ? 'fire' : 'ice', { speed: 12, life: 0.25 }); stage.light(x, 1.4, '#ffe27a', 3.4, 1, 0.03) }
+    if (sim.bomb) {
+      const b = sim.bomb
+      const a = roll + PI / 2
+      fx.dot({ x: b.x / U + Math.cos(a) * 0.55, y: b.y / U + 0.5 + Math.sin(a) * 0.55, vx: fx.R(-3, 3), vy: fx.R(1, 5), life: 0.25, size: 3, ramp: 'fire', glow: 0.8 })
+      if (b.by >= 0) fx.dot({ x: b.x / U, y: b.y / U + 0.5 + fx.R(-0.3, 0.3), vx: -b.vx / U * 0.2, life: 0.3, size: 4, ramp: HUE[b.by], glow: 0.5 })
+      stage.light(b.x / U, b.y / U + 0.6, '#ff9a3a', 2.6, 0.9, 0.03)
+    }
     if (sim.item && ticks % 3 === 0) fx.dot({ x: sim.item.x / U + fx.R(-0.4, 0.4), y: sim.item.y / U + fx.R(0.2, 1), vy: fx.R(1, 2.4), life: 0.5, size: 2, ramp: 'gold', glow: 0.6 })
     if (sim.phase === 'ko' && Math.max(...sim.wins) >= RULES.wins && ticks % 2) fx.dot({ x: stage.cam.x + fx.R(-8, 8), y: 7, vx: fx.R(-1, 1), vy: -2.6, sway: 8, life: 3, size: 3, glow: 0, ramp: [fx.pick(['#ffd45a', '#ff4a5a', '#5fe6ff', '#d9a0ff']), '#ffb02a', '#c22a3a', '#3a8cff'] })
   }
@@ -316,12 +376,14 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const act = actors[i]
       act.hidden = sim.phase === 'select'
       // 被光砲打中的人畫在光束前面，才看得清楚
-      act.front = beamOf === 1 - i
+      act.front = beamOf === 1 - i || f.state === 'burst'
       act.update(f, sim, step, real, clock, alpha)
       const lift = f.y / U
       marks[i].visible = f.hp > 0 && !act.hidden
       place(marks[i], act.x, 0.02)
       marks[i].scale.set(1.6 / (1 + lift * 0.3), 0.3, 1)
+      aims[i].visible = f.state === 'airSkill' && f.kind === 'volt' && f.t < 0.34
+      if (aims[i].visible) { aims[i].material.uniforms.t.value = f.t / 0.34; place(aims[i], f.aim / U, 0.02) }
       const guard = f.state === 'guard' || f.state === 'block'
       shields[i].visible = guard
       guardHit[i] = Math.max(0, guardHit[i] - dt * 6)
@@ -371,6 +433,18 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       c.s.u.alpha.value = Math.min(1, c.life * 3)
       c.s.show(c.life > 0).at(c.x, c.y)
     }
+    const bo = sim.bomb
+    bomb.visible = shade.visible = !!bo
+    if (bo) {
+      roll -= (bo.vx / U / 0.48) * step
+      const u = bomb.material.uniforms
+      place(shade, lerp(bo.px ?? bo.x, bo.x, alpha) / U, 0.02)
+      const hurry = bo.fuse < 2 ? 22 : bo.fuse < 4 ? 11 : 5
+      u.a.value = Math.sin(clock * hurry) > 0.55 ? 0.75 : 0
+      u.o.value.set(roll, 0)
+      colour(bomb, bo.by >= 0 ? TEAM[bo.by] : '#ffe27a')
+      place(bomb, lerp(bo.px ?? bo.x, bo.x, alpha) / U, lerp(bo.py ?? bo.y, bo.y, alpha) / U + 0.46)
+    }
     const bf = beamOf >= 0 ? sim.fighters[beamOf] : null
     const firing = !!bf && bf.state === 'ultimate' && bf.t < 1.2
     const caster = firing ? bf : sim.fighters.find((f) => f.kind === 'volt' && f.state === 'ultimate' && f.t < 0.2)
@@ -416,7 +490,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const pick = sim.phase === 'select'
     const dist = Math.abs(actors[0].x - actors[1].x)
     const high = Math.max(actors[0].y, actors[1].y)
-    let view = pick ? 300 : Math.max(270, ((dist + 5.2) / asp) * 40, (high + 4.4) * 40)
+    let view = pick ? 300 : Math.max(270, ((dist + 5.2) / asp) * 40, (high * 1.2 + 4.8) * 40)
     let tx = (actors[0].x + actors[1].x) / 2
     // 腳底固定在畫面下方約兩成的位置，不被能量格擋住
     let ty = view / 80 - (pick ? 3.4 : view * 0.0047)

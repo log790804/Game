@@ -215,3 +215,100 @@ test('電腦對打：不會卡死、不出界，左右兩邊公平', () => {
   }
   assert.ok(Math.abs(wins[0] - wins[1]) < 34, `勝場 ${wins}`)
 })
+
+test('空中技能：四位角色都能命中，用一格能量，落地後恢復行動', () => {
+  for (const kind of FIGHTER_IDS) {
+    const { sim, a, b } = ready({ gap: kind === 'flame' ? 190 : 110, kinds: [kind, 'flame'] })
+    a.gauge = 100
+    const ev = run(sim, 1.8, { 0: { jumpPress: true }, 0.2: { skillPress: true } })
+    const used = ev.filter((e) => e.type === 'airSkill')
+    assert.equal(used.length, 1, kind)
+    if (kind !== 'wind') assert.ok(b.hp < 100, `${kind} 應該打得到人`)
+    assert.ok(a.ground && a.state === 'free' && a.armor === 0, kind)
+  }
+  // 旋風升空往上捲，用來接昇拳
+  const { sim, a, b } = ready({ kinds: ['wind', 'flame'], gap: 80 })
+  a.gauge = 100
+  const ev = run(sim, 1.2, { 0: { attackPress: true, down: true }, 0.22: { skillPress: true } })
+  assert.ok(ev.some((e) => e.type === 'hit' && e.move === 'airSkill'))
+  assert.ok(b.hp < 90)
+})
+
+test('沒有能量時空中技能放不出來', () => {
+  const { sim, a } = ready()
+  a.gauge = 99
+  const ev = types(run(sim, 0.5, { 0: { jumpPress: true }, 0.2: { skillPress: true } }))
+  assert.ok(ev.includes('noGauge') && !ev.includes('airSkill'))
+})
+
+test('天雷鎖定施放當下的位置，走開就躲得掉', () => {
+  const { sim, a, b } = ready({ kinds: ['volt', 'flame'], gap: 200 })
+  a.gauge = 100
+  run(sim, 1, { 0: { jumpPress: true }, 0.2: { skillPress: true } }, {}, [{}, { x: 1 }])
+  assert.equal(b.hp, 100)
+})
+
+test('爆氣脫身：被連打時才能用，震開對手，每局一次', () => {
+  const { sim, a, b } = ready()
+  b.gauge = 300
+  const ev = run(sim, 0.6, { 0: F, 0.2: F }, { 0.13: { skillPress: true } })
+  assert.equal(ev.filter((e) => e.type === 'burst').length, 1)
+  assert.ok(a.x < -80 && b.gauge < 260)
+  assert.equal(b.burst, false)
+  a.x = b.x - 80
+  run(sim, 0.3)
+  const again = run(sim, 0.5, { 0: F, 0.2: F }, { 0.13: { skillPress: true } })
+  assert.ok(!types(again).includes('burst'))
+})
+
+test('被完美格擋而僵住、或正在吃奧義時不能爆氣', () => {
+  const { sim, a } = ready()
+  a.gauge = 300
+  const ev = run(sim, 0.6, { 0: F, 0.35: { skillPress: true } }, { 0: { downPress: true, down: true } }, [{}, { down: true }])
+  assert.ok(types(ev).includes('parry') && !types(ev).includes('burst'))
+  const c = ready({ kinds: ['flame', 'volt'] })
+  c.a.gauge = 300
+  c.b.gauge = 100
+  const press = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [1 + i * 0.05, { skillPress: true }]))
+  assert.ok(!types(run(c.sim, 2, { 0: { down: true, downPress: true, skillPress: true } }, press)).includes('burst'))
+})
+
+test('炸彈：打向對手會爆，對手能打回來或完美格擋，越打越快', () => {
+  const setup = () => { const r = ready({ gap: 400 }); r.sim.dropBomb(-120); r.sim.bomb.y = 0; return r }
+  const one = setup()
+  const ev = run(one.sim, 1.5, { 0: G })
+  assert.ok(types(ev).includes('bombHit') && types(ev).includes('boom'))
+  assert.ok(one.b.hp < 90 && one.a.hp === 100)
+  assert.equal(one.a.stats.bombs, 1)
+
+  const two = setup()
+  let back = false
+  let first = 0
+  for (let i = 0; i < 240 && two.sim.bomb; i += 1) {
+    const b = two.sim.bomb
+    const swing = !back && b.by === 0 && two.b.x - b.x < 190
+    if (swing) { back = true; first = Math.abs(b.vx) }
+    two.sim.step([i === 0 ? G : {}, swing ? G : {}])
+    if (b.by === 1) { assert.ok(b.vx < 0 && Math.abs(b.vx) > first); break }
+  }
+  assert.equal(two.sim.bomb?.by, 1)
+
+  const three = setup()
+  let down = false
+  for (let i = 0; i < 240 && three.sim.bomb?.by !== 1; i += 1) {
+    const near = three.sim.bomb && three.sim.bomb.by === 0 && three.b.x - three.sim.bomb.x < 95
+    three.sim.step([i === 0 ? G : {}, near ? { down: true, downPress: !down } : {}])
+    down ||= near
+  }
+  assert.equal(three.sim.bomb?.by, 1)
+  assert.equal(three.b.hp, 100)
+})
+
+test('炸彈沒人碰也會在引信燒完時爆炸，兩人站得一樣近就一樣痛', () => {
+  const { sim, a, b } = ready({ gap: 160, kinds: ['flame', 'flame'] })
+  sim.dropBomb(0)
+  run(sim, 9.5)
+  assert.equal(sim.bomb, null)
+  assert.ok(a.hp < 100)
+  assert.equal(a.hp, b.hp)
+})

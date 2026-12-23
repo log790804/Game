@@ -39,6 +39,15 @@ function ultimateFrame(f) {
   return t < 0.17 ? spread(t, 0, 0.17, 0, 2) : t < 0.2 ? 3 : t < 1.3 ? 4 + (Math.floor((t - 0.2) * 16) % 4) : t < 1.4 ? 8 : 9
 }
 
+// 空中技能沿用現有動作格：火用俯衝、風用連轉、雷用聚氣放電、岩用奧義的落下與砸地
+function airFrame(f) {
+  const { t } = f
+  if (f.kind === 'flame') return f.stage ? ['land', spread(t, 0, 0.26, 0, 3)] : t < 0.1 ? ['dive', spread(t, 0, 0.1, 0, 2)] : ['dive', 3 + (Math.floor(t * 20) % 2)]
+  if (f.kind === 'wind') return t < 0.06 ? ['special', 3] : t < 0.48 ? ['special', 4 + (Math.floor(t * 40) % 8)] : ['fall', 0]
+  if (f.kind === 'volt') return ['special', t < 0.31 ? 1 + (Math.floor(t * 20) % 2) : t < 0.34 ? 3 : t < 0.41 ? 4 : 5]
+  return ['ultimate', f.stage ? (t < 0.08 ? 7 : t < 0.26 ? 8 : 9) : t < 0.16 ? 5 : 6]
+}
+
 // 傳回 [動作名稱, 第幾格]；名稱與素材清單一致。
 // feel：畫面端的記憶。react 是中招後的真實秒數（頓幀時照樣前進），pick 決定打頭或打肚子，big 是踉蹌，out 是剛放開防禦
 export function frameOf(f, sim, clock, land = 0, feel = {}) {
@@ -48,6 +57,8 @@ export function frameOf(f, sim, clock, land = 0, feel = {}) {
     case 'attack': return [f.move, attackFrame(f)]
     case 'special': return ['special', specialFrame(f)]
     case 'ultimate': return ['ultimate', ultimateFrame(f)]
+    case 'airSkill': return airFrame(f)
+    case 'burst': return ['win', 2]
     case 'guard': return t < 0.05 && !feel.blocked ? ['guardIn', t < 0.025 ? 0 : 1] : ['guard', Math.floor(clock * 5) % 2]
     case 'block': return ['block', react < 0.03 ? 0 : t < 0.07 ? 1 : spread(t, 0.07, f.stun, 2, 3)]
     case 'dash': return [f.dashDir === f.face ? 'dash' : 'back', t < 0.03 ? 0 : t < 0.14 ? 1 : t < 0.18 ? 2 : 3]
@@ -156,7 +167,7 @@ export function createFighter(kit, roster, id) {
       const jitter = (frozen && ['hit', 'air', 'block'].includes(f.state)) || f.state === 'clash' ? Math.sin(performance.now() * 0.19) * (0.03 + 0.06 * shake) : 0
       body.u.rot.value = ['hit', 'block', 'dizzy', 'free', 'guard'].includes(f.state) ? -lean : 0
       body.at(api.x + jitter + (f.state === 'hit' ? lean * 0.35 : 0), api.y)
-      body.mesh.renderOrder = api.front ? 32.5 : ['attack', 'special', 'ultimate', 'throw', 'hold'].includes(f.state) ? 23 : 20 + id
+      body.mesh.renderOrder = api.front ? 32.5 : ['attack', 'special', 'airSkill', 'burst', 'ultimate', 'throw', 'hold'].includes(f.state) ? 23 : 20 + id
 
       const D = FIGHTERS[f.kind]
       const pulse = Math.floor(clock * 20) % 2
@@ -167,7 +178,7 @@ export function createFighter(kit, roster, id) {
       else if (f.state === 'rise') body.flash('#ffffff', 0.3 * pulse)
       else body.flash('#ffffff', 0)
       const full = f.gauge >= RULES.gauge
-      const power = f.state === 'special' || f.state === 'ultimate'
+      const power = ['special', 'airSkill', 'burst', 'ultimate'].includes(f.state)
       body.edge(power ? D.glow : f.chili > 0 ? '#ff7a2a' : '#ffe27a', power ? 1 : full || f.chili > 0 ? 0.5 + 0.45 * Math.sin(clock * 12) : 0)
 
       ghostT -= dt
