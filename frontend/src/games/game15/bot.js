@@ -24,6 +24,9 @@ export function createBot(id, { rnd = Math.random, level = 0.6 } = {}) {
     const live = foe.state === 'free' && foe.invul <= 0
     if (live && canSwallow(me, foe) && fd < 8) { const v = 260 * level / (fd + 0.8); if (v > best) { best = v; to = foe; act = 'hunt' } }
     else if (live && fd < 4 && rnd() < level * 0.8 && !canSwallow(foe, me)) { to = foe; act = 'hunt' }
+    const pearl = sim.pearl
+    if (pearl && pearl.by < 0 && dist(pearl) < 10) { const v = 230 * level / (dist(pearl) + 1); if (v > best) { best = v; to = pearl; act = '' } }
+    else if (pearl && pearl.by === foe.id && live && !canSwallow(foe, me) && fd < 9 && 170 * level / (fd + 1) > best) { to = foe; act = 'hunt' }
     if (!to) return { x: rnd() - 0.5, y: rnd() - 0.5 }
     const lead = Math.min(0.35, dist(to) / 14)
     let x = to.x + (to.vx ?? 0) * lead - me.x
@@ -65,6 +68,14 @@ export function createBot(id, { rnd = Math.random, level = 0.6 } = {}) {
       if (me.state === 'hold') o.x = me.facing
       wasPower = false
       hold = 0
+      return o
+    }
+    // 對手咬過來時有機會抓準時機閃開
+    if (foe.state === 'free' && foe.dash > 0.1 && Math.hypot(foe.x - me.x, foe.y - me.y) < 2.4 && me.dash <= 0 && me.stamina >= 1 && rnd() < level * 0.035) {
+      const s = rnd() < 0.5 ? -1 : 1
+      o.x = -foe.ay * s
+      o.y = foe.ax * s
+      o.attackPress = true
       return o
     }
     think -= 1

@@ -79,8 +79,9 @@ test('高一階可以叼住對手並吞下，奪走分數', () => {
   b.score = 1000
   const ev = run(sim, 3, press({ x: 1 }))
   assert.ok(has(ev, 'grab') && has(ev, 'swallow'))
-  assert.equal(b.score, 850)
-  assert.equal(a.score, 200 + 150)
+  // 落後者吞掉領先者：搶走四分之一
+  assert.equal(b.score, 750)
+  assert.equal(a.score, 400 + 250)
   assert.equal(a.stats.swallows, 1)
 })
 
@@ -164,7 +165,7 @@ test('巨鯊會先警告再衝過，咬到人扣分', () => {
   const ev = run(sim, 4)
   assert.ok(ev.findIndex((e) => e.type === 'warn') < ev.findIndex((e) => e.type === 'shark'))
   assert.equal(ev.find((e) => e.type === 'devoured')?.id, 0)
-  assert.equal(a.score, 400)
+  assert.equal(a.score, 200)
 })
 
 test('必殺技：玩家 1 胃口大兩階，玩家 2 電暈附近的對手與魚', () => {
@@ -202,4 +203,93 @@ test('電腦對打 12 場：90 秒結束、數值正常、同種子結果相同'
   }
   for (let s = 1; s <= 12; s += 1) play(s)
   assert.equal(play(5), play(5))
+})
+
+test('完美閃避：對手咬下的瞬間往旁邊衝開，對手撲空發暈，太早衝則沒有效果', () => {
+  const setup = (early) => {
+    const sim = arena()
+    face(sim, 3, 2, 1.9)
+    const [a, b] = sim.players
+    a.invul = b.invul = 0
+    const log = []
+    if (early) { log.push(...run(sim, 0.1, noInput(), press({ y: 1, attackPress: true }))) }
+    log.push(...run(sim, DT, press({ x: 1, attackPress: true }), early ? noInput() : press({ y: 1, attackPress: true })))
+    log.push(...run(sim, 0.1))
+    return { a, b, log }
+  }
+  const good = setup(false)
+  const e = good.log.find((o) => o.type === 'dodge')
+  assert.equal(e?.id, 1)
+  assert.equal(good.b.state, 'free')
+  assert.equal(good.b.stats.dodges, 1)
+  assert.ok(!good.log.some((o) => o.type === 'grab'))
+  assert.ok(!setup(true).log.some((o) => o.type === 'dodge'))
+})
+
+test('衝刺會對準前方 30 度內的獵物，背後的不會', () => {
+  const go = (x, y) => {
+    const sim = arena()
+    const p = sim.players[0]
+    Object.assign(p, { x: 0, y: 0 })
+    Object.assign(sim.players[1], { x: 10, y: 5 })
+    sim.addFish('fry', { x, y, vx: 0, enter: 0 })
+    run(sim, DT, press({ x: 1, attackPress: true }))
+    return p.ay
+  }
+  assert.ok(go(2.4, 0.9) > 0.2)
+  assert.equal(go(-2, 0.5), 0)
+})
+
+test('珍珠：含住會得分，被咬會掉，躲進海葵也會掉', () => {
+  const sim = arena()
+  sim.sharks = []
+  const [a, b] = sim.players
+  sim.left = 76
+  run(sim, DT * 2)
+  assert.ok(sim.pearl)
+  Object.assign(sim.pearl, { lock: 0, y: 0, x: 0 })
+  Object.assign(a, { x: 0, y: 0 })
+  Object.assign(b, { x: 8, y: 3 })
+  run(sim, 1.2)
+  assert.equal(sim.pearl.by, 0)
+  assert.ok(a.score >= 30)
+  face(sim, 1, 1, 1.4)
+  a.invul = b.invul = 0
+  const log = run(sim, 0.2, noInput(), press({ x: -1, attackPress: true }))
+  assert.ok(log.some((o) => o.type === 'pearlDrop' && o.id === 0))
+  Object.assign(sim.pearl, { by: 0 })
+  Object.assign(a, { x: REEFS[0].x, y: REEFS[0].y + 0.3, state: 'free', vx: 0, vy: 0 })
+  run(sim, DT * 2)
+  assert.equal(sim.pearl.by, -1)
+  sim.pearl.left = DT
+  run(sim, DT * 2)
+  assert.equal(sim.pearl, null)
+})
+
+test('四階以上會餓到剛好維持該階，不會自己退化', () => {
+  const sim = arena()
+  const p = sim.players[0]
+  setLevel(p, 4)
+  p.mass = 150
+  run(sim, 20)
+  assert.equal(p.level, 4)
+  assert.ok(Math.abs(p.mass - LEVELS[4].mass) < 0.01)
+})
+
+test('進化震波彈開比自己大的對手，不會彈開獵物', () => {
+  const go = (level) => {
+    const sim = arena()
+    const [a, b] = sim.players
+    setLevel(a, 1)
+    a.mass = LEVELS[2].mass - 0.5
+    setLevel(b, level)
+    Object.assign(a, { x: 0, y: 0 })
+    Object.assign(b, { x: 2.4, y: 0, facing: 1, ax: 1, invul: 0 })
+    sim.addFish('fry', { x: 0.3, y: 0, vx: 0, enter: 0 })
+    const log = run(sim, DT * 2)
+    assert.ok(log.some((e) => e.type === 'level' && e.up))
+    return b.vx
+  }
+  assert.ok(go(3) > 5)
+  assert.ok(go(1) < 1)
 })
