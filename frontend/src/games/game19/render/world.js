@@ -1,5 +1,5 @@
 // 場景：黃昏的浮空玩具島、雲海、遠島與會歡呼的觀眾。
-import { COLORS as C } from './kit'
+import { COLORS as C } from '@/shared/arcade3d/kit'
 
 export function createWorld(kit, scene) {
   const { THREE, part, toon, flat, roundedBox } = kit

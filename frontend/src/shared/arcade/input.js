@@ -1,6 +1,12 @@
 // 雙人輸入：鍵盤用 e.code（實體按鍵位置），中文輸入法或 CapsLock 開著也能玩；
 // 同時支援手把（第一支給玩家 1，第二支給玩家 2；只有一支時給玩家 2）。
-const EMPTY = { x: 0, down: false, jump: false, attack: false, power: false }
+// 所有遊戲共用同一組按鍵，學一次就會
+export const TWO_PLAYER_KEYS = [
+  { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW'], attack: ['KeyF'], power: ['KeyG'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], attack: ['Period', 'Numpad1'], power: ['Slash', 'Numpad2'] }
+]
+
+const EMPTY = { x: 0, y: 0, down: false, jump: false, attack: false, power: false }
 
 export function createInput(bindings, { onBlur } = {}) {
   const held = new Set()
@@ -56,19 +62,23 @@ export function createInput(bindings, { onBlur } = {}) {
           const ay = pad.axes[1] ?? 0
           const btn = (n) => !!pad.buttons[n]?.pressed
           p.x = btn(14) ? -1 : btn(15) ? 1 : Math.abs(ax) > 0.3 ? ax : 0
+          p.y = btn(12) ? 1 : btn(13) ? -1 : Math.abs(ay) > 0.3 ? -ay : 0
           p.down = btn(13) || ay > 0.55
           p.jump = btn(0) || btn(12)
           p.attack = btn(2)
           p.power = btn(1) || btn(3)
         }
         const kx = (any(held, b.right) ? 1 : 0) - (any(held, b.left) ? 1 : 0)
+        const ky = (any(held, b.jump) ? 1 : 0) - (any(held, b.down) ? 1 : 0)
         const prev = padPrev[i]
         const result = {
           x: kx || p.x,
+          y: ky || p.y, // 俯視遊戲用：上為正
           down: any(held, b.down) || p.down,
           downPress: any(pressed, b.down) || (p.down && !prev.down),
           jump: any(held, b.jump) || p.jump,
           jumpPress: any(pressed, b.jump) || (p.jump && !prev.jump),
+          attack: any(held, b.attack) || p.attack,
           attackPress: any(pressed, b.attack) || (p.attack && !prev.attack),
           power: any(held, b.power) || p.power,
           powerPress: any(pressed, b.power) || (p.power && !prev.power)

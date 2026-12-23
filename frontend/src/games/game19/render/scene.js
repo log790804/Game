@@ -1,19 +1,12 @@
 // 把模擬狀態畫成 3D 畫面，並把事件轉成特效、鏡頭震動。
-import { assetUrl } from '@/utils/assetUrl'
-import { COLORS as C, createKit } from './kit'
+import { COLORS as C, createKit } from '@/shared/arcade3d/kit'
 import { createFighterModel } from './fighter'
 import { createWorld } from './world'
-import { createFx } from './fx'
+import { createFx } from '@/shared/arcade3d/fx'
 import { MOVES, SUPER } from '../sim'
 
 const TINT = [C.p1, C.p2]
 const LIGHT = [C.p1Light, C.p2Light]
-
-export async function loadThree() {
-  // 用完整網址載入 repo 內既有的 Three.js，不需新增套件
-  const url = new URL(assetUrl('/vendor/three/three.module.js'), document.baseURI).href
-  return import(/* @vite-ignore */ url)
-}
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })

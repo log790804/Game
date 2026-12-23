@@ -1,6 +1,6 @@
 // 角色模型與程式化動畫。手腳是分離的大手套與鞋子，出拳輪廓才看得清楚。
 // 之後若改用 Blender 模型，只要維持 update(f, dt, time) 介面即可替換。
-import { COLORS as C } from './kit'
+import { COLORS as C } from '@/shared/arcade3d/kit'
 import { MOVES, SUPER } from '../sim'
 
 export function createFighterModel(kit, id) {
