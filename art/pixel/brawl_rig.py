@@ -16,7 +16,7 @@ def face(p,skin,iris,brow,by=0):
         e=.3+.7*min(1.3,p['eye']); obj('w',[(.155,s*.135,.045*e+.0),(.205,s*.045,.03*e),(.21,s*.045,-.04*e),(.16,s*.13,-.035*e)],[(0,1,2,3)],emi('eyew','#fff6ee',1.6),smooth=False,solid=.012)
         obj('i',[(.172,s*.112,.036*e),(.208,s*.058,.028*e),(.213,s*.058,-.036*e),(.176,s*.112,-.032*e)],[(0,1,2,3)],emi('iris',iris,1.2),smooth=False,solid=.02)
         tube([V((.15,s*.155,.085+by)),V((.218,s*.035,.052+by))],.02,mat('brow',brow,rough=.9),res=1)
-    tube([V((.165,-.05,-.115)),V((.175,.05,-.115))],.012,dk,res=1)
+    tube([V((.183,-.07,-.112)),V((.2,-.0,-.122)),V((.183,.07,-.112))],.012,dk,res=1)
 def flame(p,t):
     tm,t2,tc,tc2=cols(t); br=mat('bronze','#d8792a',metal=.8,rough=.35); go=mat('gold','#ffc44a',metal=.8,rough=.32); lava=mat('lava','#3a2430',metal=.2,rough=.6); hot=emi('hot','#ff7a1e',5+p['glow']*4); sk=mat('skin','#e8a272',rough=.6,sss=.1); dk=mat('dark','#2b2036',rough=.7); pt=mat('pant','#4a3a56',rough=.85)
     body(p,dict(th=pt,plate=pt,shin=tm,trim=go,boot=dk,up=sk,fore=sk,glove=lava,torso=tm,belly=dk,rib=t2,belt=go,tk=.98,ak=.95,hs=1.24,band=br)); Mc,Mh,pel=p['_Mc'],p['_Mh'],p['_pel']
@@ -70,7 +70,7 @@ def wind(p,t):
             obj('mk',[(.2,s*.02,.06),(.19,s*.12,.1),(.1,s*.2,.13),(.09,s*.215,.0),(.17,s*.15,-.035),(.215,s*.03,-.01)],[(0,1,4,5),(1,2,3,4)],wh,smooth=False,solid=.03)
             obj('ey',[(.205,s*.05,.036),(.17,s*.15,.06),(.18,s*.14,.012),(.218,s*.055,.0)],[(0,1,2,3)],emi('weye','#5affb8',5),smooth=False,solid=.035)
             for i in range(3): spike(V((.05-.05*i,s*.2,.08-.03*i)),V((-.2-.05*i,s*(.3+.03*i),.38-.17*i)),.055,wh if i!=1 else lt,5)
-        ball((-.2,0,.17),(.075,.075,.075),jd)
+        ball((-.2,0,.17),(.075,.075,.075),jd); lathe([(.215,-.03),(.226,0),(.215,.03)],tm,T(-.015,0,.13)@Ry(-10),sy=.95); ball((.205,0,.165),(.035,.05,.05),gg)
     within(Mh,head); b=Mh@V((-.24,0,.2))
     for k in range(4): ribbon(b,150-10*k,p['ca']+k*9-14,.85-.1*k,.06,14+p['cw'],p['cp']+k*.5,mat('hair','#1f8a72') if k%2 else mat('hair2','#58e0b0'),nu=5,nv=18,spread=.5,fold=.012)
 def volt(p,t):
@@ -120,7 +120,7 @@ def rock(p,t):
         within(hand(p,k),g)
     for a,w in ((0,.2),(3.1,.24)): ribbon(pel+V((math.cos(a)*.3,0,.02)),266+math.cos(a)*6,(p['ca']+266*2)/3+8*math.cos(a),.52,w,7+p['cw']*.4,p['cp']+a,tc,nu=10,nv=12,jag=.15,spread=1.1,fold=.02)
     def head():
-        block((0,0,0),(.34,.32,.36),st,bev=.07,jit=.015); block((.05,0,.13),(.34,.36,.12),tm,bev=.04,jit=.01); block((.1,0,-.17),(.26,.28,.14),s2,bev=.04,jit=.015)
+        block((0,0,0),(.34,.32,.36),st,bev=.07,jit=.015); block((.03,0,.145),(.36,.37,.11),tm,bev=.04,jit=.01); block((.1,0,-.17),(.26,.28,.14),s2,bev=.04,jit=.015)
         block((.17,0,.0),(.02,.27,.1),mat('void','#1a0c14',rough=1),bev=.005,jit=0,sub=1)
         for s in (-1,1):
             e=p['eye']; obj('e',[(.19,s*.125,.035*e+.01),(.19,s*.04,.015),(.19,s*.04,-.03),(.19,s*.12,-.02)],[(0,1,2,3)],emi('ryey','#ffd23a',8),smooth=False,solid=.02); limb((-.03,s*.16,.1),(-.12,s*.27,.3),[(0,.06),(1,.004)],am,n=5,smooth=False)

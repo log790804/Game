@@ -18,6 +18,9 @@ def setup(threads):
 if __name__=='__main__':
     who=sys.argv[1]
     if who in '01': who=int(who)
+    elif who.startswith('play'):   # 節奏大師的演奏動作：play-1、play-2
+        from music import play as frames
+        who=int(who[-1])-1
     else:
         from brawl_rig import pose
         from brawl_moves import frames   # 雙人格鬥：flame-1、rock-2…
