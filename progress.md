@@ -65,3 +65,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-06-17: Verified animal-village prototype with Chrome/Playwright static server: 3D scene renders, WASD movement works, wood pickup increments inventory, NPC dialogue opens, console clean, and Vite production build passes.
 
 - 2026-06-17: Fixed black screen at /prototypes/animal-village/ by adding a Vite dev middleware rewrite to /prototypes/animal-village/index.html; verified both URLs return the standalone prototype HTML.
+- 2026-12-23: Rebuilt game19 as a 3D platform brawler (vendored Three.js): fixed 120Hz simulation in sim.js, combos / charge smash / parry / clash / bomb rally, new FX, audio, HUD, solo practice bot, and `npm test`. Shared loop, input and audio helpers live in frontend/src/shared/arcade.
