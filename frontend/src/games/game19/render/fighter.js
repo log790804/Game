@@ -1,5 +1,5 @@
 // 依模擬狀態挑選角色的動作格，並處理閃白、殘影與受擊抖動。
-import { MOVES, SUPER } from '../sim'
+import { DASH, MOVES, SUPER } from '../sim'
 import { createSway, reactFrame, spread, swingFrame } from '@/shared/pixel/swing'
 import p1 from './p1.json'
 import p2 from './p2.json'
@@ -10,9 +10,12 @@ const TINT = ['#ff4a5a', '#3f9dff']
 const LIGHT = ['#ffb070', '#8fe9ff']
 
 const FIVE = new Set(['jab3', 'upper', 'smash', 'wave'])
+// 衝刺斬與抓取沿用現有動作
+const ALIAS = { dashHit: 'jab3', grab: 'jab2' }
 // 招式各階段對應的格子；charged 是蓄力後放開，已經拉弓就跳過前兩格
 function attackFrame(f, m, charged) {
-  const { t, move } = f
+  const { t } = f
+  const move = ALIAS[f.move] ?? f.move
   if (move === 'spin') return [move, Math.floor(t * 60)]
   if (move === 'spike') return [move, t < m.start ? spread(t, 0, m.start, 0, 2) : 3 + (Math.floor(t * 20) % 2)]
   const off = m.start + Math.max(m.active, 0.08)
@@ -48,6 +51,10 @@ export function createFighter(kit, stage, id) {
     const speed = Math.abs(f.vx)
     if (win) return ['win', Math.floor(time * 9)]
     switch (f.state) {
+      case 'dash': return f.dashAir ? ['roll', Math.floor((f.t / DASH.airTime) * 12)] : id === 0 ? ['dash', Math.floor(time * 16)] : ['run', Math.floor(run)]
+      // 抓住舉起，再順勢甩出去
+      case 'throw': return f.t < 0.16 ? ['jab2', spread(f.t, 0, 0.16, 3, 5)] : ['chargeIn', f.t < 0.24 ? 0 : 1]
+      case 'throwEnd': return f.aim === 'up' ? ['upper', spread(f.t, 0, 0.2, 4, 8)] : ['smash', spread(f.t, 0, 0.2, 4, 8)]
       case 'attack': return MOVES[f.move] ? attackFrame(f, MOVES[f.move], charged) : ['idle', 0]
       case 'land': return ['spike', spread(f.t, 0, MOVES.spike.end, 5, 7)]
       case 'charge': return f.t < 0.06 ? ['chargeIn', f.t < 0.03 ? 0 : 1] : ['charge', Math.floor(time * (10 + f.charge * 14))]
@@ -151,7 +158,7 @@ export function createFighter(kit, stage, id) {
       body.edge(super_ ? '#ffffff' : f.glove > 0 ? '#ffd45a' : LIGHT[id], full ? 0.55 + 0.45 * Math.sin(time * 12) : 0)
       // 高速移動與必殺技留下殘影
       ghostT -= dt
-      const quick = super_ || (f.state === 'attack' && ['smash', 'spike', 'jab3'].includes(f.move)) || (f.state === 'hitstun' && f.launch > 16) || (f.state === 'getup' && f.roll) || f.fast
+      const quick = super_ || f.state === 'dash' || (f.state === 'attack' && ['smash', 'spike', 'jab3', 'dashHit'].includes(f.move)) || (f.state === 'hitstun' && f.launch > 16) || (f.state === 'getup' && f.roll) || f.fast
       if (quick && ghostT <= 0 && !frozen && dt > 0) { ghostT = 0.035; api.ghost(f.state === 'hitstun' ? '#ffffff' : TINT[id]) }
     }
   }

@@ -26,11 +26,11 @@ export function createWorld(kit, stage, fx) {
     return m
   }
   // 傳送門裡旋轉的星雲
-  const portal = shaderQuad(5.4, 5.4, -21, {}, `void main(){ vec2 q = floor(p)/106.; float r = length(q); if (r > 1.) discard;
+  const portal = shaderQuad(5.4, 5.4, -21, { hue: { value: 0 } }, `uniform float hue; void main(){ vec2 q = floor(p)/106.; float r = length(q); if (r > 1.) discard;
     float a = atan(q.y, q.x) + time*.25 + (1. - r)*3.4; vec2 s = vec2(cos(a), sin(a))*r; float n = fbm(s*3.2 + time*.12) ; float m = fbm(s*6. - time*.2 + n*2.);
     float k = ditherStep(n*.75 + m*.55 - r*.12 - .08 + smoothstep(.35, 0., r)*.35, 7.);
     vec3 A = mix(vec3(.05,.06,.26), vec3(.22,.03,.12), hot), B = mix(vec3(.10,.30,.78), vec3(.80,.20,.16), hot), C = mix(vec3(.30,.90,.95), vec3(1.,.78,.35), hot);
-    vec3 c = k < .5 ? mix(A, B, k*2.) : mix(B, C, k*2. - 1.); c += step(.985, hash(floor(p/2.) + floor(time*3.)*.01))*.6*(1. - r); gl_FragColor = vec4(c, 1.); }`)
+    vec3 c = k < .5 ? mix(A, B, k*2.) : mix(B, C, k*2. - 1.); c += step(.985, hash(floor(p/2.) + floor(time*3.)*.01))*.6*(1. - r); c = mix(c, hue > 0. ? c.bgr*vec3(1.,.85,.9) : c.rbg, abs(hue)); gl_FragColor = vec4(c, 1.); }`)
   // 遠方雲海，三層不同速度
   const clouds = [[-45, 0.1, -1.2, 0.5, [0.86, 0.55, 0.78], 0.6], [-30, 0.3, -3.4, 0.9, [0.62, 0.40, 0.80], 0.8], [-10, 0.86, -5.4, 1.7, [0.36, 0.26, 0.62], 1]].map(([z, par, y, sp, c, al]) => {
     const m = shaderQuad(30, 7, z, { tint: { value: new THREE.Vector3(...c) }, sp: { value: sp }, par: { value: par }, al: { value: al } }, '')
@@ -55,6 +55,12 @@ export function createWorld(kit, stage, fx) {
     return { m, x }
   })
 
+  // 三種戰場的天色：天空、遠山、環境光、傳送門
+  const MOOD = [
+    { sky: [1, 1, 1], mid: [1, 1, 1], air: [1, 1, 1], gate: 0 },
+    { sky: [1.5, 0.92, 0.72], mid: [1.35, 0.86, 0.74], air: [1.08, 0.97, 0.92], gate: 0.9 },
+    { sky: [0.5, 1.12, 1.02], mid: [0.6, 1.08, 1.0], air: [0.92, 1.03, 1.02], gate: -0.7 }
+  ]
   let hot = 0
   let next = 0
   let cheer = 0
@@ -75,9 +81,11 @@ export function createWorld(kit, stage, fx) {
       hot += ((sim.frenzy ? 1 : 0) - hot) * (1 - Math.exp(-dt * 1.2))
       cheer = Math.max(0, cheer - dt)
       for (const m of quads) { m.material.uniforms.time.value = time; m.material.uniforms.hot.value = hot }
-      stage.uniforms.ambient.value.setRGB(1 + hot * 0.12, 1 - hot * 0.1, 1 - hot * 0.14)
-      sky.u.mul.value.set(1 + hot * 0.3, 1 - hot * 0.3, 1 - hot * 0.35)
-      mid.u.mul.value.set(1 + hot * 0.2, 1 - hot * 0.25, 1 - hot * 0.25)
+      const M = MOOD[sim.arena] ?? MOOD[0]
+      stage.uniforms.ambient.value.setRGB((1 + hot * 0.12) * M.air[0], (1 - hot * 0.1) * M.air[1], (1 - hot * 0.14) * M.air[2])
+      sky.u.mul.value.set((1 + hot * 0.3) * M.sky[0], (1 - hot * 0.3) * M.sky[1], (1 - hot * 0.35) * M.sky[2])
+      mid.u.mul.value.set((1 + hot * 0.2) * M.mid[0], (1 - hot * 0.25) * M.mid[1], (1 - hot * 0.25) * M.mid[2])
+      portal.material.uniforms.hue.value = M.gate
       island.at(0, -2.2 - 0.0)
       plats.forEach((s, i) => { const p = sim.platforms[i + 1]; s.at(p.x - p.dx * (1 - alpha), p.y - p.dy * (1 - alpha) - (i === 2 ? 0.6 : 0.55)) })
       const f = 0.55 + Math.sin(time * 11) * 0.06 + Math.sin(time * 17.3) * 0.05
