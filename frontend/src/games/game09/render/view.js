@@ -410,14 +410,14 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     if (now !== lead) {
       lead = now
       crownPop = 0
-      if (now >= 0 && sim.time > 3) { const x = REST(now).x * 2.4; const y = REST(now).y + 1.7; fx.star(x, y, 1, 'gold'); fx.ring(x, y, 1.2, 'gold') }
+      if (now >= 0 && sim.time > 3) { const x = REST(now).x * 2.4; const y = REST(now).y + 2.4; fx.star(x, y, 1, 'gold'); fx.ring(x, y, 1.2, 'gold') }
     }
     crownPop += dt
     crown.show(lead >= 0)
     if (lead < 0) return
     const h = sides[lead].ham
     crown.show(h.t > 0.3)
-    crown.frame('mini-on').at((h.x ?? 0) + (lead ? 0.72 : -0.72), (h.y ?? 0) + 1.5 + Math.max(0, 1 - crownPop * 4) * 1.5 + Math.sin(time * 3.4 + lead) * 0.08)
+    crown.frame('mini-on').at((h.x ?? 0) + (lead ? 0.72 : -0.72), (h.y ?? 0) + 2.15 + Math.max(0, 1 - crownPop * 4) * 1.5 + Math.sin(time * 3.4 + lead) * 0.08)
   }
   function drawFlying(sim, dt) {
     let n = 0
