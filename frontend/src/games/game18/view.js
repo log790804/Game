@@ -356,17 +356,20 @@ export function createView(THREE, canvas, { calm = false } = {}) {
 
     // 鏡頭：第一回合先給兩人特寫，對峙時慢慢逼近
     let cinema = 0
+    // 視窗較窄時拉遠，兩位槍手一定都在畫面裡
+    const fit = (v, half) => Math.max(v, (half * 80 * stage.vh) / stage.vw)
+    const wide = fit(VIEW, 6.9)
     if (sim.phase === 'intro' && sim.round === 1 && sim.t < 1.75 && !calm) {
       const d = duel[sim.t < 0.87 ? 0 : 1]
       stage.look(d.x + d.face * 0.7, 1.75, 200, 9)
       cinema = 1
     } else if (sim.phase === 'stand') {
-      const v = calm ? VIEW : VIEW - Math.min(46, sim.t * 11)
+      const v = calm ? wide : fit(VIEW - Math.min(46, sim.t * 11), 6.4)
       stage.look(0, eye(v), v)
       cinema = 1
-    } else if (sim.phase === 'clash') stage.look(cx * 0.4, eye(300), calm ? VIEW : 300, 7)
+    } else if (sim.phase === 'clash') { const v = calm ? wide : fit(300, 6.4); stage.look(cx * 0.4, eye(v), v, 7) }
     else if (sim.phase === 'over' && sim.winner >= 0) { const d = duel[sim.winner]; stage.look(d.x + d.face * 1.4, 1.95, 235, 2.4) }
-    else stage.look(0, eye(VIEW), VIEW, live ? 9 : 4.5)
+    else stage.look(0, eye(wide), wide, live ? 9 : 4.5)
     bar += (cinema - bar) * (1 - Math.exp(-9 * real))
     fx.update(dt)
     stage.render(dt, real)
