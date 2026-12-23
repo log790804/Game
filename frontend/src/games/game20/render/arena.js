@@ -23,8 +23,8 @@ export function createArena(kit, stage, fx) {
   const crowd = Array.from({ length: 46 }, (_, i) => {
     const back = i % 2
     const s = kit.sprite(crowdSheet, { z: back ? -24 : -22 })
-    s.u.mul.value.set(...(back ? [1.5, 1.4, 1.7] : [1.15, 1.05, 1.3]))
-    return { s, name: `c${1 + ((i * 7) % 4)}`, x: (i - 22.5) * 0.52, y: back ? 1.55 : 1.05, beat: 5 + ((i * 37) % 10) * 0.35, off: i * 1.7 }
+    s.u.mul.value.set(...(back ? [0.8, 0.62, 0.9] : [0.5, 0.36, 0.6]))
+    return { s, name: `c${1 + ((i * 7) % 4)}`, x: (i - 22.5) * 0.52, y: back ? 1.3 : 0.75, beat: 5 + ((i * 37) % 10) * 0.35, off: i * 1.7 }
   })
 
   const quad = (w, h, z, uniforms, body) => {
@@ -62,7 +62,7 @@ export function createArena(kit, stage, fx) {
     const dx = x * 0.28
     const dy = (y - 2.6) * 0.28 * 0.4
     for (const t of fires) { t.m.position.set(stage.snap(t.x + dx), stage.snap(t.y + dy), 0) }
-    for (const q of crowd) q.s.at(stage.snap(q.x + dx), stage.snap(q.y + dy + (q.up ?? 0)))
+    for (const q of crowd) q.s.at(stage.snap(q.x + dx + (q.lean ?? 0)), stage.snap(q.y + dy + (q.up ?? 0)))
     for (const c of mist) { c.m.position.set(stage.snap(x), stage.snap((y - 2.6) * (1 - c.par) + c.y), 0); c.m.material.uniforms.cam.value = Math.floor(x * ppm) }
     for (const p of posts) if (p.shake > 0) p.s.at(p.x + stage.snap(Math.sin(p.shake * 90) * p.shake * 0.25), 3)
   }
@@ -83,7 +83,9 @@ export function createArena(kit, stage, fx) {
       crowd.forEach((q) => {
         const w = Math.sin(time * q.beat * (1 + wild) + q.off)
         q.up = Math.max(0, w) * (0.04 + wild * 0.22)
-        q.s.frame(q.name, w > 0.2 && wild > 0.15 ? 1 : 0)
+        q.lean = Math.sin(time * q.beat * 0.4 + q.off * 2) * 0.06
+        // 大招或擊倒時全場一起舉手，平時零星幾個人舉手
+        q.s.frame(q.name, wild > 0.7 || (wild > 0.15 && w > 0.2) || w > 0.985 ? 1 : 0)
       })
       const sway = stage.cam.x * 0.28
       for (const t of fires) if (Math.abs(t.x) < 5) stage.light(t.x + sway, t.y, '#ff9a4a', 4, 0.5 + Math.sin(time * 11 + t.x) * 0.06)

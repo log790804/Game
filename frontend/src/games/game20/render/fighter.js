@@ -126,7 +126,7 @@ export function createFighter(kit, roster, id) {
 
       const D = FIGHTERS[f.kind]
       const pulse = Math.floor(clock * 20) % 2
-      if (flash > 0.05) body.flash(flash > 0.6 ? tone : TEAM[id], flash > 0.6 ? 0.8 : flash * 0.7)
+      if (flash > 0.05) body.flash(flash > 0.67 ? tone : '#ff3a3a', flash > 0.67 ? 0.8 : flash * 0.8)
       else if (f.chili > 0) body.flash('#ff5a1a', 0.12 + 0.14 * pulse)
       else if (f.armor > 0) body.flash('#ffd25a', 0.25)
       else if (f.state === 'ultimate') body.flash(D.glow, 0.05 + 0.12 * pulse)

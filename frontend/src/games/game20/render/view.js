@@ -122,11 +122,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const c = rampOf(e)
     const { k } = e
     const a = e.move === 'upper' ? PI / 2 : e.dir > 0 ? 0.25 : PI - 0.25
-    fx.star(X, Y, 0.7 + k * 1.3, c, { n: e.heavy ? 14 : 9, life: 0.16 + k * 0.12 })
-    fx.glow(X, Y, 1.6 + k * 2.2, c, { life: 0.2 + k * 0.18, power: 0.55 + k * 0.35, light: 0.7 + k * 0.5 })
+    fx.star(X, Y, 0.6 + k * 1.05, c, { n: e.heavy ? 14 : 9, life: 0.16 + k * 0.12 })
+    fx.glow(X, Y, 1.6 + k * 2.2, c, { life: 0.2 + k * 0.18, power: 0.35 + k * 0.25, light: 0.5 + k * 0.5 })
     fx.sparks(X, Y, 10 + Math.round(k * 24), c, { angle: a, spread: 0.75, speed: 10 + k * 13, life: 0.3 + k * 0.22 })
     fx.sparks(X, Y, 5 + Math.round(k * 9), 'white', { speed: 7 + k * 6, life: 0.22 })
-    if (e.heavy) { fx.ring(X, Y, 1.5 + k * 2.2, c, { life: 0.3, thick: 5 }); stage.split(1 + k * 1.6) }
+    if (e.heavy) { fx.ring(X, Y, 1.7 + k * 2.2, c, { life: 0.26, thick: 2.5 }); stage.split(1 + k * 1.6) }
   }
 
   function event(e, sim) {
@@ -167,8 +167,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         if (e.elem === 'wind') fx.slash(X, Y, { from: 0, to: 300, r: 1.6, width: 0.5, ramp: ELEM.wind, life: 0.24, facing: e.dir, squash: 0.45 })
         if (e.elem === 'rock') { fx.crack(X, 0.02, 3, 'gold'); fx.dust(X, 0, 12, 1.5) }
         if (last || e.dead) {
-          fx.ring(X, Y, 6, rampOf(e), { life: 0.55, thick: 9 })
-          fx.ring(X, Y, 4, 'white', { life: 0.4, thick: 6 })
+          fx.ring(X, Y, 6, rampOf(e), { life: 0.55, thick: 5 })
+          fx.ring(X, Y, 4, 'white', { life: 0.4, thick: 3 })
           fx.sparks(X, Y, 50, rampOf(e), { speed: 19, life: 0.8, size: 3 })
           stage.flash(0.7)
         }

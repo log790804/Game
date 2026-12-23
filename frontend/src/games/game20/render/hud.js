@@ -116,8 +116,16 @@ export function createHud(canvas, cast) {
       box(x, y, 44, 11, INK); box(x + 1, y + 1, 42, 9, '#3a2a5a')
       strip(x + 1, y + 1, Math.round(42 * v), 9, full ? (Math.sin(time * 14 - k) > 0 ? ['#ffffff', '#fff0a0', '#ffc83a'] : ['#fffbe0', '#ffc83a', '#ff8a2a']) : v >= 1 ? ['#fffbe0', '#ffc83a', '#c8641e'] : ['#d9c0ff', '#8a5ce0', '#4a2a9a'])
     }
-    if (full) text(i ? '奧義 下 + /' : '奧義 S + H', ox, y - 12, 17, '#fffbe0', i, '#ffc83a')
-    else if (f.gauge >= RULES.bar) text(i ? '技能 /' : '技能 H', ox, y - 12, 16, CREAM, i)
+    // 提示字墊半透明深色底，不受地面花紋干擾
+    if (f.gauge >= RULES.bar) {
+      const label = full ? (i ? '奧義 下 + /' : '奧義 S + H') : i ? '技能 /' : '技能 H'
+      const size = full ? 17 : 16
+      const w = glyph(label, size, CREAM, CREAM).width + 6
+      c.globalAlpha = 0.72
+      box(-2, y - 23, w, 21, INK)
+      c.globalAlpha = 1
+      text(label, i ? ox - 1 : ox + 1, y - 12, size, full ? '#fffbe0' : CREAM, i, full ? '#ffc83a' : CREAM)
+    }
   }
 
   function select(sim, time) {
