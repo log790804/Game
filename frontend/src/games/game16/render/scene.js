@@ -104,8 +104,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
   function onScore(e, sim) {
     const c = ramp(e.id)
-    const slam = e.how === 'dunk' || e.how === 'super'
-    const k = e.how === 'super' ? 1 : e.how === 'dunk' ? 0.8 : e.base === 3 ? 0.65 : 0.4
+    const slam = ['dunk', 'super', 'tip'].includes(e.how)
+    const k = e.how === 'super' ? 1 : slam ? 0.8 : e.base === 3 ? 0.65 : 0.4
     const inX = e.x - Math.sign(e.x) * 1.5
     say(`+${e.pts}`, inX, e.y - 1, 20 + k * 14, e.base === 3 ? '#ff8a2a' : '#ffb02a', { life: 1.1 })
     fx.star(e.x, e.y - 0.3, 0.8 + k * 1.6, c, { n: 12 + k * 6, life: 0.2 + k * 0.14 })
@@ -122,7 +122,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     if (e.how === 'bank') say('進球！', inX, e.y + 1.3, 18, '#ff8a3a')
     if (slam) {
       models[e.id].slam()
-      say(e.how === 'super' ? '爆扣！' : '灌籃！', inX - Math.sign(e.x) * 0.5, e.y + 0.5, e.how === 'super' ? 36 : 28, TINT[e.id], { vy: 1.2 })
+      say({ super: '爆扣！', tip: '補扣！', dunk: '灌籃！' }[e.how], inX - Math.sign(e.x) * 0.5, e.y + 0.5, e.how === 'super' ? 36 : 28, TINT[e.id], { vy: 1.2 })
       fx.sparks(e.x, e.y, 26, 'gold', { speed: 15, life: 0.45 })
       fx.crack(e.x - Math.sign(e.x) * 0.3, 0.02, 2.4 + k * 2, c, 0.8)
       fx.dust(e.x, 0, 16, 1.7)
@@ -182,6 +182,42 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         stage.shake(0.35)
         stage.split(2)
         world.cheer(0.8, e.id)
+        break
+      case 'guarded': {
+        const s = Math.sign(sim.players[e.by].x - p.x) || 1
+        fx.slash(p.x + s * 0.25, 1.1, { from: 75, to: -75, r: 1.05, width: 0.35, ramp: 'gold', life: 0.25, facing: s })
+        fx.star(e.x, e.y, 1, 'gold', { n: 9, life: 0.18 })
+        fx.sparks(e.x, e.y, 14, 'gold', { angle: s > 0 ? 0 : PI, spread: 0.7, speed: 10, life: 0.3 })
+        say('護住！', p.x, 2.7, 20, '#ffb02a')
+        m.impulse(3)
+        models[e.by].hit()
+        stage.shake(0.2)
+        break
+      }
+      case 'bump':
+        fx.dust(e.x, 0, e.broke ? 16 : 7, 1.4)
+        fx.sparks(e.x, e.y, e.broke ? 28 : 8, c, { speed: e.broke ? 14 : 8, life: 0.35 })
+        m.impulse(-3)
+        models[e.from].impulse(-4)
+        stage.shake(e.broke ? 0.5 : 0.15)
+        if (!e.broke) break
+        fx.star(e.x, e.y, 1.7, c, { n: 13, life: 0.25 })
+        fx.ring(e.x, e.y, 2.4, c, { life: 0.35, thick: 5 })
+        say('撞開！', e.x, 2.8, 25, TINT[e.id])
+        models[e.from].hit()
+        stage.split(2.5)
+        world.cheer(1, e.id)
+        break
+      case 'fire':
+        fx.pillar(p.x, p.y, 5, 1.2, PI / 2, 'fire', 0.5)
+        fx.ring(p.x, p.y + 1, 3, 'fire', { life: 0.5, thick: 6 })
+        fx.sparks(p.x, p.y + 0.4, 40, 'fire', { angle: PI / 2, spread: 0.9, speed: 13, life: 0.8, g: 3 })
+        fx.glow(p.x, p.y + 1, 4, 'fire', { life: 0.6, light: 1.2 })
+        world.cheer(2, e.id)
+        break
+      case 'douse':
+        for (let i = 0; i < 12; i += 1) fx.puff(e.x + fx.R(-0.5, 0.5), e.y + fx.R(0.4, 2), fx.R(0.12, 0.28), 'dust', { vy: fx.R(1, 2.5), life: fx.R(0.5, 0.9) })
+        say('熄火', e.x, e.y + 2.8, 18, '#a08bc0')
         break
       case 'ankle':
         m.sit(true)
@@ -294,7 +330,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       roll += Math.abs(p.vx) > 0.8 ? p.vx * dt * 1.3 : 0
     } else roll += b.vx * dt * 1.5
     ball.at(x, y).frame('roll', Math.floor((roll * 8) / PI))
-    const hot = b.kind === 'shot' && (b.sure || sim.players[b.by].streak >= 2)
+    const hot = b.kind === 'shot' && (b.sure || sim.players[b.by].fire)
     ball.edge(b.kind === 'shot' && b.sure ? '#a8ffb0' : '#ffe27a', hot ? 1 : 0)
     return { x, y }
   }
@@ -375,7 +411,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         tick += 1
         const s = sim.ball
         if (s.kind === 'shot') {
-          const hot = sim.players[s.by].streak >= 2
+          const hot = sim.players[s.by].fire
           if (s.sure || hot) {
             const r = hot ? 'fire' : s.sure ? GREEN : 'white'
             fx.dot({ x: b.x + fx.R(-0.1, 0.1), y: b.y + fx.R(-0.1, 0.1), life: 0.4, size: 7, ramp: r, glow: 0.7 })
@@ -394,7 +430,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (p.state === 'charge' && tick % 3 === 0) fx.gather(b.x, b.y, RAMP[p.id], 0.9 + p.charge * 0.5)
           if (p.wind > 0 && Math.abs(p.vx) > 2 && tick % 2) fx.dot({ x: p.x - p.face * 0.2, y: p.y + fx.R(0.05, 0.9), vx: -p.vx * 0.3, life: 0.3, size: 2, streak: 0.06, ramp: GREEN, glow: 0.6 })
           if (p.gauge >= 100 && tick % 3 === 0) fx.dot({ x: p.x + fx.R(-0.5, 0.5), y: p.y + fx.R(0, 0.6), vy: fx.R(2, 5), life: 0.4, size: 2, ramp: 'gold', glow: 0.6 })
-          if (p.streak >= 3 && tick % 3 === 0) fx.dot({ x: p.x + fx.R(-0.35, 0.35), y: p.y + fx.R(0.6, 2), vy: fx.R(1, 3), life: 0.45, size: 3, ramp: 'fire', glow: 0.5 })
+          if (p.fire) {
+            if (tick % 2) fx.dot({ x: p.x + fx.R(-0.35, 0.35), y: p.y + fx.R(0.3, 2), vy: fx.R(1.5, 3.5), life: 0.45, size: 4, ramp: 'fire', glow: 0.5 })
+            stage.light(p.x, p.y + 1, '#ff8a3a', 2.6, 0.6, 0.03)
+          }
+          if (p.shield && tick % 4 === 0) fx.dot({ x: p.x - p.face * 0.55, y: fx.R(0.4, 1.8), vx: -p.face * 0.6, life: 0.3, size: 3, ramp: 'gold', glow: 0.6 })
           if (p.state === 'free' && p.ground && Math.abs(p.vx) > 4.6 && Math.random() < 0.12) fx.puff(p.x - p.face * 0.3, 0.05, 0.09, 'dust', { vx: -p.face * 1.2, life: 0.28 })
         }
         if (party > 0) {

@@ -1,6 +1,6 @@
 import { DT, DUNK_RANGE, HOOP_X, THREE } from './sim.js'
 
-const spotOf = (plan) => (plan === 'three' ? THREE + 0.7 : plan === 'mid' ? 3.9 : 0)
+const spotOf = (plan) => (plan === 'three' ? THREE + 1.2 : plan === 'mid' ? 3.9 : 0)
 
 // 電腦對手：只看得到玩家也看得到的資訊，並依 level（0~1）加上反應延遲與失誤。
 
@@ -21,6 +21,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
   let seenDash = 0
   let mashT = 0
   let hop = 0
+  let cover = 0
 
   return function bot(sim) {
     const me = sim.players[id]
@@ -30,6 +31,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
     planT -= DT
     think -= DT
     hop -= DT
+    cover -= DT
     const tick = think <= 0
     if (tick) think = 0.09 + (1 - level) * 0.1
 
@@ -91,6 +93,13 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
         o.attack = true
         return
       }
+      // 被貼住時背身護球；對手衝過來就放掉
+      if (foe.state === 'dash') cover = 0
+      else if (blocked && now && cover <= 0 && near < 1.5 && rnd() < 0.05 + level * 0.12) cover = 0.35 + rnd() * 0.5
+      if (cover > 0) {
+        o.down = true
+        return
+      }
       const spot = spotOf(plan)
       if (spot && dist < spot && dist > 2.6 && now && me.ground && (near > 1.4 || rnd() < 0.45)) {
         startShot(o)
@@ -99,7 +108,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
 
     function startShot(o) {
       const z = sim.zone(me)
-      const slip = (rnd() + rnd() - 1) * (0.24 - level * 0.18)
+      const slip = (rnd() + rnd() - 1) * (0.34 - level * 0.24)
       release = z.c + slip
       o.power = true
     }
@@ -114,6 +123,11 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
         return
       }
       if (Math.abs(d) > 3.4 && me.dashCd <= 0 && now) o.power = true
+      if (foe.shield && now && me.ground && near < 2.8 && me.dashCd <= 0 && rnd() < 0.12 + level * 0.3) {
+        o.x = Math.sign(foe.x - me.x)
+        o.power = true
+        return
+      }
       const threat = (foe.state === 'charge' && seenCharge > react + 0.05) || (foe.state === 'dunk' && foe.t > react * 0.5) || (!foe.ground && sim.distToHoop(foe) < 3)
       if (threat && near < 2.1 && me.ground && now && rnd() < 0.14 + level * 0.26) hop = 0.4
       if (!me.ground && me.y > 0.5 && now && (foe.state === 'charge' || foe.state === 'dunk')) o.attack = true
@@ -129,14 +143,16 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
       }
       const d = Math.max(-HOOP_X, Math.min(HOOP_X, going)) - me.x
       if (Math.abs(d) > 0.18) o.x = Math.sign(d)
-      if (Math.abs(d) < 0.9 && ball.y > 2.4 && ball.y < 4 && ball.vy < 0 && ball.kind !== 'shot' && tick) hop = 0.4
+      if (Math.abs(d) < 0.9 && ball.y > 2.4 && ball.y < 4 && ball.vy < 0 && (ball.kind !== 'shot' || ball.touchedRim) && tick) hop = 0.4
+      // 籃框旁跳起來搶自己的籃板，按住補扣
+      if (!me.ground && ball.touchedRim && sim.distToHoop(me) < DUNK_RANGE && rnd() < 0.3 + level * 0.6) o.power = true
       if (Math.abs(d) > 2.6 && ball.y < 1.5 && me.dashCd <= 0 && tick && ball.kind !== 'shot') o.power = true
     }
   }
 
   function finish(o) {
     const r = {
-      x: o.x, down: false, downPress: false,
+      x: o.x, down: o.down, downPress: false,
       y: 0, jump: o.jump, jumpPress: o.jump && !prev.jump,
       attackPress: o.attack,
       power: o.power, powerPress: o.power && !prev.power
