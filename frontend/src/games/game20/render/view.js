@@ -5,10 +5,9 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { FIGHTERS } from '../moves.js'
 import { RULES } from '../sim.js'
 import { createArena } from './arena.js'
-import { loadSheets } from './art.js'
+import { art, loadSheets } from './art.js'
 import { createFighter } from './fighter.js'
 import { createHud } from './hud.js'
-import { createProps } from './props.js'
 import { ELEM, HUE, LIGHT, TEAM, U } from './units.js'
 
 const { PI } = Math
@@ -25,15 +24,24 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage)
   const arena = createArena(kit, stage, fx)
-  const props = createProps(kit, stage, 15)
+  const pic = (n, w, h, z) => kit.image(art(n), w, h, { z, normal: true }).show(false)
+  const props = { bun: pic('bun', 32, 28, 15), chi: pic('chi', 28, 34, 15), chili: pic('chili', 28, 32, 15) }
+  const chunks = Array.from({ length: 9 }, (_, i) => ({ s: pic(`rock${(i % 3) + 1}`, 48, 44, 16), life: 0, x: 0, y: 0, vx: 0, vy: 0, spin: 0 }))
+  let chunkAt = 0
+  // 噴飛的碎岩
+  function chunk(x, vx, vy) {
+    const c = chunks[chunkAt]
+    chunkAt = (chunkAt + 1) % chunks.length
+    Object.assign(c, { life: 1.1, x, y: 0.2, vx, vy, spin: fx.R(-9, 9) })
+  }
   let actors = null
   let hud = null
   let size = null
   let dead = false
-  const ready = Promise.all([loadSheets(stage), stage.loaded()]).then(([sheets]) => {
+  const ready = Promise.all([loadSheets(stage), stage.loaded()]).then(([pack]) => {
     if (dead) return
-    actors = [0, 1].map((i) => createFighter(kit, sheets, i))
-    hud = createHud(canvas, sheets)
+    actors = [0, 1].map((i) => createFighter(kit, pack.sheets, i))
+    hud = createHud(canvas, pack)
     if (size) hud.resize(...size)
   })
 
@@ -199,7 +207,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         stage.flash(0.4); stage.shake(0.6); stage.split(3.5); arena.cheer(1.2)
         break
       case 'duelMash': fx.sparks(X, Y, 5, team, { speed: 13, life: 0.3 }); fx.star(X, Y, 0.8, team, { n: 8, life: 0.1 }); stage.shake(0.05); break
-      case 'duelEnd': callout('拚贏了！', X, Y + 2.9, TEAM[e.id], 26); break
+      case 'duelEnd': callout('拚贏了！', X, Y + 1.9, TEAM[e.id], 20); break
       case 'guardBreak':
         m.glow(1, '#ff9a8a')
         fx.star(X, Y, 2, 'fire', { n: 14 })
@@ -241,6 +249,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         fx.crack(X, 0.02, 11, 'gold', 0.9); fx.ring(X, 0.1, 8, 'gold', { squash: 0.22, life: 0.6, thick: 9 }); fx.dust(X, 0, 18, 2)
         callout('崩！', X, 3.6, '#ff8a2a', 32)
         for (let i = 1; i <= 5; i += 1) for (const s of [-1, 1]) spike(X + s * i * 0.95, 2.1 - i * 0.24, -s * (0.1 + i * 0.05))
+        for (let i = 0; i < 6; i += 1) chunk(X + fx.R(-1, 1), (i % 2 ? 1 : -1) * fx.R(2, 7), fx.R(9, 15))
         break
       case 'gaugeFull': fx.ring(fxX, fxY + 1, 2.4, 'gold', { life: 0.5 }); fx.glow(fxX, fxY + 1, 2.6, 'gold', { life: 0.5, light: 1.4 }); fx.sparks(fxX, fxY + 1, 26, 'gold', { speed: 9, life: 0.6, g: 4 }); break
       case 'item': {
@@ -283,7 +292,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const x = s.x / U
       if (s.kind === 'orb') { fx.dot({ x: x + fx.R(-0.2, 0.2), y: s.y / U + fx.R(-0.35, 0.35), vx: -s.dir * 3, life: 0.35, size: 3, ramp: ELEM.volt, glow: 0.5 }); if (ticks % 4 === 0) fx.bolt(x, s.y / U, x + fx.R(-1, 1), s.y / U + fx.R(-1, 1), '#fff27a', { w: 1, life: 0.08 }); stage.light(x, s.y / U, '#c8a0ff', 3, 1, 0.03) }
       if (s.kind === 'tornado') { fx.dot({ x: x + fx.R(-1, 1), y: fx.R(0.1, 3.4), vx: fx.R(-7, 7), vy: fx.R(1, 5), life: 0.4, size: 2, streak: 0.05, ramp: ELEM.wind }); if (ticks % 4 === 0) fx.dust(x, 0, 2, 1.2); stage.light(x, 1.6, '#8fffc8', 3.6, 0.8, 0.03) }
-      if (s.kind === 'quake' && ticks % 4 === 0) { spike(x, 0.9 + s.t * 1.1, -s.dir * fx.R(0, 0.25)); stage.shake(0.07) }
+      if (s.kind === 'quake' && ticks % 4 === 0) { spike(x, 0.9 + s.t * 1.1, -s.dir * fx.R(0, 0.25)); if (ticks % 8 === 0) chunk(x, s.dir * fx.R(1, 4), fx.R(6, 10)); stage.shake(0.07) }
     }
     if (sim.duel) { const x = sim.duel.x / U; if (ticks % 3 === 0) fx.sparks(x, 1.4, 3, ticks % 2 ? 'fire' : 'ice', { speed: 12, life: 0.25 }); stage.light(x, 1.4, '#ffe27a', 3.4, 1, 0.03) }
     if (sim.item && ticks % 3 === 0) fx.dot({ x: sim.item.x / U + fx.R(-0.4, 0.4), y: sim.item.y / U + fx.R(0.2, 1), vy: fx.R(1, 2.4), life: 0.5, size: 2, ramp: 'gold', glow: 0.6 })
@@ -344,6 +353,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const u = 1 - s.life / s.max
       s.m.material.uniforms.a.value = u < 0.12 ? u / 0.12 : u > 0.6 ? 1 - (u - 0.6) / 0.4 : 1.1
     }
+    for (const c of chunks) {
+      if (c.life <= 0) continue
+      c.life -= step
+      c.vy -= 26 * step
+      c.x += c.vx * step
+      c.y += c.vy * step
+      if (c.y < 0.3 && c.vy < 0) { c.y = 0.3; c.vy *= -0.4; c.vx *= 0.6; c.spin *= 0.5 }
+      c.s.u.rot.value += c.spin * step
+      c.s.u.alpha.value = Math.min(1, c.life * 3)
+      c.s.show(c.life > 0).at(c.x, c.y)
+    }
     const bf = beamOf >= 0 ? sim.fighters[beamOf] : null
     const firing = !!bf && bf.state === 'ultimate' && bf.t < 1.2
     const caster = firing ? bf : sim.fighters.find((f) => f.kind === 'volt' && f.state === 'ultimate' && f.t < 0.2)
@@ -389,11 +409,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const pick = sim.phase === 'select'
     const dist = Math.abs(actors[0].x - actors[1].x)
     const high = Math.max(actors[0].y, actors[1].y)
-    let view = pick ? 300 : Math.max(270, ((dist + 5.2) / asp) * 40, (high + 4.3) * 40)
+    let view = pick ? 300 : Math.max(270, ((dist + 5.2) / asp) * 40, (high + 4.4) * 40)
     let tx = (actors[0].x + actors[1].x) / 2
-    let ty = view / 80 - (pick ? 3.4 : 1.25)
+    // 腳底固定在畫面下方約兩成的位置，不被能量格擋住
+    let ty = view / 80 - (pick ? 3.4 : view * 0.0047)
     if (sim.phase === 'over' && sim.winner >= 0) { view = 262; tx = actors[sim.winner].x; ty = view / 80 - 1.1 }
-    const lim = Math.max(0, 13.4 - (view * asp) / 80)
+    const lim = Math.max(0, 12.5 - (view * asp) / 80)
     stage.look(Math.max(-lim, Math.min(lim, tx)), ty, view, 5.5)
     fx.update(dt)
     hud.update(sim, real, clock)

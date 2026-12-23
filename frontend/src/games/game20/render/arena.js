@@ -1,39 +1,31 @@
-// 月下古鬥場。遠景與石磚沿用平台爭霸的圖，重新裁切組成平坦的擂台；正式場景到位後替換這個檔案。
+// 月下古鬥場：夜空、環形看台、觀眾、石柱與石板擂台，分層捲動。
 import { GLSL } from '@/shared/pixel/stage'
 import { RULES } from '../sim.js'
-import { sceneArt } from './art.js'
+import { art } from './art.js'
+import crowdData from './crowd.json'
 import { U } from './units.js'
 
 export function createArena(kit, stage, fx) {
   const { THREE, scene, ppm } = stage
   const layers = []
   const put = (s, par, x, y) => { layers.push([s, par, x, y]); return s }
-  // 背景壓低亮度，角色與特效才跳得出來
-  const sky = put(kit.image(sceneArt('sky'), 1000, 620, { z: -50 }), 0.04, 0, 3.2)
-  sky.u.mul.value.set(0.74, 0.74, 0.86)
-  const mid = put(kit.image(sceneArt('mid'), 1200, 620, { z: -40 }), 0.18, 0, 4.2)
-  mid.u.mul.value.set(0.6, 0.62, 0.78)
-  const gate = put(kit.image(sceneArt('gate'), 640, 440, { z: -20, normal: true }), 0.62, 0, 1.75)
-  gate.u.mul.value.set(0.62, 0.64, 0.78)
-  // 斷柱：從傳送門圖裁出石柱，排在後方與左右牆邊
-  const ruins = { map: stage.texture(sceneArt('gate')), normal: stage.texture(sceneArt('gate-n')), w: 640, h: 440, anims: { tall: [[456, 10, 56, 260, -28, 250]], mid: [[128, 36, 56, 234, -28, 224]], low: [[56, 110, 56, 160, -28, 150]] } }
-  const column = (name, z, par, x, tone, flip = 1) => {
-    const s = put(kit.sprite(ruins, { z }).frame(name), par, x, 0.1)
-    s.u.mul.value.set(tone, tone, tone * 1.05)
-    s.u.flip.value = flip
-    return s
-  }
-  for (const [n, x] of [['tall', -11], ['low', -13.5], ['mid', 10.6], ['tall', 13.8]]) column(n, -19, 0.7, x, 0.65, x < 0 ? 1 : -1)
+  // 鏡頭拉到最遠時高過天空圖，所以略微放大
+  put(kit.image(art('sky'), 1000, 500, { z: -50 }), 0.04, 0, 3.4).u.scale.value.set(1.15, 1.15)
+  const far = put(kit.image(art('far'), 1100, 420, { z: -40 }), 0.22, 0, 4.1)
+  far.u.mul.value.set(0.78, 0.78, 0.86)
+  put(kit.image(art('stand'), 1000, 300, { z: -20, normal: true }), 0.72, 0, 3.45)
+  put(kit.image(art('floor'), 1000, 110, { z: 1, normal: true }), 1, 0, -0.75)
   const wall = RULES.wall / U + 0.95
-  const posts = [-1, 1].map((s) => ({ s: column('mid', 6, 1, s * wall, 1.7, s), x: s * wall, shake: 0 }))
+  const posts = [-1, 1].map((s) => ({ s: put(kit.image(art('pillar'), 90, 260, { z: 6, normal: true }), 1, s * wall, 3), x: s * wall, shake: 0 }))
 
-  const floor = { map: stage.texture(sceneArt('island')), normal: stage.texture(sceneArt('island-n')), w: 720, h: 300, anims: { a: [[112, 34, 126, 94, 0, 28]], b: [[246, 34, 230, 94, 0, 28]], c: [[484, 34, 108, 94, 0, 28]] } }
-  let at = -17.4
-  for (let i = 0; at < 17.4; i += 1) {
-    const n = 'abcb'[i % 4]
-    put(kit.sprite(floor, { z: 1 }).frame(n), 1, at, 0)
-    at += floor.anims[n][0][2] / ppm
-  }
+  // 觀眾：平時輕輕搖晃，精彩時舉手跳起來
+  const crowdSheet = { ...crowdData, map: stage.texture(art('crowd')), normal: null }
+  const crowd = Array.from({ length: 46 }, (_, i) => {
+    const back = i % 2
+    const s = kit.sprite(crowdSheet, { z: back ? -24 : -22 })
+    s.u.mul.value.set(...(back ? [1.5, 1.4, 1.7] : [1.15, 1.05, 1.3]))
+    return { s, name: `c${1 + ((i * 7) % 4)}`, x: (i - 22.5) * 0.52, y: back ? 1.55 : 1.05, beat: 5 + ((i * 37) % 10) * 0.35, off: i * 1.7 }
+  })
 
   const quad = (w, h, z, uniforms, body) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
@@ -47,13 +39,8 @@ export function createArena(kit, stage, fx) {
     scene.add(m)
     return m
   }
-  const portal = quad(5.4, 5.4, -21, {}, `void main(){ vec2 q = floor(p)/106.; float r = length(q); if (r > 1.) discard;
-    float a = atan(q.y, q.x) + time*.25 + (1. - r)*3.4; vec2 s = vec2(cos(a), sin(a))*r; float n = fbm(s*3.2 + time*.12), m = fbm(s*6. - time*.2 + n*2.);
-    float k = ditherStep(n*.75 + m*.5 - r*.12 - .12, 7.);
-    vec3 A = mix(vec3(.05,.06,.26), vec3(.22,.03,.12), hot), B = mix(vec3(.08,.17,.50), vec3(.70,.16,.16), hot), C = mix(vec3(.16,.46,.66), vec3(1.,.70,.32), hot);
-    gl_FragColor = vec4(k < .5 ? mix(A, B, k*2.) : mix(B, C, k*2. - 1.), 1.); }`)
-  // 兩層霧：遠方雲海與擂台後的低霧
-  const mist = [[-30, 0.3, 0.2, 0.9, 'vec3(.40,.26,.62)', 0.85], [-10, 0.8, -1.9, 1.7, 'vec3(.24,.17,.46)', 0.9]].map(([z, par, y, sp, tint, al]) => ({
+  // 看台前後的薄霧
+  const mist = [[-30, 0.4, -0.6, 0.9, 'vec3(.34,.22,.60)', 0.9]].map(([z, par, y, sp, tint, al]) => ({
     par, y, m: quad(32, 7, z, {}, `void main(){ vec2 q = floor(p + vec2(cam*${(1 - par).toFixed(2)}, 0.)); q.x += floor(time*${(sp * 9).toFixed(1)}); float h = fbm(vec2(q.x*.012, ${sp.toFixed(1)}*9. + time*.03)) + .35*vnoise(vec2(q.x*.05, time*.1));
       float d = q.y/140. - h*1.15 + .85; if (d > .36) discard; float k = ditherStep(clamp(1. - d*1.5, 0., 1.), 5.); vec3 t = ${tint}; vec3 c = mix(t*1.2 + .05, t*.5, k); c = mix(c, vec3(c.r*1.3, c.g*.75, c.b*.7), hot); gl_FragColor = vec4(c, 1.)*${al.toFixed(2)}; }`)
   }))
@@ -61,19 +48,23 @@ export function createArena(kit, stage, fx) {
   const pit = quad(44, 5, 0, {}, 'void main(){ float d = (100. - p.y)/90.; float k = ditherStep(clamp(d, 0., 1.), 5.); gl_FragColor = vec4(mix(vec3(.13,.09,.30), vec3(.04,.02,.12), k), 1.); }')
   pit.position.set(0, -3.9, 0)
   const flame = (x, y) => {
-    const m = quad(1.2, 1.7, 7, {}, `void main(){ vec2 q = floor(p); q.y += 30.; float u = q.y/52.; float n = vnoise(vec2(q.x*.13 + ${x.toFixed(1)}, q.y*.09 - time*7.)) - .5; float w = 9.*(1. - u)*smoothstep(0., .16, u) + 1.; float d = abs(q.x + n*10.*u)/max(w*(1. + n*.8), .5);
+    const m = quad(1.2, 1.7, -19, {}, `void main(){ vec2 q = floor(p); q.y += 30.; float u = q.y/52.; float n = vnoise(vec2(q.x*.13 + ${x.toFixed(1)}, q.y*.09 - time*7.)) - .5; float w = 9.*(1. - u)*smoothstep(0., .16, u) + 1.; float d = abs(q.x + n*10.*u)/max(w*(1. + n*.8), .5);
       if (d > 1. || u < 0. || u > .75 + n) discard; vec3 c = d < .35 && u < .45 ? vec3(1.,.97,.78) : d < .65 ? vec3(1.,.78,.32) : vec3(1.,.42,.14); gl_FragColor = vec4(c, .85); }`)
     m.position.set(x, y, 0)
     return { m, x, y }
   }
-  const fires = posts.map((p) => flame(p.x, 6.2))
-  const quads = [portal, pit, ...mist.map((c) => c.m), ...fires.map((t) => t.m)]
+  // 看台上的四座火盆，位置對應圖中的盆口
+  const fires = [[-12.1, 3], [-3.5, 2.2], [3.5, 2.2], [12.1, 3]].map(([x, y]) => flame(x, y))
+  const quads = [pit, ...mist.map((c) => c.m), ...fires.map((t) => t.m)]
 
   stage.onCamera = (x, y) => {
-    for (const [s, par, ox, oy] of layers) s.at(par === 1 ? ox : stage.snap(x * (1 - par) + ox), par === 1 ? oy : stage.snap((y - 2.6) * (1 - par) + oy))
-    portal.position.set(stage.snap(x * 0.38), stage.snap((y - 2.6) * 0.38 + 1.75 - 0.02), 0)
+    for (const [s, par, ox, oy] of layers) s.at(par === 1 ? ox : stage.snap(x * (1 - par) + ox), par === 1 ? oy : stage.snap((y - 2.6) * (1 - par) * (par > 0.5 ? 0.4 : 1) + oy))
+    const dx = x * 0.28
+    const dy = (y - 2.6) * 0.28 * 0.4
+    for (const t of fires) { t.m.position.set(stage.snap(t.x + dx), stage.snap(t.y + dy), 0) }
+    for (const q of crowd) q.s.at(stage.snap(q.x + dx), stage.snap(q.y + dy + (q.up ?? 0)))
     for (const c of mist) { c.m.position.set(stage.snap(x), stage.snap((y - 2.6) * (1 - c.par) + c.y), 0); c.m.material.uniforms.cam.value = Math.floor(x * ppm) }
-    for (const p of posts) if (p.shake > 0) p.s.at(p.x + stage.snap(Math.sin(p.shake * 90) * p.shake * 0.25), 0.1)
+    for (const p of posts) if (p.shake > 0) p.s.at(p.x + stage.snap(Math.sin(p.shake * 90) * p.shake * 0.25), 3)
   }
   let hot = 0
   let next = 0
@@ -88,15 +79,22 @@ export function createArena(kit, stage, fx) {
       for (const p of posts) p.shake = Math.max(0, p.shake - dt)
       for (const m of quads) { m.material.uniforms.time.value = time; m.material.uniforms.hot.value = hot }
       stage.uniforms.ambient.value.setRGB(1 + hot * 0.1, 1 - hot * 0.08, 1 - hot * 0.12)
-      for (const t of fires) stage.light(t.x, t.y - 0.6, '#ff9a4a', 5, 0.5 + Math.sin(time * 11 + t.x) * 0.06)
-      stage.light(0, 3, hot > 0.5 ? '#ff6a4a' : '#3fd0ff', 6, 0.16 + cheer * 0.22)
+      const wild = Math.min(1, cheer)
+      crowd.forEach((q) => {
+        const w = Math.sin(time * q.beat * (1 + wild) + q.off)
+        q.up = Math.max(0, w) * (0.04 + wild * 0.22)
+        q.s.frame(q.name, w > 0.2 && wild > 0.15 ? 1 : 0)
+      })
+      const sway = stage.cam.x * 0.28
+      for (const t of fires) if (Math.abs(t.x) < 5) stage.light(t.x + sway, t.y, '#ff9a4a', 4, 0.5 + Math.sin(time * 11 + t.x) * 0.06)
+      for (const p of posts) stage.light(p.x, 5.6, hot > 0.5 ? '#ff6a4a' : '#3fd0ff', 3.4, 0.4 + cheer * 0.2)
       next -= dt
       while (next < 0) {
         next += 0.09
         const ember = Math.random() < 0.35 + hot * 0.5
         fx.dot({ x: stage.cam.x + fx.R(-9, 9), y: fx.R(0, 6), vx: fx.R(-0.4, 0.4), vy: fx.R(0.3, 1.2) * (1 + hot * 2), sway: 2, life: fx.R(1.5, 3), size: 1.6, ramp: ember ? 'fire' : 'ice', glow: 0.7 })
       }
-      for (const t of fires) if (Math.random() < dt * 9) fx.dot({ x: t.x + fx.R(-0.15, 0.15), y: t.y, vx: fx.R(-0.4, 0.4), vy: fx.R(1, 2.4), sway: 5, life: fx.R(0.4, 0.9), size: 1.5, ramp: 'fire', glow: 0.6 })
+      for (const t of fires) if (Math.random() < dt * 9) fx.dot({ x: t.x + sway + fx.R(-0.15, 0.15), y: t.y, vx: fx.R(-0.4, 0.4), vy: fx.R(1, 2.4), sway: 5, life: fx.R(0.4, 0.9), size: 1.5, ramp: 'fire', glow: 0.6 })
     }
   }
 }

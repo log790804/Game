@@ -1,16 +1,19 @@
-// 角色圖集的來源。正式素材還沒到之前，先用平台爭霸的騎士與死神換色當替身。
-// 正式圖集到位後，只要改這個檔案：把 SOURCE 指到新的圖檔與 JSON，並刪掉 STAND_IN 與換色。
+// 角色圖集的來源。小嵐與雷雷的圖集完成前，先用平台爭霸的死神換色當替身；
+// 到位後加進 READY，再刪掉 SOURCE、STAND_IN 與換色。
+import flame1 from './flame-1.json'
+import flame2 from './flame-2.json'
+import rock1 from './rock-1.json'
+import rock2 from './rock-2.json'
 import p1 from '../../game19/render/p1.json'
 import p2 from '../../game19/render/p2.json'
 import { assetUrl } from '@/utils/assetUrl'
 
 const G19 = (n) => assetUrl(`/assets/G19/pixel/${n}.png`)
-export const sceneArt = G19
+export const art = (n) => assetUrl(`/assets/G20/pixel/${n}.png`)
+const READY = { flame: [flame1, flame2], rock: [rock1, rock2] }
 
 // base：替身；accent：把金屬或發光處換成角色色 [色相, 飽和倍率]；size：體型
 const SOURCE = {
-  flame: { base: 0, size: [1, 1] },
-  rock: { base: 0, size: [1.2, 1.1], accent: [28, 0.5], blade: [36, 0.55], cloth: 0.68 },
   wind: { base: 1, size: [0.96, 0.96], accent: [152, 1] },
   volt: { base: 1, size: [1, 1.04], accent: [54, 1.1] }
 }
@@ -27,8 +30,6 @@ const STAND_IN = {
   throw: seq('jab1', 0, 1), hold: pick(['jab1', 2], ['upper', 2], ['wave', 2]), grabbed: loop('caught'), air: loop('fly'), rise: seq('land', 0, 1), clash: seq('jab1', 1, 2)
 }
 const STAND_IN_KIND = {
-  flame: { special: pick(['charge', 0], ['charge', 1], ['smash', 1], ['smash', 2]), ultimate: (i) => (i < 2 ? ['charge', i] : ['rush', 1 + ((i - 2) % 5)]) },
-  rock: { special: pick(['wave', 0], ['wave', 0], ['wave', 2], ['wave', 3]), ultimate: pick(['charge', 0], ['charge', 1], ['wave', 0], ['spike', 1], ['wave', 2], ['wave', 3]) },
   wind: { special: (i) => (i < 2 ? ['charge', i] : ['spin', i - 2]), ultimate: (i) => (i < 2 ? ['charge', i] : ['spin', i - 2]) },
   volt: { special: pick(['cast', 0], ['cast', 1], ['beam', 0], ['beam', 1]), ultimate: (i) => (i < 2 ? ['cast', i] : ['beam', (i - 2) % 3]) }
 }
@@ -84,21 +85,35 @@ const image = (url) => new Promise((ok, bad) => {
   i.src = url
 })
 
-// 傳回 sheets[kind][team]，內含貼圖、法線、每格資料與 2D 畫布（介面的頭像用）
+// 傳回 { sheets, faces, busts }；sheets[kind][team] 內含貼圖、法線、每格資料與 2D 畫布（介面的頭像用）
 export async function loadSheets(stage) {
   const { THREE } = stage
-  const pics = await Promise.all([1, 2].map((i) => image(G19(`p${i}`))))
-  const normals = [1, 2].map((i) => stage.texture(G19(`p${i}-n`)))
   const out = {}
-  for (const [kind, src] of Object.entries(SOURCE)) {
-    out[kind] = [0, 1].map((team) => {
-      const canvas = recolor(pics[src.base], src, team)
-      const data = DATA[src.base]
-      return {
-        ...data, canvas, size: src.size, map: stage.prepare(new THREE.CanvasTexture(canvas)), normal: normals[src.base],
-        find: (name, i) => (STAND_IN_KIND[kind][name] ?? STAND_IN[name])?.(i) ?? [name, i]
-      }
+  const faces = {}
+  const busts = {}
+  const jobs = Object.entries(READY).flatMap(([kind, list]) => {
+    out[kind] = []
+    return list.map(async (data, team) => {
+      const url = art(`${kind}-${team + 1}`)
+      const sheet = { ...data, size: [1, 1], map: stage.texture(url), normal: stage.texture(url.replace('.png', '-n.png')), find: (name, i) => [name, i] }
+      out[kind][team] = sheet
+      sheet.canvas = await image(url)
     })
-  }
-  return out
+  })
+  jobs.push(...Object.entries(SOURCE).map(async ([kind, src]) => {
+    const pic = await image(G19(`p${src.base + 1}`))
+    const normal = stage.texture(G19(`p${src.base + 1}-n`))
+    out[kind] = [0, 1].map((team) => {
+      const canvas = recolor(pic, src, team)
+      return { ...DATA[src.base], canvas, size: src.size, map: stage.prepare(new THREE.CanvasTexture(canvas)), normal, find: (name, i) => (STAND_IN_KIND[kind][name] ?? STAND_IN[name])?.(i) ?? [name, i] }
+    })
+  }))
+  // 介面用的頭像與半身像
+  for (const kind of ['flame', 'wind', 'volt', 'rock']) jobs.push((async () => {
+    const [a, b, bust] = await Promise.all([`face-${kind}-1`, `face-${kind}-2`, `bust-${kind}`].map((n) => image(art(n))))
+    faces[kind] = [a, b]
+    busts[kind] = bust
+  })())
+  await Promise.all(jobs)
+  return { sheets: out, faces, busts }
 }

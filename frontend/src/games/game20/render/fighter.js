@@ -20,16 +20,16 @@ function specialFrame(f) {
   const { t } = f
   const go = { flame: 0.12, wind: 0.1, volt: 0.2, rock: 0.3 }[f.kind]
   if (t < go) return Math.floor(t * 20) % 2
-  if (f.kind === 'wind') return t < 0.62 ? 2 + (Math.floor((t - go) * 30) % 6) : 7
+  if (f.kind === 'wind') return t < 0.62 ? 2 + (Math.floor((t - go) * 24) % 4) : 0
   return t < go + 0.07 ? 2 : 3
 }
 function ultimateFrame(f) {
   const { t } = f
-  if (f.kind === 'flame') return f.stage === 1 ? 2 + f.ticks : f.stage === 0 && t < 0.06 ? 1 : 2
+  if (f.kind === 'flame') return f.stage === 2 ? 1 + 4 * (t < 0.14) : f.stage === 1 ? 2 + (f.ticks % 4) : f.stage === 0 && t < 0.06 ? 1 : 2
   if (f.kind === 'rock') return f.stage === 2 ? (t < 0.1 ? 4 : 5) : f.vy > 0 ? 2 : 3
   const go = f.kind === 'wind' ? 0.15 : 0.2
   if (t < go) return Math.floor(t * 20) % 2
-  return 2 + Math.floor((t - go) * (f.kind === 'wind' ? 30 : 16)) % 6
+  return 2 + Math.floor((t - go) * (f.kind === 'wind' ? 24 : 16)) % 4
 }
 
 // 傳回 [動作名稱, 第幾格]；名稱與素材清單一致

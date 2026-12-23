@@ -10,7 +10,7 @@ const TEAM = [
   { c: '#3f9dff', l: '#b8e4ff', d: '#1c4aa8' }
 ]
 
-export function createHud(canvas, sheets) {
+export function createHud(canvas, { sheets, faces, busts }) {
   const el = document.createElement('canvas')
   el.setAttribute('aria-hidden', 'true')
   el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none'
@@ -83,8 +83,11 @@ export function createHud(canvas, sheets) {
     const box = (x, y, w, h, color) => rect(i ? ox - x - w : ox + x, y, w, h, color)
     const strip = (x, y, w, h, ramp) => bar(i ? ox - x - w : ox + x, y, w, h, ramp)
     box(0, 8, 40, 40, INK); box(1, 9, 38, 38, T.c); box(3, 11, 34, 34, '#241640')
-    const fx = i ? ox - 20 : ox + 20
-    figure(sheets[f.kind][i], 'idle', 0, fx - m * 4, 100, m, [i ? ox - 37 : ox + 3, 11, 34, 34])
+    c.save()
+    c.translate(i ? ox - 3 : ox + 3, 11)
+    if (i) c.scale(-1, 1)
+    c.drawImage(faces[f.kind][i], 0, 0)
+    c.restore()
     // 血條貼近中央的一端固定，扣血往中央縮
     box(43, 10, len + 4, 18, INK); box(44, 11, len + 2, 16, '#fff4e0'); box(45, 12, len, 14, '#3a1c44')
     const hp = (v) => Math.ceil((len * Math.max(0, v)) / 100)
@@ -151,13 +154,23 @@ export function createHud(canvas, sheets) {
       const x = i ? W - 8 - pw : 8
       const y = H - 118
       rect(x, y, pw, 110, INK); rect(x + 1, y + 1, pw - 2, 108, TEAM[i].c); rect(x + 3, y + 3, pw - 6, 104, '#1a1038')
+      // 半身像放在面板內側，面向對手
+      c.save()
+      c.beginPath(); c.rect(x + 3, y + 3, pw - 6, 104); c.clip()
+      c.translate(i ? x + 3 : x + pw - 3, y - 2)
+      if (!i) c.translate(-96, 0)
+      if (i) { c.translate(96, 0); c.scale(-1, 1) }
+      c.drawImage(busts[sim.kinds[i]], 0, 0)
+      c.restore()
       const tx = i ? x + pw - 10 : x + 10
       text(`${D.name}　${D.title}`, tx, y + 17, 18, TEAM[i].l, i)
       text(`技能　${D.special}`, tx, y + 38, 16, CREAM, i)
       text(`奧義　${D.ultimate}`, tx, y + 57, 16, '#ffd45a', i)
-      text(D.tip, tx, y + 76, 16, '#c8b8e8', i)
+      const [t1, t2] = D.tip.split('，')
+      text(`${t1}，`, tx, y + 77, 16, '#c8b8e8', i)
+      text(t2, tx, y + 95, 16, '#c8b8e8', i)
       const ok = sim.picks[i].ok
-      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : i ? '方向鍵挑選　, 確定' : 'A D 挑選　F 確定', tx, y + 95, 16, ok ? '#8ff0a8' : '#fffbe0', i)
+      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : i ? '方向鍵挑選　, 確定' : 'A D 挑選　F 確定', i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
     }
   }
 
