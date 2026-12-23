@@ -20,7 +20,7 @@ export function createDuel(stage, fx) {
   const kit = createSpriteKit(stage)
   const sky = kit.image(art('sky'), 1000, 620, { z: -50 })
   const far = kit.image(art('mid'), 1200, 620, { z: -40 }).at(0, 1.4)
-  const gate = kit.image(art('gate'), 640, 440, { z: -20, normal: true }).at(0, 0.6)
+  const gate = kit.image(art('gate'), 640, 440, { z: -20, normal: true }).at(0, 0.2)
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, uniforms: { time: { value: 0 }, hot: { value: 0 } },
     vertexShader: `varying vec2 p; void main(){ p = position.xy*${ppm.toFixed(1)}; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }`,
@@ -31,7 +31,7 @@ export function createDuel(stage, fx) {
   }))
   portal.renderOrder = -21
   portal.frustumCulled = false
-  portal.position.y = 0.6
+  portal.position.y = 0.2
   scene.add(portal)
   const floorImg = kit.image(art('platB'), 206, 120, { z: 4, normal: true }).at(0, FLOOR - 0.62)
 
