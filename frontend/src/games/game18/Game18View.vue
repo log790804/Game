@@ -4,6 +4,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { assetUrl } from '@/utils/assetUrl'
 import { createSim, RULES, TWISTS } from './sim'
 import { createBot } from './bot'
 import { createView } from './view'
@@ -15,6 +16,7 @@ let sounds = null
 const sec = (v) => (v ? `${v.toFixed(3)} 秒` : '–')
 // 血量下方的一行提示，跟著情況告訴玩家現在能做什麼
 function note(sim, p) {
+  if (sim.phase === 'hit' || sim.phase === 'over') return p.last ? `拔槍 ${sec(p.last)}` : ''
   if (sim.phase === 'stand') return p.feints ? `別開槍！假動作 ${p.feints} 次` : '別開槍！'
   if (sim.phase === 'clash') return '狂按開槍！'
   if (p.jam > 0) return '卡彈！快閃！'
@@ -29,7 +31,8 @@ const game = {
   heading: '聽到鐘響再拔槍',
   blurb: `招牌出現「開槍！」就搶先開火，子彈飛來時還能翻身閃開再反擊。每人 ${RULES.hp} 滴血，先打光對手的人獲勝。`,
   overText: '一槍定勝負！',
-  theme: { page: '#6b3f4c', chip: '#a8604e' },
+  theme: { pixel: true, page: '#2a1838', chip: '#5a2f58' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G18/pixel/face${i}.png`)),
   gaugeName: '神射能量',
   ownMusic: true,
   controls: [
@@ -104,3 +107,9 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 像素版名牌的提示固定佔最下面一整行，不換行、不撐高 */
+:deep(.note) { grid-column: 1 / -1; justify-self: stretch; white-space: nowrap; }
+:deep(.plate-2 .note) { text-align: right; }
+</style>
