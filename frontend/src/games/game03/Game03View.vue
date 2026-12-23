@@ -7,6 +7,7 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
+import { picture } from './render/art'
 
 const READY = ['G 搶樓', '/ 搶樓']
 // 連續完美時一路往上的五聲音階
@@ -19,6 +20,7 @@ const game = {
   blurb: `${RULES.seconds} 秒內蓋得比較高的人獲勝。疊得準就能丟鐵球砸對手，甚至直接搶走對手的樓層。`,
   goText: '開工！',
   overText: '完工！',
+  portraits: [picture('hat0'), picture('hat1')],
   gaugeName: '工程能量',
   theme: { pixel: true, page: '#2a1d47', chip: '#4a3a86' },
   controls: [

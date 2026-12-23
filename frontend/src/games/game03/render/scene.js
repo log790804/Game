@@ -101,7 +101,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let falling = []
   const cx = (id) => (id ? 1 : -1) * (halfW / 2 + 0.35)
   const sx = (id, x) => cx(id) + x + sides[id].ox
-  const sy = (id, y) => halfH - 2.75 + (y - (sides[id].beam ?? 8)) + sides[id].oy
+  const sy = (id, y) => halfH - 3.2 + (y - (sides[id].beam ?? 8)) + sides[id].oy
   const inner = (id) => (id ? -1 : 1)
   const contact = (sim, id) => {
     const p = sim.players[id]
@@ -164,7 +164,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const y1 = top + 0.75
     const len = Math.hypot(x - tx, y1 - y0)
     ropes[id].put((x + tx) / 2, (y0 + y1) / 2, len, 0.13, Math.atan2(y1 - y0, x - tx))
-    art.take(`hook${id}`, 5).at(x, top + 0.45)
+    art.take('hook', 5).at(x, top + 0.45)
     art.floor({ kind: p.kind, art: p.art, u: k.u, gold: !!sim.gold }, x, top - k.u * H * g, 4, { rot: -p.a * 0.2, size: g })
     if (sim.gold) { stage.light(x, top - 0.8, '#ffd24a', 4, 0.6); if (Math.random() < 0.25) fx.dot({ x: x + R(-1.6, 1.6), y: top - R(0, 1.6), vy: R(0.5, 2), life: 0.5, size: 2, ramp: 'gold', glow: 0.8 }) }
 
@@ -386,8 +386,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     art.begin()
     sim.players.forEach((p, i) => {
       const s = sides[i]
-      if (s.beam === null) s.beam = p.beam
-      s.beam += (p.beam - s.beam) * (1 - Math.exp(-real * 7))
+      // 規則裡的吊臂高度已經平滑過，鏡頭直接跟著
+      s.beam = p.beam
       s.shake = max(0, s.shake - real * 2.4)
       s.squash = max(0, s.squash - dt * 3.2)
       s.pop = max(0, s.pop - dt * 6)
@@ -417,7 +417,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     u.n.value = max(24, ...sim.players.map((p) => p.score + 4))
     sim.players.forEach((p, i) => { u[`h${i}`].value = p.score; u[`f${i}`].value = p.danger > 0 && sin(time * 20) > 0 ? 1 : 0 })
     // 上方留給時鐘
-    meter.put(0, -0.75, 1.1, halfH * 2 - 3.6)
+    meter.put(0, -0.9, 1.1, halfH * 2 - 3.9)
     fx.update(dt)
     stage.look(0, 0, VIEW, 100)
     stage.render(dt, real)
