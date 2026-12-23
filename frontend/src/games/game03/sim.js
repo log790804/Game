@@ -5,7 +5,7 @@ import { clamp, createCore, createRandom, damp, DT, gain } from '../../shared/ar
 export const RULES = {
   seconds: 90, rush: 15, sudden: 20,
   H: 1.6, W: 3.2,
-  range: 3.4, rope: 3, drop: 4.1, gravity: 32, carry: 0.45,
+  range: 3.4, rope: 3, drop: 3.8, gravity: 32, carry: 0.45,
   perfect: 0.22, great: 0.6,
   ballCost: 40, ballTime: 1.25, ballMin: 0.55, batActive: 0.17, batRest: 0.42,
   dangerTime: 1.5, collapseMax: 4,

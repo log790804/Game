@@ -19,7 +19,6 @@ const game = {
   blurb: `${RULES.seconds} 秒內蓋得比較高的人獲勝。疊得準就能丟鐵球砸對手，甚至直接搶走對手的樓層。`,
   goText: '開工！',
   overText: '完工！',
-  three: false,
   gaugeName: '工程能量',
   theme: { pixel: true, page: '#2a1d47', chip: '#4a3a86' },
   controls: [
