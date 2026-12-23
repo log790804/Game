@@ -1,0 +1,59 @@
+// 滑鼠與觸控：滑鼠直接點落子；觸控先點一下移動游標，再點同一格確認。
+import { createInput } from '@/shared/arcade/input'
+import { cellAt, TRAY } from './layout'
+
+export const pointer = { turn: 0, cell: -1, aim: -1, press: false, pick: null }
+
+export function bindPointer(canvas, stage) {
+  const where = (e) => {
+    const b = canvas.getBoundingClientRect()
+    return [stage.cam.x + ((e.clientX - b.left) / b.width - 0.5) * (stage.vw / stage.ppm), stage.cam.y + (0.5 - (e.clientY - b.top) / b.height) * (stage.vh / stage.ppm)]
+  }
+  function hover(e) {
+    if (e.pointerType === 'touch') return
+    const i = cellAt(...where(e))
+    if (i >= 0 && i !== pointer.cell) pointer.aim = i
+    pointer.cell = i
+  }
+  function down(e) {
+    if (e.button) return
+    const [x, y] = where(e)
+    const side = x < 0 ? 0 : 1
+    const k = Math.round((Math.abs(x) - TRAY.x) / TRAY.gap) + 1
+    if (Math.abs(y - TRAY.y) < 0.7 && k >= 0 && k < 3 && Math.abs(Math.abs(x) - TRAY.x - (k - 1) * TRAY.gap) < 0.5) { pointer.pick = { id: side, k: side ? k : 2 - k }; return }
+    const i = cellAt(x, y)
+    if (i < 0) return
+    pointer.press = e.pointerType !== 'touch' || pointer.cell === i
+    pointer.cell = pointer.aim = i
+  }
+  canvas.addEventListener('pointermove', hover)
+  canvas.addEventListener('pointerdown', down)
+  canvas.style.touchAction = 'manipulation'
+  return () => {
+    canvas.removeEventListener('pointermove', hover)
+    canvas.removeEventListener('pointerdown', down)
+  }
+}
+
+function reset() { Object.assign(pointer, { cell: -1, aim: -1, press: false, pick: null }) }
+
+// 把滑鼠併入目前輪到的玩家
+export function createPointerInput(bindings, options) {
+  const input = createInput(bindings, options)
+  return {
+    ...input,
+    read() {
+      const list = input.read()
+      list.forEach((r) => { r.aim = -1; r.pick = -1 })
+      const now = list[pointer.turn]
+      now.aim = pointer.aim
+      if (pointer.press) now.attackPress = true
+      if (pointer.pick) list[pointer.pick.id].pick = pointer.pick.k
+      pointer.aim = -1
+      pointer.press = false
+      pointer.pick = null
+      return list
+    },
+    clear() { input.clear(); reset() }
+  }
+}
