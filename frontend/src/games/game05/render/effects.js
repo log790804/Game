@@ -6,7 +6,7 @@ export const LIGHT = ['#ff9a5a', '#7fe0ff']
 export const TINT = ['#ff4a5a', '#3f9dff']
 const JELLY = [['#ffd0c0', '#ff5a5a', '#c81e30', '#5a0f28'], ['#e0fbff', '#6fc8ff', '#2f78e0', '#1a2a7a']]
 const FRUIT = [['#ffe0d0', '#ff5a5a', '#d01e3a', '#6a1030'], ['#f4ffd0', '#b8f04a', '#6ab82c', '#2a6a30'], ['#f4e0ff', '#c07aff', '#7a2ae0', '#3a1a80']]
-const KO_TEXT = { bite: '一口吞掉！', crash: '撞暈出局！', bump: '撞頭出局！', bomb: '炸飛了！', zap: '電暈了！', parry: '反彈出局！' }
+const KO_TEXT = { bite: '一口吞掉！', crash: '撞暈出局！', bump: '撞頭出局！', bomb: '炸飛了！', zap: '電暈了！', net: '一網打盡！', parry: '反彈出局！' }
 const ITEM_TEXT = { magnet: '吸力磁鐵', shield: '守護之盾', storm: '落雷！' }
 const { PI, atan2, sin, cos } = Math
 const BLUE = { top: '#e8fbff', bottom: '#6fd0ff' }
@@ -48,9 +48,23 @@ export function createEffects(stage, fx, at) {
       const ramp = gold ? 'gold' : e.kind === 'scrap' ? JELLY[e.owner] : FRUIT[(e.look ?? e.n) % 3]
       burst(x, y, gold ? 26 : 9, ramp, { speed: gold ? 9 : 5, life: 0.4 })
       fx.star(x, y, gold ? 1.1 : 0.5, gold ? 'gold' : 'white', { n: 8, life: 0.18 })
-      say(`+${e.n}`, x, y + 0.5, gold ? 28 : 18, gold ? GOLD : { top: '#f4ffd0', bottom: '#8fe04a' }, 0.6)
+      if (!e.net) say(`+${e.n}`, x, y + 0.5, gold ? 28 : 18, gold ? GOLD : { top: '#f4ffd0', bottom: '#8fe04a' }, 0.6)
       if (gold) { fx.ring(x, y, 1.6, 'gold', { thick: 5 }); glow(x, y, 2.4, 'gold', { life: 0.5 }) } else glow(x, y, 0.9, RAMP[e.id], { life: 0.2, power: 0.5 })
     },
+    net(e, x, y) {
+      const r = RAMP[e.id]
+      for (const c of e.inside) {
+        const [cx, cy] = at(c.x, c.y)
+        const late = Math.hypot(cx - x, cy - y) * 0.04
+        for (let k = 0; k < (e.inside.length > 30 ? 1 : 3); k += 1) fx.dot({ x: cx + fx.R(-0.4, 0.4), y: cy + fx.R(-0.3, 0.3), vy: fx.R(2, 5), g: 3, life: fx.R(0.3, 0.6) + late, size: fx.pick([2, 3, 4]), streak: 0.03, ramp: r })
+      }
+      const size = Math.min(4, 1 + Math.sqrt(e.inside.length) * 0.45)
+      fx.ring(x, y, size, r, { squash: 0.8, thick: 6 }); fx.gather(x, y, 'gold', size, 18); glow(x, y, size + 1, r, { life: 0.45, light: 1.4 })
+      stage.shake(e.caught ? 0.8 : 0.3)
+      if (e.caught) { stage.flash(0.45, LIGHT[e.id]); stage.split(5); stage.focus(x * 0.6, y * 0.6, 0.45, 0.78); fx.star(x, y, 2.4, r, { n: 18, life: 0.3 }) }
+      say(e.caught ? '圍困！' : e.n > 0 ? `收網 +${e.n}` : '收網', x, y + 1, e.caught ? 36 : e.n > 2 ? 30 : 22, e.caught || e.n > 2 ? GOLD : team(e.id))
+    },
+    drop(e, x, y) { fx.ring(x, y, 1.4, 'gold', { squash: 0.8 }); say('金果要來了', x, y + 0.9, 18, GOLD, 1.1) },
     dash(e, x, y) {
       fx.ring(x, y, 0.9, RAMP[e.id], { life: 0.24, squash: 0.8 })
       fx.dust(x, y - 0.2, 6, 0.8)

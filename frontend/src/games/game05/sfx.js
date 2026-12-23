@@ -5,6 +5,8 @@ export function createSfx({ tone, hiss }) {
     // 連續吃到時音高會一路往上
     eat: (n) => { const f = 520 * 2 ** (Math.min(n, 12) / 12); tone({ f, to: f * 1.5, t: 0.09, type: 'triangle', v: 0.22 }); hiss({ t: 0.04, v: 0.12, f: 2400 }) },
     gold: () => run([784, 988, 1318, 1568], 0.05, { t: 0.18, type: 'triangle', v: 0.2 }),
+    drop: () => run([1046, 1318, 1046, 1318], 0.12, { t: 0.1, type: 'sine', v: 0.09 }),
+    net: (big) => { hiss({ t: 0.28, v: 0.45, f: 700, to: 5200, q: 1.4 }); run([523, 659, 784, 1046, 1318], 0.035, { t: 0.2, type: 'triangle', v: 0.17 }); if (big) { tone({ f: 260, to: 40, t: 0.4, v: 0.8 }); hiss({ t: 0.3, v: 0.6, f: 2600, to: 200, at: 0.05 }) } },
     goldIn: () => run([1568, 2093], 0.09, { t: 0.25, type: 'sine', v: 0.1 }),
     turn: () => tone({ f: 340, to: 400, t: 0.03, type: 'triangle', v: 0.05 }),
     dash: () => { hiss({ t: 0.2, v: 0.3, f: 500, to: 3400, q: 1.2 }); tone({ f: 200, to: 560, t: 0.14, type: 'sawtooth', v: 0.07 }) },
