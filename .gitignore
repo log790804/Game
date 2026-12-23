@@ -416,3 +416,7 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Standalone Comic desktop app (kept on codex/comic-desktop)
+/Comic/
+/month_check/
