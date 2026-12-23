@@ -1,0 +1,38 @@
+# 像素素材產生流程
+
+需要 Python 3.13、`bpy`、`OpenEXR`、`numpy`、`Pillow`（只有重做素材時才需要，遊戲本身不用）。
+
+1. 角色：`python render_sprites.py 0 out0`（0 騎士、1 死神）→ `python pack.py out0 p1 0` 產生圖集、法線圖與 JSON。
+2. 動作：`moves.py` 的動作表定義每一格的姿勢，`rig.py` 是角色造型。
+3. 場景：`python env.py island out/island.exr` → `python pack_env.py out 輸出資料夾`。
+4. 頭像：`python faces.py p1 p2 輸出資料夾`。
+5. 檢查：`python contact.py 總覽.png p1 3` 把所有動作排成一張圖。
+
+圖片放到 `frontend/public/assets/G19/pixel/`，JSON 放到 `frontend/src/games/game19/render/`。
+
+## 為其他遊戲製作素材
+
+每款遊戲的討論串可以用這些工具自己算圖。新增自己的檔案（例如 `g03_tower.py`），不要改 `kit.py`、`rig.py`、`env.py`、`pack.py`、`pack_env.py`。
+
+**環境**：Python 3.13 的 venv，`pip install bpy OpenEXR numpy scipy Pillow`。只裝在容器的暫存區，不要加進 repo。
+
+**單張圖（道具、建築、場景層）**：範例是 `arena.py`。
+
+```python
+from env import *            # 內含 kit.py 的建模與材質工具
+SIZE = dict(crate=(48, 48, 0, 0))          # 寬、高（像素）、畫面中心的世界座標 x、z（公尺）
+def crate(): block((0, 0, 0), (1, 1, 1), mat('wood', '#8a5a3a', bump=.6))
+render('crate', 'out/crate.exr', SIZE['crate'], crate)
+```
+
+算完執行 `python pack_env.py out 輸出資料夾`，得到分色、描邊後的 `crate.png` 與 `crate-n.png`。需要更換分色設定時，在自己的檔案匯入 `read`、`tone` 另寫一支打包程式。
+
+**會動的角色**：`rig.py` 是兩足骨架，`body(p, 參數)` 產生身體，再加上頭、裝甲與布料；範例是 `brawl_rig.py`（造型）與 `brawl_moves.py`（動作）。四足或非人形角色自己寫一個 `pose()`，沿用 `render_sprites.py` 的 `setup()` 打光，再用 `pack.py` 拼圖集。
+
+**要一致的地方**
+
+- 40 像素 = 1 公尺，正交鏡頭（橫向遊戲前傾 9 度），深色 1 像素外框。
+- 燈光：暖白主光、粉色與青色邊光、偏紫環境光。背景偏藍紫低對比，玩家與危險物用高飽和亮色。
+- 剪影優先：細節要至少 2 像素寬才看得到，太細會變雜點。
+- 先算 2～4 格放大檢查，再平行算全部（一格約 2 秒，4 核心開 4 個程序）。
+- 造型必須原創。
