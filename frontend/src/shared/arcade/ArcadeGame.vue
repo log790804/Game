@@ -114,9 +114,9 @@ import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
 import { loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
+import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
-import HpBar from './HpBar.vue'
 
 const props = defineProps({ game: { type: Object, required: true } })
 const game = props.game
