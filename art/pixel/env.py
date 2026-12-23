@@ -126,19 +126,23 @@ def build_far(part):
     for p,h in [(.2,'#b566a8'),(.32,'#6a469c'),(.5,'#2c2a70')]: x=E.new(p); x.color=hexc(h)
     L.new(a.outputs[0],c.inputs[0]); L.new(c.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=.75
 
-if __name__=='__main__':
-    n,out=sys.argv[1],sys.argv[2]; W,H,cx,cz=SIZE[n]; reset(); sc=bpy.context.scene; far=n in('sky','mid')
+def render(n,out,size,build,far=False,opaque=False,key=1.5):
+    """算一層圖。其他遊戲可匯入使用：size=(寬,高,中心x,中心z)，build() 建模"""
+    W,H,cx,cz=size; reset(); sc=bpy.context.scene
     c=bpy.data.cameras.new('c'); o=bpy.data.objects.new('c',c); sc.collection.objects.link(o); sc.camera=o
     if far:
-        o.location=(0,-12.4,3.4); o.rotation_euler=(V((0,0,3.4))-V(o.location)).to_track_quat('-Z','Y').to_euler(); c.lens=36 if n=='sky' else 34; build_far(n)
+        o.location=(0,-12.4,3.4); o.rotation_euler=(V((0,0,3.4))-V(o.location)).to_track_quat('-Z','Y').to_euler(); c.lens=36 if n=='sky' else 34; build()
     else:
         sc.world=bpy.data.worlds.new('w'); sc.world.use_nodes=True; b=sc.world.node_tree.nodes['Background']; b.inputs[0].default_value=(.24,.20,.52,1); b.inputs[1].default_value=.8
-        light('SUN',(-6,14,10),'#ff9fd0',2.2,.05,target=(0,0,0)); light('SUN',(3,-8,8),'#cfd4ff',1.5 if n!='gate' else .7,.2,target=(0,0,0)); light('SUN',(9,6,7),'#6fc8ff',1.0,.1,target=(0,0,0))
+        light('SUN',(-6,14,10),'#ff9fd0',2.2,.05,target=(0,0,0)); light('SUN',(3,-8,8),'#cfd4ff',key,.2,target=(0,0,0)); light('SUN',(9,6,7),'#6fc8ff',1.0,.1,target=(0,0,0))
         c.type='ORTHO'; c.ortho_scale=max(W,H)/PPM; e=D(9); o.location=(cx,-30*math.cos(e),cz*math.cos(e)**0+30*math.sin(e)); o.rotation_euler=(math.pi/2-e,0,0)
-        dict(island=island,gate=gate,platA=lambda:platform(3.56),platB=lambda:platform(3.86),bomb=bomb,gauntlet=gauntlet,disc=disc)[n]()
-    r=sc.render; r.engine='CYCLES'; r.resolution_x=W; r.resolution_y=H; r.film_transparent=n!='sky'; r.filter_size=.6; r.threads_mode='FIXED'; r.threads=int(os.environ.get('TH','4'))
+        build()
+    r=sc.render; r.engine='CYCLES'; r.resolution_x=W; r.resolution_y=H; r.film_transparent=not opaque; r.filter_size=.6; r.threads_mode='FIXED'; r.threads=int(os.environ.get('TH','4'))
     cy=sc.cycles; cy.samples=48; cy.use_denoising=True; cy.denoiser='OPENIMAGEDENOISE'; cy.max_bounces=4; cy.diffuse_bounces=2; cy.sample_clamp_indirect=4; cy.use_adaptive_sampling=True; cy.adaptive_threshold=.04
     sc.view_settings.view_transform='Standard'; v=sc.view_layers[0]; v.use_pass_normal=True; v.use_pass_z=True
     try: r.image_settings.media_type='MULTI_LAYER_IMAGE'
     except Exception: pass
     r.image_settings.file_format='OPEN_EXR_MULTILAYER'; r.image_settings.color_depth='16'; r.filepath=out; bpy.ops.render.render(write_still=True)
+if __name__=='__main__':
+    n,out=sys.argv[1],sys.argv[2]; far=n in('sky','mid')
+    render(n,out,SIZE[n],(lambda:build_far(n)) if far else dict(island=island,gate=gate,platA=lambda:platform(3.56),platB=lambda:platform(3.86),bomb=bomb,gauntlet=gauntlet,disc=disc)[n],far,n=='sky',.7 if n=='gate' else 1.5)
