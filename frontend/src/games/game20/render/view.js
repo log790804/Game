@@ -5,7 +5,7 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { FIGHTERS } from '../moves.js'
 import { RULES } from '../sim.js'
 import { createArena } from './arena.js'
-import { art, loadSheets } from './art.js'
+import { art, loadCast } from './art.js'
 import { createFighter } from './fighter.js'
 import { createHud } from './hud.js'
 import { ELEM, HUE, LIGHT, TEAM, U } from './units.js'
@@ -38,10 +38,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   let hud = null
   let size = null
   let dead = false
-  const ready = Promise.all([loadSheets(stage), stage.loaded()]).then(([pack]) => {
+  const ready = loadCast(kit).then(async (cast) => {
+    await stage.loaded()
+    return cast
+  }).then((cast) => {
     if (dead) return
-    actors = [0, 1].map((i) => createFighter(kit, pack.sheets, i))
-    hud = createHud(canvas, pack)
+    actors = [0, 1].map((i) => createFighter(kit, cast, i))
+    hud = createHud(canvas, cast)
     if (size) hud.resize(...size)
   })
 

@@ -10,7 +10,7 @@ const TEAM = [
   { c: '#3f9dff', l: '#b8e4ff', d: '#1c4aa8' }
 ]
 
-export function createHud(canvas, { sheets, faces, busts }) {
+export function createHud(canvas, cast) {
   const el = document.createElement('canvas')
   el.setAttribute('aria-hidden', 'true')
   el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none'
@@ -61,16 +61,15 @@ export function createHud(canvas, { sheets, faces, busts }) {
   // 三階色條：亮邊、主色、暗部
   const bar = (x, y, w, h, [l, m, d]) => { rect(x, y, w, h, m); rect(x, y, w, Math.max(1, h * 0.2), l); rect(x, y + h - Math.max(1, Math.round(h * 0.3)), w, Math.max(1, Math.round(h * 0.3)), d) }
   // 從圖集畫一格，等比例、最近點取樣
-  const figure = (sheet, name, i, x, y, flip, clip) => {
-    const [n, k] = sheet.find(name, i)
-    const list = sheet.anims[n]
-    const f = list[((k % list.length) + list.length) % list.length]
+  const figure = ({ sheet, picture }, name, i, x, y, flip, clip) => {
+    const list = sheet.anims[name]
+    const f = list[i % list.length]
     c.save()
     if (clip) { c.beginPath(); c.rect(...clip); c.clip() }
     c.translate(Math.round(x), Math.round(y))
     if (flip < 0) c.scale(-1, 1)
     c.imageSmoothingEnabled = false
-    c.drawImage(sheet.canvas, f[0], f[1], f[2], f[3], f[4], -f[5], f[2], f[3])
+    c.drawImage(picture, f[0], f[1], f[2], f[3], f[4], -f[5], f[2], f[3])
     c.restore()
   }
 
@@ -86,7 +85,7 @@ export function createHud(canvas, { sheets, faces, busts }) {
     c.save()
     c.translate(i ? ox - 3 : ox + 3, 11)
     if (i) c.scale(-1, 1)
-    c.drawImage(faces[f.kind][i], 0, 0)
+    c.drawImage(cast[f.kind][i].face, 0, 0)
     c.restore()
     // 血條貼近中央的一端固定，扣血往中央縮
     box(43, 10, len + 4, 18, INK); box(44, 11, len + 2, 16, '#fff4e0'); box(45, 12, len, 14, '#3a1c44')
@@ -139,7 +138,7 @@ export function createHud(canvas, { sheets, faces, busts }) {
       c.globalAlpha = 1
       const team = on.length ? on[0] : 0
       const busy = on.length && sim.picks[on[0]].ok
-      figure(sheets[k][team], busy ? 'win' : 'idle', Math.floor(time * (on.length ? 9 : 0)), cx - 4, top + ch - 6, 1, [x, top, cw, ch])
+      figure(cast[k][team], busy ? 'win' : 'idle', Math.floor(time * (on.length ? 9 : 0)), cx - 4, top + ch - 6, 1, [x, top, cw, ch])
       text(D.name, cx, top + ch + 14, 18, on.length ? '#fffbe0' : '#b8a8d8', 0.5)
       on.forEach((i) => {
         const w = 26
@@ -160,7 +159,7 @@ export function createHud(canvas, { sheets, faces, busts }) {
       c.translate(i ? x + 3 : x + pw - 3, y - 2)
       if (!i) c.translate(-96, 0)
       if (i) { c.translate(96, 0); c.scale(-1, 1) }
-      c.drawImage(busts[sim.kinds[i]], 0, 0)
+      c.drawImage(cast[sim.kinds[i]][i].bust, 0, 0)
       c.restore()
       const tx = i ? x + pw - 10 : x + 10
       text(`${D.name}　${D.title}`, tx, y + 17, 18, TEAM[i].l, i)

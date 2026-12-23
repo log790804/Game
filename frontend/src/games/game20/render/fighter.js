@@ -3,18 +3,20 @@ import { FIGHTERS, MOVES } from '../moves.js'
 import { RULES } from '../sim.js'
 import { TEAM, U } from './units.js'
 
-const LONG = new Set(['hook', 'spin', 'upper'])
+const LONG = new Set(['hook', 'upper'])
 const FAST = new Set(['rush', 'fly', 'dive', 'spin', 'hook'])
 
+// 命中那一格一定是手腳完全伸展的格子，頓幀時打擊才清楚
 function attackFrame(f) {
   const m = MOVES[f.move]
   const { t } = f
-  if (t < m.wind) return 0
-  if (f.move === 'dive') return 1 + (Math.floor(t * 20) % 2)
-  if (f.move === 'airJab') return t < m.wind + m.live ? 1 : 2
-  if (t < m.wind + 0.035) return 1
-  if (t < m.wind + m.live + m.rest * 0.3) return 2
-  return LONG.has(f.move) && t > m.wind + m.live + m.rest * 0.65 ? 4 : 3
+  const strike = m.wind - 0.012
+  const off = m.wind + m.live
+  if (f.move === 'dive') return t < strike ? 0 : 1 + (Math.floor(t * 20) % 2)
+  if (f.move === 'airJab') return t < strike ? 0 : t < off ? 1 : 2
+  if (f.move === 'spin') return t < strike ? Math.min(2, Math.floor((t / strike) * 3)) : t < off + m.rest * 0.45 ? 3 : 4
+  if (LONG.has(f.move)) return t < strike * 0.6 ? 0 : t < strike ? 1 : t < off ? 2 : t < off + m.rest * 0.6 ? 3 : 4
+  return t < strike ? 0 : t < m.wind + 0.04 ? 1 : t < off + m.rest * 0.4 ? 2 : 3
 }
 function specialFrame(f) {
   const { t } = f
@@ -60,13 +62,13 @@ export function frameOf(f, sim, clock, land = 0) {
   return ['idle', Math.floor(clock * (f.hp <= 25 ? 11 : 8))]
 }
 
-export function createFighter(kit, sheets, id) {
+export function createFighter(kit, roster, id) {
   // 每位角色第一次出場時才建立自己的精靈
   const cast = {}
   const make = (kind) => {
-    const sheet = sheets[kind][id]
+    const sheet = roster[kind][id].sheet
     return {
-      sheet, body: kit.sprite(sheet, { z: 20 + id }).show(false),
+      body: kit.sprite(sheet, { z: 20 + id }).show(false),
       ghosts: Array.from({ length: 6 }, () => ({ s: kit.sprite(sheet, { z: 18, lit: false }).show(false), life: 0, max: 1 }))
     }
   }
@@ -92,7 +94,7 @@ export function createFighter(kit, sheets, id) {
         now = cast[f.kind]
         now.body.show(true)
       }
-      const { body, ghosts, sheet } = now
+      const { body, ghosts } = now
       body.show(!api.hidden)
       for (const g of ghosts) {
         if (g.life <= 0) continue
@@ -110,9 +112,8 @@ export function createFighter(kit, sheets, id) {
         squash += squashV * h
       }
       const sq = Math.max(0.8, Math.min(1.22, 1 + squash))
-      body.u.scale.value.set(sheet.size[0] / Math.sqrt(sq), sheet.size[1] * sq)
-      const [name, i] = frameOf(f, sim, clock, land)
-      body.frame(...sheet.find(name, i))
+      body.u.scale.value.set(1 / Math.sqrt(sq), sq)
+      body.frame(...frameOf(f, sim, clock, land))
       body.u.flip.value = f.face
       const px = f.px ?? f.x
       const py = f.py ?? f.y
