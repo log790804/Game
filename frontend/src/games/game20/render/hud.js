@@ -1,149 +1,206 @@
-// 血條、頭像、能量格與選角畫面，畫成貼圖後固定在鏡頭上方。
-import { drawPortrait, lookOf } from './character.js'
+// 像素介面：血條、防禦值、能量格、勝場、選角與拚招條。
+// 畫在疊在舞台上的低解析畫布，放大倍率固定為整數，字才會銳利。
 import { FIGHTERS, FIGHTER_IDS } from '../moves.js'
 import { RULES } from '../sim.js'
-import { FONT } from '@/shared/arcade2d/fx'
-import { cel, rgba } from '@/shared/arcade2d/paint'
 
-const W = 1560
-const H = 640
-const TEAM = [{ c: '#ff5f93', d: '#a8245c', l: '#ffc4d8', line: '#4a1538' }, { c: '#3f9dff', d: '#1a57b8', l: '#bfe1ff', line: '#142c5c' }]
+const INK = '#120a24'
+const CREAM = '#fff4e0'
+const TEAM = [
+  { c: '#ff4a5a', l: '#ffb0a0', d: '#a5143a' },
+  { c: '#3f9dff', l: '#b8e4ff', d: '#1c4aa8' }
+]
 
-export function createHud(paint) {
-  const tex = paint.texture(W, H, () => {}, { ox: W / 2, oy: 0, res: 1.25 })
-  tex.generateMipmaps = false
-  tex.minFilter = paint.THREE.LinearFilter
-  const mesh = paint.sprite(tex, { unit: 100, order: 230 })
-  const c = tex.image.getContext('2d')
+export function createHud(canvas, sheets) {
+  const el = document.createElement('canvas')
+  el.setAttribute('aria-hidden', 'true')
+  el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none'
+  canvas.after(el)
+  const c = el.getContext('2d')
+  let W = 640
+  let H = 360
+  let last = ''
   const slow = [100, 100]
   const jolt = [0, 0]
-  let last = ''
 
-  const text = (s, x, y, size, fill, line, align = 'left', w = 0.22) => {
-    c.font = `900 ${size}px ${FONT}`
-    c.textAlign = align
-    c.textBaseline = 'middle'
-    if (line) { c.lineWidth = size * w; c.strokeStyle = line; c.strokeText(s, x, y) }
-    c.fillStyle = fill
-    c.fillText(s, x, y)
+  // ---- 硬邊像素字，附 1 像素描邊 ----
+  const glyphs = new Map()
+  function glyph(s, size, color, shade) {
+    const key = `${s}|${size}|${color}|${shade}`
+    if (glyphs.has(key)) return glyphs.get(key)
+    if (glyphs.size > 260) glyphs.delete(glyphs.keys().next().value)
+    const g = document.createElement('canvas')
+    const x = g.getContext('2d', { willReadFrequently: true })
+    const font = `${size < 18 ? 500 : 900} ${size}px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif`
+    x.font = font
+    const w = Math.ceil(x.measureText(s).width) + 4
+    const h = Math.ceil(size * 1.25) + 4
+    g.width = w
+    g.height = h
+    x.font = font
+    x.textBaseline = 'middle'
+    x.fillText(s, 2, h / 2)
+    const a = x.getImageData(0, 0, w, h).data
+    const on = (i, j) => i >= 0 && j >= 0 && i < w && j < h && a[(j * w + i) * 4 + 3] > (size < 18 ? 112 : 125)
+    x.clearRect(0, 0, w, h)
+    for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
+      if (on(i, j)) x.fillStyle = j < h * 0.52 ? color : shade
+      else if (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1) || on(i - 1, j - 1) || on(i + 1, j - 1)) x.fillStyle = INK
+      else continue
+      x.fillRect(i, j, 1, 1)
+    }
+    glyphs.set(key, g)
+    return g
   }
-  const slant = (x, y, w, h, k = 10) => `M ${x + k} ${y} L ${x + w + k} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`
+  // align：0 靠左、1 靠右、0.5 置中；y 為文字中線
+  const text = (s, x, y, size, color = CREAM, align = 0, shade = color) => {
+    const g = glyph(s, size, color, shade)
+    c.drawImage(g, Math.round(x - g.width * align), Math.round(y - g.height / 2))
+    return g.width
+  }
+  const rect = (x, y, w, h, color) => { if (w > 0 && h > 0) { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)) } }
+  // 三階色條：亮邊、主色、暗部
+  const bar = (x, y, w, h, [l, m, d]) => { rect(x, y, w, h, m); rect(x, y, w, Math.max(1, h * 0.2), l); rect(x, y + h - Math.max(1, Math.round(h * 0.3)), w, Math.max(1, Math.round(h * 0.3)), d) }
+  // 從圖集畫一格，等比例、最近點取樣
+  const figure = (sheet, name, i, x, y, flip, clip) => {
+    const [n, k] = sheet.find(name, i)
+    const list = sheet.anims[n]
+    const f = list[((k % list.length) + list.length) % list.length]
+    c.save()
+    if (clip) { c.beginPath(); c.rect(...clip); c.clip() }
+    c.translate(Math.round(x), Math.round(y))
+    if (flip < 0) c.scale(-1, 1)
+    c.imageSmoothingEnabled = false
+    c.drawImage(sheet.canvas, f[0], f[1], f[2], f[3], f[4], -f[5], f[2], f[3])
+    c.restore()
+  }
 
   function side(f, i, sim, time) {
     const T = TEAM[i]
-    const L = lookOf(f.kind, f.alt)
-    c.save()
-    if (i) c.scale(-1, 1)
-    c.translate(-W / 2 + 14 + (jolt[i] ? Math.sin(time * 90) * 7 * jolt[i] : 0), 0)
-    // 血條：先畫底，再畫慢慢追上的白條，最後是目前血量
-    const x0 = 104
-    const len = 520
-    cel(c, slant(x0 - 8, 22, len + 16, 46, 14), { fill: T.line })
-    cel(c, slant(x0, 28, len, 34, 10), { fill: ['#4d2a4a', '#6a3c5c'], y: [28, 62] })
-    const bar = (v, fill) => { if (v > 0) cel(c, slant(x0 + len * (1 - v / 100), 28, len * v / 100, 34, 10), { fill, y: [28, 62] }) }
-    bar(slow[i], '#fff3d0')
-    bar(f.hp, f.hp > 25 ? [T.l, T.c, T.d] : Math.sin(time * 12) > 0 ? ['#fff0a0', '#ff9a3c', '#d8402c'] : ['#ffd0a0', '#ff5a3c', '#b02030'])
-    c.save(); c.globalAlpha = 0.45; c.fillStyle = '#fff'; c.fillRect(x0 + len * (1 - f.hp / 100) + 10, 32, Math.max(0, len * f.hp / 100 - 8), 6); c.restore()
-    // 防禦值
-    cel(c, slant(x0 - 4, 74, 250, 16, 5), { fill: T.line })
-    if (f.guard > 0) cel(c, slant(x0, 77, 242 * f.guard / 100, 10, 3), { fill: f.guard < 35 ? ['#ffb09a', '#f04a3a'] : ['#e9fff2', '#59d6a0'], y: [77, 87] })
-    // 頭像
-    cel(c, 'M 0 46 a 50 50 0 1 0 100 0 a 50 50 0 1 0 -100 0 Z', { fill: [T.l, T.c], y: [-4, 96], line: T.line, lw: 6 })
-    c.save()
-    c.beginPath(); c.arc(50, 46, 48, 0, 7); c.clip()
-    c.translate(48, 54); c.scale(1.12, 1.12)
-    const face = f.state === 'dizzy' ? 'dizzy' : f.hp <= 0 ? 'ko' : f.hurt > 0.4 ? 'hurt' : f.hp <= 25 ? 'tired' : sim.phase === 'ko' && sim.roundWinner === f.id ? 'happy' : 'fierce'
-    drawPortrait(c, L, face)
-    c.restore()
-    // 勝場
+    const m = i ? -1 : 1
+    const ox = Math.round((i ? W - 8 : 8) + (jolt[i] ? Math.sin(time * 90) * 4 * jolt[i] : 0))
+    const len = Math.round(W / 2 - 92)
+    // 由畫面外側往中央排：頭像、血條
+    const box = (x, y, w, h, color) => rect(i ? ox - x - w : ox + x, y, w, h, color)
+    const strip = (x, y, w, h, ramp) => bar(i ? ox - x - w : ox + x, y, w, h, ramp)
+    box(0, 8, 40, 40, INK); box(1, 9, 38, 38, T.c); box(3, 11, 34, 34, '#241640')
+    const fx = i ? ox - 20 : ox + 20
+    figure(sheets[f.kind][i], 'idle', 0, fx - m * 4, 100, m, [i ? ox - 37 : ox + 3, 11, 34, 34])
+    // 血條貼近中央的一端固定，扣血往中央縮
+    box(43, 10, len + 4, 18, INK); box(44, 11, len + 2, 16, '#fff4e0'); box(45, 12, len, 14, '#3a1c44')
+    const hp = (v) => Math.ceil((len * Math.max(0, v)) / 100)
+    const low = f.hp <= 25
+    strip(45 + len - hp(slow[i]), 12, hp(slow[i]), 14, ['#ffffff', '#fff0b0', '#ffd45a'])
+    strip(45 + len - hp(f.hp), 12, hp(f.hp), 14, low && Math.sin(time * 12) > 0 ? ['#ffffff', '#ffc83a', '#ff7a2a'] : low ? ['#ffd45a', '#ff5a2a', '#a5143a'] : [T.l, T.c, T.d])
+    // 名字與防禦值
+    const n = FIGHTERS[f.kind].name
+    text(n, i ? ox - 45 : ox + 45, 39, 16, CREAM, i)
+    const gx = 84
+    box(gx, 33, 102, 7, INK); box(gx + 1, 34, 100, 5, '#3a2a5a')
+    strip(gx + 1, 34, Math.round(f.guard), 5, f.guard < 35 ? ['#ffd0a0', '#ff5a3a', '#a5143a'] : ['#e8fff0', '#5fe0a0', '#2a8a7a'])
+    // 勝場：菱形寶石
     for (let k = 0; k < RULES.wins; k += 1) {
-      c.save(); c.translate(x0 + len - 26 - k * 40, 92)
-      c.beginPath()
-      for (let j = 0; j < 10; j += 1) { const a = j * 0.6283 - 1.571; const r = j % 2 ? 7.5 : 16; c.lineTo(Math.cos(a) * r, Math.sin(a) * r) }
-      c.closePath()
-      c.lineWidth = 8; c.strokeStyle = T.line; c.stroke()
-      c.fillStyle = k < sim.wins[i] ? '#ffd84a' : '#7a5a7c'; c.fill()
-      c.restore()
+      const on = k < sim.wins[i]
+      const cx = (i ? ox - 1 : ox) + m * (45 + len - 8 - k * 16)
+      for (let j = -5; j <= 5; j += 1) { const w = 5 - Math.abs(j); rect(cx - w - 1, 37 + j, w * 2 + 3, 1, INK); if (w > 0) rect(cx - w, 37 + j, w * 2 + 1, 1, on ? (j < -1 ? '#fffbe0' : j < 2 ? '#ffd45a' : '#ff9a2a') : '#4a3a6a') }
     }
-    c.restore()
-    // 文字不能鏡像
-    const sx = i ? 1 : -1
-    text(FIGHTERS[f.kind].name, sx * (W / 2 - 14 - x0 - 258), 90, 24, '#fffaf0', T.line, i ? 'right' : 'left')
-    if (f.chili > 0) text(`辣勁 ${Math.ceil(f.chili)}`, sx * (W / 2 - 14 - x0 - 344), 90, 22, '#ffcf5a', '#7a1a20', i ? 'right' : 'left')
-  }
+    if (f.chili > 0) text(`辣勁 ${Math.ceil(f.chili)}`, i ? ox - 2 : ox + 2, 60, 16, '#ffd45a', i, '#ff7a2a')
 
-  // 能量格靠近頭像下方
-  function gauge(f, i, time) {
-    const T = TEAM[i]
-    c.save()
-    if (i) c.scale(-1, 1)
-    c.translate(-W / 2 + 14, 0)
+    // 能量三格放在畫面下方兩角
     const full = f.gauge >= RULES.gauge
+    const y = H - 18
     for (let k = 0; k < 3; k += 1) {
       const v = Math.max(0, Math.min(1, f.gauge / RULES.bar - k))
-      const x = 20 + k * 92
-      cel(c, slant(x - 4, 110, 88, 24, 8), { fill: T.line })
-      cel(c, slant(x, 114, 80, 16, 5), { fill: '#5c4468' })
-      if (v > 0) cel(c, slant(x, 114, 80 * v, 16, 5), { fill: full ? (Math.sin(time * 14 - k) > 0 ? ['#ffffff', '#ffe25a'] : ['#fff4a8', '#ffb02e']) : v >= 1 ? ['#fff6b8', '#ffc53a'] : ['#cdb6f4', '#8f6bd8'], y: [114, 130] })
+      const x = k * 46
+      box(x, y, 44, 11, INK); box(x + 1, y + 1, 42, 9, '#3a2a5a')
+      strip(x + 1, y + 1, Math.round(42 * v), 9, full ? (Math.sin(time * 14 - k) > 0 ? ['#ffffff', '#fff0a0', '#ffc83a'] : ['#fffbe0', '#ffc83a', '#ff8a2a']) : v >= 1 ? ['#fffbe0', '#ffc83a', '#c8641e'] : ['#d9c0ff', '#8a5ce0', '#4a2a9a'])
     }
-    c.restore()
-    if (full) text(i ? '奧義 ↓ + /' : '奧義 S + H', (i ? 1 : -1) * (W / 2 - 26), 156, 26, '#ffe25a', '#6b1a3c', i ? 'right' : 'left')
+    if (full) text(i ? '奧義 下 + /' : '奧義 S + H', ox, y - 12, 17, '#fffbe0', i, '#ffc83a')
+    else if (f.gauge >= RULES.bar) text(i ? '技能 /' : '技能 H', ox, y - 12, 16, CREAM, i)
   }
 
   function select(sim, time) {
-    text('選擇你的鬥士', 0, 40, 50, '#fffaf0', '#4a1f45', 'center')
-    const cw = 210
+    text('選擇你的鬥士', W / 2, 22, 26, '#fffbe0', 0.5, '#ffc83a')
+    const cw = 92
+    const ch = 124
+    const top = 44
     FIGHTER_IDS.forEach((k, j) => {
       const D = FIGHTERS[k]
-      const x = (j - 1.5) * (cw + 22)
+      const cx = Math.round(W / 2 + (j - 1.5) * (cw + 10))
       const on = [0, 1].filter((i) => sim.kinds[i] === k)
-      c.save()
-      c.translate(x, 100 - (on.length ? 8 + Math.sin(time * 5) * 3 : 0))
-      const box = `M ${-cw / 2 + 18} 0 H ${cw / 2 - 18} Q ${cw / 2} 0 ${cw / 2} 18 V 192 Q ${cw / 2} 210 ${cw / 2 - 18} 210 H ${-cw / 2 + 18} Q ${-cw / 2} 210 ${-cw / 2} 192 V 18 Q ${-cw / 2} 0 ${-cw / 2 + 18} 0 Z`
-      cel(c, box, { fill: ['#fffaf0', rgba(D.glow, 1), D.color], y: [0, 250], line: '#4a1f45', lw: 6 })
-      on.forEach((i) => { c.lineWidth = on.length > 1 && i ? 5 : 12; c.strokeStyle = TEAM[i].c; c.stroke(new Path2D(box)) })
-      c.save(); c.translate(-2, 92); c.scale(1.7, 1.7); drawPortrait(c, lookOf(k, false), on.length ? 'fierce' : 'calm'); c.restore()
-      text(D.name, 0, 178, 34, '#fffaf0', '#4a1f45', 'center')
+      const x = cx - cw / 2
+      rect(x - 3, top - 3, cw + 6, ch + 6, INK)
+      if (on.length) { rect(x - 2, top - 2, cw + 4, ch + 4, TEAM[on[0]].c); if (on[1]) rect(cx, top - 2, cw / 2 + 2, ch + 4, TEAM[1].c) }
+      rect(x, top, cw, ch, on.length ? '#3a2468' : '#1e1440')
+      // 角色色的地台光
+      for (let q = 0; q < 6; q += 1) { c.globalAlpha = 0.1 + q * 0.05; rect(x, top + ch - 40 + q * 4, cw, 4, D.color) }
+      c.globalAlpha = 1
+      const team = on.length ? on[0] : 0
+      const busy = on.length && sim.picks[on[0]].ok
+      figure(sheets[k][team], busy ? 'win' : 'idle', Math.floor(time * (on.length ? 9 : 0)), cx - 4, top + ch - 6, 1, [x, top, cw, ch])
+      text(D.name, cx, top + ch + 14, 18, on.length ? '#fffbe0' : '#b8a8d8', 0.5)
       on.forEach((i) => {
-        const px = (i ? 1 : -1) * (cw / 2 - 26)
-        cel(c, `M ${px - 32} -16 h 64 v 34 h -64 Z`, { fill: TEAM[i].c, line: TEAM[i].line, lw: 4 })
-        text(sim.picks[i].ok ? '好！' : `${i + 1}P`, px, 2, 24, '#fff', TEAM[i].line, 'center')
+        const w = 26
+        const lx = i ? x + cw - w : x
+        rect(lx, top, w, 15, TEAM[i].c)
+        text(sim.picks[i].ok ? '好' : `${i + 1}P`, lx + w / 2, top + 7, 13, '#ffffff', 0.5)
       })
-      c.restore()
     })
+    const pw = Math.min(280, W / 2 - 12)
     for (const i of [0, 1]) {
       const D = FIGHTERS[sim.kinds[i]]
-      const x = (i ? 1 : -1) * (W / 2 - 24)
-      const al = i ? 'right' : 'left'
-      const y = 350
-      text(D.title, x, y, 34, TEAM[i].l, TEAM[i].line, al)
-      text(`技能　${D.special}`, x, y + 40, 24, '#fffaf0', '#4a1f45', al)
-      text(`奧義　${D.ultimate}`, x, y + 72, 24, '#ffe08a', '#4a1f45', al)
-      text(D.tip, x, y + 104, 20, '#fffaf0', '#4a1f45', al)
-      text(sim.picks[i].ok ? '準備完成' : i ? '← → 挑選　, 確定' : 'A D 挑選　F 確定', x, y + 140, 24, sim.picks[i].ok ? '#9cf0b0' : '#ffd84a', '#4a1f45', al)
+      const x = i ? W - 8 - pw : 8
+      const y = H - 118
+      rect(x, y, pw, 110, INK); rect(x + 1, y + 1, pw - 2, 108, TEAM[i].c); rect(x + 3, y + 3, pw - 6, 104, '#1a1038')
+      const tx = i ? x + pw - 10 : x + 10
+      text(`${D.name}　${D.title}`, tx, y + 17, 18, TEAM[i].l, i)
+      text(`技能　${D.special}`, tx, y + 38, 16, CREAM, i)
+      text(`奧義　${D.ultimate}`, tx, y + 57, 16, '#ffd45a', i)
+      text(D.tip, tx, y + 76, 16, '#c8b8e8', i)
+      const ok = sim.picks[i].ok
+      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : i ? '方向鍵挑選　, 確定' : 'A D 挑選　F 確定', tx, y + 95, 16, ok ? '#8ff0a8' : '#fffbe0', i)
     }
   }
 
+  function tug(sim, time) {
+    const [a, b] = sim.fighters
+    const k = Math.max(0.06, Math.min(0.94, 0.5 + (a.mash - b.mash) / 20))
+    const left = a.x < b.x ? k : 1 - k
+    const [L, R] = a.x < b.x ? TEAM : [TEAM[1], TEAM[0]]
+    const w = 200
+    const x = W / 2 - w / 2
+    const y = 84 + (Math.floor(time * 30) % 2)
+    rect(x - 2, y - 2, w + 4, 16, INK); rect(x - 1, y - 1, w + 2, 14, '#fff4e0')
+    bar(x, y, Math.round(w * left), 12, [L.l, L.c, L.d]); bar(x + Math.round(w * left), y, w - Math.round(w * left), 12, [R.l, R.c, R.d])
+    rect(x + w * left - 1, y - 4, 3, 20, '#ffffff')
+  }
+
   return {
-    mesh,
+    el,
     hurt(i, k) { jolt[i] = Math.min(1, 0.3 + k) },
-    reset() { slow[0] = slow[1] = 100 },
+    reset() { slow[0] = slow[1] = 100; last = '' },
+    resize(w, h, ratio) {
+      const k = Math.max(1, Math.round((h * ratio) / 360))
+      W = el.width = Math.ceil((w * ratio) / k)
+      H = el.height = Math.ceil((h * ratio) / k)
+      last = ''
+    },
     update(sim, dt, time) {
-      let moving = false
+      let live = sim.phase === 'select' || !!sim.duel
       sim.fighters.forEach((f, i) => {
         jolt[i] = Math.max(0, jolt[i] - dt * 4)
         if (slow[i] < f.hp) slow[i] = f.hp
-        else if (f.state !== 'hit' && f.state !== 'air' && slow[i] > f.hp) slow[i] = Math.max(f.hp, slow[i] - dt * 60)
-        if (jolt[i] || f.gauge >= RULES.gauge || (f.hp <= 25 && f.hp > 0)) moving = true
+        else if (f.state !== 'hit' && f.state !== 'air') slow[i] = Math.max(f.hp, slow[i] - dt * 60)
+        if (jolt[i] || f.gauge >= RULES.gauge || (f.hp <= 25 && f.hp > 0)) live = true
       })
-      // 內容沒變就不重畫，省下上傳貼圖的時間
-      const key = sim.phase === 'select' || moving ? `${Math.floor(time * 30)}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard / 2), Math.round(f.gauge / 2), f.state === 'dizzy', f.hurt > 0.4, Math.ceil(f.chili)])])
+      // 沒有變化就不重畫
+      const key = live ? `${Math.floor(time * 30)}${dt === 0}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard), Math.round(f.gauge), Math.ceil(f.chili)])])
       if (key === last) return
       last = key
-      c.clearRect(-W, -10, W * 2, H + 20)
-      if (sim.phase === 'select') select(sim, time)
-      else sim.fighters.forEach((f, i) => { side(f, i, sim, time); gauge(f, i, time) })
-      tex.needsUpdate = true
-    }
+      c.clearRect(0, 0, W, H)
+      if (sim.phase === 'select') { select(sim, time); return }
+      sim.fighters.forEach((f, i) => side(f, i, sim, time))
+      if (sim.duel) tug(sim, time)
+    },
+    dispose() { el.remove(); glyphs.clear() }
   }
 }

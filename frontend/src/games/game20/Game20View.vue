@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame class="fight" :game="game" />
 </template>
 
 <script setup>
@@ -26,7 +26,7 @@ const game = {
   blurb: `先選鬥士，再上擂台。每局 ${RULES.seconds} 秒，先贏 ${RULES.wins} 局的人獲勝。`,
   goText: '開打！',
   overText: '勝負揭曉！',
-  theme: { page: '#25273c', chip: '#474b6c' },
+  theme: { pixel: true, page: '#241640', chip: '#3d2a6e' },
   keys: [
     { left: ['KeyA'], right: ['KeyD'], down: ['KeyS'], jump: ['KeyW'], attack: ['KeyF'], power: ['KeyG'], skill: ['KeyH'] },
     { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], jump: ['ArrowUp'], attack: ['Comma', 'Numpad1'], power: ['Period', 'Numpad2'], skill: ['Slash', 'Numpad3'] }
@@ -52,7 +52,7 @@ const game = {
     '對手一直防禦時，用摔投。被抓住的瞬間也按拳加腳，可以拆招。',
     '兩人的重招互撞會進入拚招，狂按拳和腳，按得多的人把對手轟飛。',
     '昇拳打上天後還能追擊，把人打到擂台邊會撞牆反彈。',
-    '小降落傘會丟下包子（回血）、氣瓶（一格能量）和辣椒（攻擊變強），先搶先贏。'
+    '天上會落下肉包（回血）、氣瓶（一格能量）和辣椒（攻擊變強），先搶先贏。'
   ],
   createSim,
   createBot,
@@ -127,3 +127,9 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 血條與能量畫在自己的像素介面上，不顯示共用的面板 */
+.fight :deep(.plate) { display: none; }
+.fight :deep(.combo) { top: 20cqh; }
+</style>
