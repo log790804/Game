@@ -1,52 +1,7 @@
 <template>
-  <footer class="lobby-footer">
-    <span class="brand">
-      <img
-        :src="joystickImage"
-        alt=""
-        class="ico"
-      >
-      Game Factory · 雙人對戰遊戲廳
-    </span>
-    <span class="dim">本機保存比分與紀錄，不會上傳</span>
-  </footer>
+  <footer>競賽隊伍與賽程只存在這台電腦。遊戲中按 P 或 Esc 可以暫停。</footer>
 </template>
 
-<script setup>
-import { assetUrl } from '@/utils/assetUrl'
-
-const joystickImage = assetUrl('/assets/HOME/deco/joystick.png')
-</script>
-
 <style scoped>
-.lobby-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.9rem 1.1rem;
-  margin-top: 0.5rem;
-  border-radius: 12px;
-  background: rgba(64, 58, 82, 0.55);
-  border: 2px solid rgba(253, 243, 231, 0.18);
-  font-size: 0.84rem;
-  color: #e7dcec;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-}
-.ico {
-  width: 22px;
-  height: auto;
-  image-rendering: pixelated;
-}
-
-.dim {
-  color: #b7adc4;
-}
+footer { padding: 4px 6px; font-size: 14px; color: var(--dim); text-shadow: 0 2px 0 var(--ink); }
 </style>

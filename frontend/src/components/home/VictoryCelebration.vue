@@ -5,61 +5,38 @@
       class="fx-canvas"
     />
 
-    <div class="victory-content">
-      <p class="crown">{{ winner === 'draw' ? '🤝' : '🏆' }}</p>
-      <p class="eyebrow">本輪賽事結束</p>
-      <h2
-        class="champion"
-        :class="winner"
-      >
-        {{ titleText }}
-      </h2>
-      <p class="final-score">
-        <span class="s1" :class="{ lead: winner === 'p1' }">玩家 1 · {{ scoreP1 }} 勝</span>
-        <span class="dash">—</span>
-        <span class="s2" :class="{ lead: winner === 'p2' }">{{ scoreP2 }} 勝 · 玩家 2</span>
-      </p>
-
+    <div class="victory-content" role="dialog" aria-modal="true" aria-label="總結算">
+      <h2 :class="winner">{{ winner === 'draw' ? '兩邊平手' : `${names[winner === 'p1' ? 0 : 1]}獲勝` }}</h2>
+      <p class="final-score"><b class="p1">{{ names[0] }} {{ scores[0] }}</b><b class="p2">{{ scores[1] }} {{ names[1] }}</b></p>
       <div class="actions">
-        <button
-          class="reset-btn"
-          @click="$emit('reset')"
-        >
-          重置比分，開始新的一輪
-        </button>
-        <button
-          class="close-btn"
-          @click="$emit('close')"
-        >
-          先看看結果
-        </button>
+        <button ref="actionRef" type="button" class="px-btn primary big" @click="$emit('action')">{{ action }}</button>
+        <button v-if="closable" type="button" class="px-btn" @click="$emit('close')">先看看結果</button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   winner: { type: String, default: 'draw' },
-  scoreP1: { type: Number, default: 0 },
-  scoreP2: { type: Number, default: 0 }
+  names: { type: Array, required: true },
+  scores: { type: Array, required: true },
+  action: { type: String, required: true },
+  closable: { type: Boolean, default: true }
 })
-defineEmits(['reset', 'close'])
+const emit = defineEmits(['action', 'close'])
 
 const canvasRef = ref(null)
-
-const titleText = computed(() => {
-  if (props.winner === 'p1') return '玩家 1 獲勝！'
-  if (props.winner === 'p2') return '玩家 2 獲勝！'
-  return '勢均力敵，平手！'
-})
+const actionRef = ref(null)
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const onKey = (e) => { if (e.key === 'Escape') emit('close') }
 
 const TEAM_COLORS = {
-  p1: ['#2bd4c0', '#36d6e6', '#7dffe6', '#ffffff'],
-  p2: ['#ff7ab0', '#ff9ec8', '#ffd23f', '#ffffff'],
-  draw: ['#ffd23f', '#36d6e6', '#ff7ab0', '#8de96a']
+  p1: ['#ff5a5a', '#ff9a7a', '#ffc83a', '#ffffff'],
+  p2: ['#4aa8ff', '#8ad0ff', '#ffc83a', '#ffffff'],
+  draw: ['#ffc83a', '#4aa8ff', '#ff5a5a', '#ffffff']
 }
 
 let ctx = null
@@ -87,6 +64,11 @@ function palette() {
   return TEAM_COLORS[props.winner] || TEAM_COLORS.draw
 }
 
+// 粒子對齊 4 像素格子，維持像素風
+function block(x, y, w, h = w) {
+  ctx.fillRect(Math.round(x / 4) * 4, Math.round(y / 4) * 4, w, h)
+}
+
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)]
 }
@@ -99,7 +81,6 @@ function spawnConfetti() {
       y: -20,
       vx: (Math.random() - 0.5) * 60,
       vy: 60 + Math.random() * 120,
-      size: 6 + Math.random() * 8,
       rot: Math.random() * Math.PI,
       vr: (Math.random() - 0.5) * 8,
       color: pick(colors),
@@ -154,9 +135,7 @@ function frame(now) {
     fw.y += fw.vy
     ctx.globalAlpha = 1
     ctx.fillStyle = fw.color
-    ctx.beginPath()
-    ctx.arc(fw.x, fw.y, 3, 0, Math.PI * 2)
-    ctx.fill()
+    block(fw.x, fw.y, 8)
     if (fw.y <= fw.targetY) {
       explode(fw)
       fireworks.splice(i, 1)
@@ -175,11 +154,8 @@ function frame(now) {
       sparks.splice(i, 1)
       continue
     }
-    ctx.globalAlpha = Math.max(0, s.life)
     ctx.fillStyle = s.color
-    ctx.beginPath()
-    ctx.arc(s.x, s.y, 2.4 * s.life + 0.6, 0, Math.PI * 2)
-    ctx.fill()
+    block(s.x, s.y, s.life > 0.5 ? 8 : 4)
   }
 
   // confetti
@@ -194,12 +170,8 @@ function frame(now) {
       continue
     }
     ctx.globalAlpha = 1
-    ctx.save()
-    ctx.translate(c.x, c.y)
-    ctx.rotate(c.rot)
     ctx.fillStyle = c.color
-    ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2)
-    ctx.restore()
+    block(c.x, c.y, 8, Math.sin(c.rot) > 0 ? 8 : 4)
   }
   ctx.globalAlpha = 1
 
@@ -208,8 +180,11 @@ function frame(now) {
 
 onMounted(() => {
   ctx = canvasRef.value.getContext('2d')
+  actionRef.value.focus({ preventScroll: true })
+  window.addEventListener('keydown', onKey)
   resize()
   window.addEventListener('resize', resize)
+  if (calm) return
   // initial burst
   for (let i = 0; i < 4; i += 1) launchFirework()
   lastTime = performance.now()
@@ -218,151 +193,20 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resize)
+  window.removeEventListener('keydown', onKey)
   if (rafId) cancelAnimationFrame(rafId)
 })
 </script>
 
 <style scoped>
-.victory-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 50% 30%, rgba(20, 24, 48, 0.86), rgba(6, 8, 20, 0.95));
-  backdrop-filter: blur(6px);
-  animation: overlay-in 0.4s ease;
-}
-@keyframes overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-.fx-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.victory-content {
-  position: relative;
-  text-align: center;
-  padding: 2rem;
-  color: #fff;
-  animation: pop-in 0.6s cubic-bezier(0.22, 1.4, 0.36, 1);
-}
-@keyframes pop-in {
-  from {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-.crown {
-  font-size: 4.5rem;
-  margin: 0;
-  filter: drop-shadow(0 6px 18px rgba(255, 210, 63, 0.5));
-  animation: bob 2s ease-in-out infinite;
-}
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-.eyebrow {
-  margin: 0.4rem 0 0.6rem;
-  letter-spacing: 0.35em;
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.7);
-  text-transform: uppercase;
-}
-.champion {
-  margin: 0;
-  font-size: clamp(2.4rem, 6vw, 4rem);
-  font-weight: 900;
-  letter-spacing: 0.04em;
-}
-.champion.p1 {
-  background: linear-gradient(90deg, #2bd4c0, #36d6e6, #7dffe6);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 0 40px rgba(54, 214, 230, 0.4);
-}
-.champion.p2 {
-  background: linear-gradient(90deg, #ff7ab0, #ff9ec8, #ffd23f);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 0 40px rgba(255, 122, 176, 0.4);
-}
-.champion.draw {
-  background: linear-gradient(90deg, #ffd23f, #36d6e6, #ff7ab0);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.final-score {
-  margin: 1.4rem 0 2rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.9rem;
-  font-size: clamp(1rem, 2.2vw, 1.3rem);
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
-}
-.final-score .lead {
-  color: #fff;
-  text-shadow: 0 0 16px rgba(255, 255, 255, 0.6);
-}
-.final-score .dash {
-  color: rgba(255, 255, 255, 0.4);
-}
-.actions {
-  display: flex;
-  gap: 0.9rem;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.reset-btn {
-  border: none;
-  padding: 0.9rem 1.8rem;
-  border-radius: 999px;
-  font-size: 1rem;
-  font-weight: 800;
-  color: #122;
-  background: linear-gradient(90deg, #ffd23f, #ffb142);
-  cursor: pointer;
-  box-shadow: 0 12px 30px rgba(255, 178, 66, 0.4);
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-.reset-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 36px rgba(255, 178, 66, 0.55);
-}
-.close-btn {
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  padding: 0.9rem 1.6rem;
-  border-radius: 999px;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.close-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
+.victory-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgb(18 10 36 / 0.92); }
+.fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.victory-content { position: relative; display: grid; gap: 26px; padding: 2rem; text-align: center; animation: slam 0.35s steps(6); }
+h2 { font: 900 clamp(44px, 8vw, 96px)/1.15 var(--display); color: var(--gold); -webkit-text-stroke: 14px var(--ink); paint-order: stroke fill; }
+.p1 { color: var(--red); }
+.p2 { color: var(--blue); }
+.final-score { display: flex; justify-content: center; gap: 48px; font: 900 32px/1.2 var(--display); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; }
+@keyframes slam { from { transform: scale(2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .victory-content { animation: none; } }
 </style>

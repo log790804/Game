@@ -11,7 +11,6 @@ import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['必殺 F+G', '必殺 .+/']
 const SUPER_NAMES = ['破城狂衝', '冥影穿牆']
-const NAMES = ['玩家 1', '玩家 2']
 
 const game = {
   id: 'game17',
@@ -59,7 +58,7 @@ const game = {
       ]
     }
   },
-  onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin }) {
+  onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin, names }) {
     const { tone, hiss } = audio
     switch (e.type) {
       case 'slash': s.swing(); break
@@ -96,7 +95,7 @@ const game = {
         ;[523, 659, 784, 1046].forEach((f, i) => tone({ f, t: 0.3, type: 'square', v: 0.1, at: 0.12 + i * 0.08 }))
         rumble(e.id, 1, 400)
         slowMo(e.last ? 0.25 : 0.4, e.last ? 1.2 : 0.5)
-        if (!e.last) say(`${NAMES[e.id]} 得分！`, 'start', 1300)
+        if (!e.last) say(`${names[e.id]} 得分！`, 'start', 1300)
         break
       case 'round': say('迷宮重組！', 'small', 1200); hiss({ t: 1, v: 0.4, f: 120, to: 300, type: 'lowpass' }); break
       case 'roundGo': say('開跑！', 'start', 600); s.go(); break

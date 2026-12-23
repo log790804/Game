@@ -16,7 +16,7 @@
 | `createView(THREE, canvas, { calm, sim })` | 回傳 `{ event(e, sim), frame(sim, dt, alpha, real), resize(w, h, ratio), dispose(), reset?(sim) }` |
 | `hud(sim)` | `{ clock, hurry, plates: [{ value, unit?, heat?, gauge?, ready?, pips?, pipsMax?, note? }, …] }` |
 | `result(sim)` | `{ scores: [a, b], rows: [{ label, a, b }] }` |
-| `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), sim }` |
+| `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), names, sim }`，`names` 是兩邊的顯示名稱（紅藍競賽時是隊員名字），文字裡不要寫死「玩家 1」 |
 | 選填 | `goText, overText, theme: { page, chip }, plates: 'sides', gaugeName, ownMusic, onPause` |
 | 選填：不用 Three.js | `three: false`，`createView` 的第一個參數會是 `null` |
 | 選填：自訂按鍵 | `keys`（同 `createInput` 的 bindings）、`keyNames: [{ 動作: '顯示名稱' }, …]`、`pad`（手把對應）、`createInput`（整個換掉，需回傳 `read / rumble / clear / dispose`） |

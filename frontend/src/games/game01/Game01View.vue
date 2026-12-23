@@ -117,7 +117,7 @@ const game = {
       rows: [{ label: '剩餘體力', a: a.hp, b: b.hp }, row('配對', 'pairs'), row('搶走對手的牌', 'steals'), row('最多連續配對', 'maxCombo'), row('完美反彈', 'parries'), row('總傷害', 'dealt')]
     }
   },
-  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio, sim }) {
+  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio, names }) {
     sounds ??= createSounds(audio)
     const s = sounds
     switch (e.type) {
@@ -142,7 +142,7 @@ const game = {
       case 'gaugeFull': sfx.full(); break
       case 'super': sfx.superStart(); cutin(e.id, SUPER_NAMES[e.id]); break
       case 'rush': e.last ? sfx.boom() : sfx.rush(e.n); break
-      case 'turn': s.turn(e.id); say(e.id ? (sim.vsBot ? '換電腦' : '換玩家 2') : '換玩家 1', 'small', 650); break
+      case 'turn': s.turn(e.id); say(`換${names[e.id]}`, 'small', 650); break
       case 'late': s.miss(); break
       case 'frenzy': say('狂熱時間！', 'hot', 1300); audio.setHot(true); break
       case 'sudden': say('驟死戰！', 'hot', 1500); sfx.go(); break

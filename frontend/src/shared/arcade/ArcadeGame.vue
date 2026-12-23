@@ -1,8 +1,8 @@
 <template>
   <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
     <header class="bar">
-      <RouterLink to="/" class="chip">返回遊戲廳</RouterLink>
-      <h1>{{ game.title }}</h1>
+      <RouterLink to="/" class="chip">{{ match ? '回到賽程' : '返回遊戲廳' }}</RouterLink>
+      <h1>{{ game.title }}<small v-if="match" class="match-tag">{{ match.label }}</small></h1>
       <div class="bar-actions">
         <button type="button" class="chip" :aria-pressed="muted" @click="toggleMute">{{ muted ? '開啟聲音' : '靜音' }}</button>
         <button v-if="canFullscreen" type="button" class="chip" @click="toggleFullscreen">{{ isFull ? '離開全螢幕' : '全螢幕' }}</button>
@@ -18,7 +18,7 @@
         <div v-for="p in 2" v-show="screen !== 'result'" :key="p" class="plate" :class="`plate-${p}`">
           <img v-if="game.portraits" class="portrait" :src="game.portraits[p - 1]" alt="">
           <div class="plate-name">
-            {{ p === 2 && vsBot ? '電腦' : `玩家 ${p}` }}
+            <span class="who">{{ names[p - 1] }}</span>
             <span v-if="streak[p - 1] > 1" class="streak">{{ streak[p - 1] }} 連勝</span>
           </div>
           <div :key="hud.plates[p - 1].value" class="pct jolt" :style="{ color: heatColor(hud.plates[p - 1].heat) }">
@@ -44,15 +44,15 @@
         <p>{{ game.blurb }}</p>
         <div class="keys">
           <section v-for="(c, i) in controls" :key="i" :class="`keys-${i + 1}`">
-            <h3>玩家 {{ i + 1 }}</h3>
+            <h3>{{ match ? `${names[i]}（玩家 ${i + 1}）` : `玩家 ${i + 1}` }}</h3>
             <dl>
               <div v-for="row in c" :key="row[1]"><dt><kbd v-for="k in row[0]" :key="k">{{ k }}</kbd></dt><dd>{{ row[1] }}</dd></div>
             </dl>
           </section>
         </div>
         <div class="actions">
-          <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ ready ? '雙人對戰' : '載入中' }}</button>
-          <button v-if="game.createBot" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
+          <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
+          <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
         </div>
       </div>
 
@@ -67,14 +67,21 @@
       <div v-else-if="screen === 'result'" class="panel result" :class="`win-${result.winner + 1}`">
         <h2>{{ result.title }}</h2>
         <table>
-          <thead><tr><th scope="col">玩家 1</th><td /><th scope="col">{{ vsBot ? '電腦' : '玩家 2' }}</th></tr></thead>
+          <thead><tr><th scope="col">{{ names[0] }}</th><td /><th scope="col">{{ names[1] }}</th></tr></thead>
           <tbody>
             <tr v-for="r in result.rows" :key="r.label">
               <td :class="{ best: r.a > r.b }">{{ r.a }}</td><th scope="row">{{ r.label }}</th><td :class="{ best: r.b > r.a }">{{ r.b }}</td>
             </tr>
           </tbody>
         </table>
-        <div class="actions">
+        <template v-if="match">
+          <p v-if="standing" class="standing">紅隊 <b>{{ standing.red }}</b> : <b>{{ standing.blue }}</b> 藍隊</p>
+          <p v-else>這一局沒有存進賽程，請回到賽程重新比一次。</p>
+          <div class="actions">
+            <button ref="againRef" type="button" class="go" @click="router.push('/')">{{ standing && standing.status !== 'playing' ? '看總結算' : '回到賽程' }}</button>
+          </div>
+        </template>
+        <div v-else class="actions">
           <button ref="againRef" type="button" class="go" @click="start(vsBot)">再戰一場</button>
           <button type="button" class="go second" @click="toIntro">操作說明</button>
         </div>
@@ -109,8 +116,10 @@
 // 所有對戰遊戲共用的外殼：選單、HUD、暫停、結算、戰績、音效與輸入。
 // 各遊戲只提供規則（createSim）、畫面（createView）與文字說明。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
+import { finishMatch, openMatch } from '@/data/tournament'
 import { loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
 import { createInput, TWO_PLAYER_KEYS } from './input'
@@ -126,6 +135,12 @@ const KEY_NAMES = [
 ]
 const controls = computed(() => (game.keyNames ?? KEY_NAMES).map((n) => game.controls.map(([keys, text]) => [keys.split(' ').map((k) => n[k] ?? k), text])))
 
+// 從紅藍競賽的賽程進來時，網址會帶場次；名字換成隊員，結果記到競賽而不是大廳比分
+const router = useRouter()
+const matchId = useRoute().query.match
+const match = matchId ? openMatch(matchId, `/${game.id}`) : null
+const standing = ref(null)
+
 const store = createRecordsStoreApi(`${game.id}.json`)
 const rootRef = ref(null)
 const stageRef = ref(null)
@@ -136,6 +151,7 @@ const screen = ref('intro') // intro | playing | paused | result
 const ready = ref(false)
 const error = ref('')
 const vsBot = ref(false)
+const names = computed(() => match?.names ?? ['玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
 const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
@@ -180,6 +196,7 @@ const ctx = {
   audio,
   slowMo: (scale, seconds) => loop.slowMo(scale, seconds),
   rumble: (i, strength, ms) => input.rumble(i, strength, ms),
+  get names() { return names.value },
   get sim() { return sim }
 }
 
@@ -247,11 +264,10 @@ function handle(e) {
 
 function finish() {
   const w = sim.winner
-  const names = ['玩家 1', vsBot.value ? '電腦' : '玩家 2']
   const { scores, rows } = game.result(sim)
   ctx.say(w < 0 ? '平手！' : game.overText ?? '分出勝負！', 'start', 1900)
   result.winner = w
-  result.title = w < 0 ? '平手' : `${names[w]} 獲勝`
+  result.title = w < 0 ? '平手' : `${names.value[w]} 獲勝`
   result.rows = rows
   if (w >= 0) {
     streak[w] += 1
@@ -269,7 +285,8 @@ function finish() {
 }
 
 async function save(w, scores) {
-  recordGameResult(`/${game.id}`, w === 0 ? 'p1' : w === 1 ? 'p2' : 'draw')
+  if (match) standing.value = finishMatch(match.id, w, scores)
+  else recordGameResult(`/${game.id}`, w === 0 ? 'p1' : w === 1 ? 'p2' : 'draw')
   try {
     const saved = await store.saveRecord({
       winner: w === 0 ? '玩家 1 獲勝' : w === 1 ? '玩家 2 獲勝' : '平手',
@@ -338,6 +355,8 @@ function formatDate(iso) {
 }
 
 onMounted(async () => {
+  // 這一場已經比完或換過遊戲（例如重新整理、按上一頁）
+  if (matchId && !match) { router.replace('/'); return }
   muted.value = audio.muted
   document.addEventListener('fullscreenchange', onFull)
   window.addEventListener('keydown', onKey)
@@ -404,6 +423,7 @@ onBeforeUnmount(() => {
 .brawl:fullscreen { overflow: auto; }
 .bar { display: flex; align-items: center; gap: 16px; max-width: 1500px; margin: 0 auto 12px; }
 .bar h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 0.04em; }
+.match-tag { margin-left: 12px; font-size: 15px; color: var(--gold); }
 .bar-actions { margin-left: auto; display: flex; gap: 8px; }
 .chip {
   padding: 7px 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--chip, #7a62ab); color: var(--paper);
@@ -433,6 +453,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .plate-1 { left: 15%; --c: var(--p1); }
 .plate-2 { right: 15%; --c: var(--p2); }
 .plate-name { font-size: 3.4cqh; color: var(--c); filter: brightness(1.15); }
+.who { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; line-height: 1.3; }
+.standing { font-size: 20px; font-weight: 900; }
+.standing b { font-size: 30px; }
 .streak { color: var(--gold); margin-left: 0.4em; }
 .pct { font-size: 14cqh; letter-spacing: -0.03em; font-style: italic; font-variant-numeric: tabular-nums; --w: 2.2cqh; }
 .pct small { font-size: 0.45em; margin-left: 0.08em; }
@@ -533,7 +556,8 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .win-1 h2 { color: #d62f69; }
 .win-2 h2 { color: #1c6fd4; }
 .result table { width: 100%; border-collapse: collapse; }
-.result :is(td, th) { padding: 3px 0; width: 33%; font-size: 15px; }
+.result :is(td, th) { padding: 3px 0; width: 33%; font-size: 15px; overflow-wrap: anywhere; }
+.panel .standing { margin: 14px 0 0; }
 .result tbody th { font-weight: 500; }
 .result tbody td { font-size: 19px; font-weight: 700; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .result tbody td.best { opacity: 1; font-weight: 900; }

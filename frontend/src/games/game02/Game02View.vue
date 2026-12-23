@@ -73,7 +73,7 @@ const game = {
       ]
     }
   },
-  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio }) {
+  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio, names }) {
     sounds ??= createSounds(audio)
     switch (e.type) {
       case 'shot': sounds.shot(e.id); break
@@ -102,7 +102,7 @@ const game = {
       case 'sudden': say('驟死戰！', 'hot', 1600); audio.setHot(true); sfx.go(); break
       case 'roundEnd':
         audio.setHot(false)
-        if (!e.last) say(e.winner < 0 ? '同歸於盡！' : `玩家 ${e.winner + 1} 拿下這回合`, 'small', 2000)
+        if (!e.last) say(e.winner < 0 ? '同歸於盡！' : `${names[e.winner]} 拿下這回合`, 'small', 2000)
         break
       case 'round': say(`第 ${e.n} 回合`, 'start', 1100); sfx.go(); break
       default:
