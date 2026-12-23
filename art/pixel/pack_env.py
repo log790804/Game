@@ -3,7 +3,7 @@ import sys,os,glob,numpy as np; from PIL import Image; from scipy.cluster.vq imp
 from pack import read,tone
 B4=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16-.47
 def go(p,out):
-    n=os.path.basename(p)[:-4]; rgb,nm,z=read(p); H,W=z.shape; al=rgb[...,3]>.5; far=n in('sky','mid'); small=n in('bomb','gauntlet')
+    n=os.path.basename(p)[:-4]; rgb,nm,z=read(p); H,W=z.shape; al=rgb[...,3]>.5; far=n in('sky','mid','far'); small=n in('bomb','gauntlet','bun','chi','chili','rock1','rock2','rock3')
     if n=='sky': rgb[...,3]=1; al[:]=True
     c=tone(rgb*(1.05 if not far else .9)); c=np.stack([median_filter(c[...,i],3) for i in range(3)],-1)*(.4 if not small else 0)+c*(.6 if not small else 1)
     if not far:
