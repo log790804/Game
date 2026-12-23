@@ -268,6 +268,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         s.pop = perfect ? 1 : 0.25
         hit(perfect ? 0.4 : 0.3)
         for (const d of [-1, 1]) for (let i = 0; i < 4; i += 1) fx.puff(x + (d * e.w) / 2, y + 0.1, R(0.12, 0.3), 'dust', { vx: d * R(1, 5), vy: R(0.1, 0.8), life: R(0.25, 0.5) })
+        // 落地瞬間的暖光，照亮上下兩層
+        if (!perfect) { fx.glow(x, y, 1.5, e.grade === 'great' ? 'gold' : 'fire', { light: 0.8, life: 0.22, power: 0.45 }); fx.sparks(x, y + 0.05, 8, 'gold', { speed: 7, life: 0.25 }) }
         if (perfect) {
           const k = min(5, e.combo)
           fx.ring(x, y + 0.1, 2.6 + k * 0.4, 'gold', { squash: 0.35, thick: 5 })

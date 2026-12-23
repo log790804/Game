@@ -3,7 +3,7 @@ import sys; import env; from env import *
 env.D=lambda _:0
 SIZE=dict(**{k:(128,64,0,0) for k in ('a','b','c','d','e','f','gold','bonus')},wide=(160,64,0,0),tall=(112,128,0,0),
  trolley0=(60,36,0,0),trolley1=(60,36,0,0),hook=(36,48,0,0),claw0=(208,128,0,0),claw1=(208,128,0,0),hammer0=(60,104,0,0),hammer1=(60,104,0,0),ball1=(52,52,0,0),ball2=(60,60,0,0),ball3=(76,76,0,0),
- hat0=(56,56,0,0),hat1=(56,56,0,0),mid=(1040,300,0,0),near=(1040,260,0,0))
+ hat0=(56,56,0,0),hat1=(56,56,0,0),yard=(520,260,0,-.25),mid=(1040,300,0,0),near=(1040,260,0,0))
 def box(x0,x1,z0,z1,y0,y1,m,bev=.02): return block(((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),(x1-x0,y1-y0,z1-z0),m,bev=bev,jit=0,sub=0)
 def shell(w,h,wall,trim,dark='#1c1430',brick=None):
     """牆面、上下樑與兩側柱；外緣深色，疊起來才分得出每一層"""
@@ -129,12 +129,15 @@ def skyline(rows,base,H,seed):
     for k,(c,side,low,top,wmin,wmax,y) in enumerate(rows):
         m=haze(f'm{k}',c,low,base,base+top*.7); m2=haze(f's{k}',side,low,base,base+top*.7); edge=haze(f'e{k}','#8a78c8' if k==0 else '#6a5ab0',low,base,base+top*.6); dark=haze(f'd{k}',side,low,base,base+top*.5); x=-13.4
         while x<13.4:
-            w=r.uniform(wmin,wmax); h=top*r.uniform(.45,1); z=base+h; quadz(x,x+w,base-1,z,y,m); quadz(x+w*.72,x+w,base-1,z,y-.1,m2); quadz(x,x+w,z-.05,z,y-.15,edge); t=r.random()
+            w=r.uniform(wmin,wmax); h=top*r.uniform(.45,1); z=base+h; quadz(x,x+w,base-1,z,y,m); quadz(x+w*.7,x+w,base-1,z,y-.1,m2); quadz(x,x+.055,base-1,z,y-.12,edge); quadz(x+w*.7,x+w*.7+.03,base-1,z,y-.12,dark); quadz(x-.04,x+w+.04,z-.14,z-.05,y-.14,m2); quadz(x-.04,x+w+.04,z-.05,z+.02,y-.15,edge); t=r.random()
+            if r.random()<.3: a=x+w*r.uniform(.1,.6); quadz(a,a+.05,z,z+r.uniform(.2,.5),y,m2); quadz(a+.12,a+.17,z,z+.28,y,m2); quadz(a-.02,a+.19,z+.24,z+.3,y-.05,edge)
             if t<.25: quadz(x+w*.2,x+w*.65,z,z+.35,y,m); quadz(x+w*.2,x+w*.65,z+.3,z+.35,y-.1,edge)
             elif t<.45: quadz(x+w*.45,x+w*.45+.05,z,z+.95,y,m2); quadz(x+w*.45-.03,x+w*.45+.08,z+.9,z+1.0,y-.1,emi('rd','#ff5a6a',1.2))
             elif t<.6: obj('rf',[(x,y,z),(x+w,y,z),(x+w*.5,y,z+w*.35)],[(0,1,2)],m2,smooth=False)
             elif t<.75 and k>0:
                 a=x+w*.5; [quadz(a+q-.025,a+q+.025,z,z+.4,y,m2) for q in (-.22,.2)]; quadz(a-.32,a+.32,z+.38,z+.95,y,m2); quadz(a-.32,a-.1,z+.38,z+.95,y-.1,m); obj('rf',[(a-.38,y-.12,z+.95),(a+.38,y-.12,z+.95),(a,y-.12,z+1.2)],[(0,1,2)],edge,smooth=False)
+            elif t<.88 and w>1.2:   # 屋頂看板
+                a=x+w*.18; b=x+w*.82; q=emi('bb%d'%r.randrange(3),['#e8609a','#58b8e0','#f0a050'][r.randrange(3)],.55); [quadz(a+(b-a)*u-.03,a+(b-a)*u+.03,z,z+.3,y,m2) for u in (.15,.5,.85)]; quadz(a-.05,b+.05,z+.25,z+.95,y-.05,m2); quadz(a,b,z+.3,z+.9,y-.1,q); quadz(a+.1,a+(b-a)*.45,z+.42,z+.78,y-.15,m2); [quadz(a+(b-a)*.55,b-.1,z+h_,z+h_+.08,y-.15,m2) for h_ in (.45,.65)]
             gx,gz=(.2,.27) if k==0 else (.3,.4); s=.075 if k==0 else .13; zz=z-.35
             while zz>base:
                 xx=x+.14
@@ -145,8 +148,27 @@ def skyline(rows,base,H,seed):
                     xx+=gx
                 zz-=gz
             x+=w+r.choice((0,0,.08))
-def mid(): skyline([('#453c7c','#3a326c','#5e4a8c',6.4,.9,1.9,20),('#332c62','#292350','#4a3a74',4.4,1.0,2.1,12)],-3.75,7.5,5)
-def near(): skyline([('#2a2456','#211b46','#3a2c62',4.6,1.7,3.0,20),('#1e1940','#171332','#2a1f4c',2.9,2.0,3.6,12)],-3.25,6.5,11)
-B=dict(a=fa,b=fb,c=fc,d=fd,e=fe,f=ff,gold=fgold,bonus=fbonus,wide=fwide,tall=ftall,hook=hook,mid=mid,near=near,**{f'{n}{i}':(lambda f=f,i=i:f(i)) for n,f in (('trolley',trolley),('claw',claw),('hammer',hammer),('hat',hat)) for i in (0,1)},**{f'ball{p}':(lambda p=p:iron(p)) for p in (1,2,3)})
+def yard():  # 工地街道：路緣、圍籬、街燈與下方擋土牆
+    c=mat('conc','#7a6aa0',rough=.8,bump=.3,scale=4); b1=mat('b1','#5a4680',rough=.9,bump=.3); b2=mat('b2','#6a5090',rough=.9,bump=.3); b3=mat('b3','#4a3a70',rough=.9); ir=mat('ir','#4a4668',metal=.6,rough=.4)
+    box(-6.6,6.6,-.16,.0,-.7,1.2,c,bev=.03); x=-6.6
+    while x<6.6: box(x,x+.92,-.34,-.17,-.62,.2,mat('curb','#a898c8',rough=.7),bev=.02); x+=.95
+    z=-.5; r=0
+    while z>-3.7:
+        x=-6.7-(r%2)*.3
+        while x<6.7: box(x,x+.57,z-.22,z,-.3+R.uniform(-.03,.03),.2,R.choice((b1,b1,b2,b3)),bev=.02); x+=.6
+        z-=.25; r+=1
+    ye=mat('ye','#ffc030',rough=.5); bk=mat('bk','#2a2040',rough=.6); rd=mat('rd','#f05040',rough=.5); wh=mat('wh','#f4ecff',rough=.5)
+    for q in (-1,1):
+        for i in range(6):   # 圍籬
+            x=q*(3.15+i*.52); box(x-.23,x+.23,.12,.74,.5,.58,(rd,wh)[i%2],bev=.02); box(x-.03,x+.03,-.02,.86,.45,.52,ir,bev=.005)
+        x=q*5.75; limb((x,.1,0),(x,.1,2.5),[(0,.12),(.06,.06),(1,.045)],ir); tube([V((x,.1,2.45)),V((x-q*.2,.0,2.68)),V((x-q*.55,-.1,2.66))],.04,ir,res=2); limb((x-q*.6,-.1,2.52),(x-q*.6,-.1,2.66),[(0,.2),(1,.07)],ir); ball((x-q*.6,-.12,2.5),(.13,.13,.08),emi('lampb','#fff0b8',3),seg=12); light('POINT',(x-q*.6,-1.0,2.1),'#ffb060',90,.2)
+        x=q*4.1; box(x-.2,x+.2,-1.45,-1.3,-.7,-.3,ir); ball((x,-.62,-1.5),(.12,.1,.09),emi('lampb','#fff0b8',3),seg=12); light('POINT',(x,-1.1,-1.75),'#ff9a50',70,.15)
+        for x_,k in ((3.2,.9),(3.6,.7)): x=q*x_; limb((x,-.35,0),(x,-.35,.5*k),[(0,.17*k),(1,.03)],mat('cone','#ff7a2a',rough=.5)); limb((x,-.35,.18*k),(x,-.35,.3*k),[(0,.125*k),(1,.09*k)],wh)
+    box(4.35,5.15,.0,.42,-.45,.1,mat('crate','#a86a3a',rough=.8,bump=.3),bev=.03); box(4.5,5.0,.42,.8,-.4,.05,mat('crate','#a86a3a'),bev=.03); [lathe([(.17,-.4),(.17,.4)],mat('pipe','#58a8c8',metal=.3,rough=.4),Matrix.Translation((-4.7+i*.36-(.18 if j else 0)*-1,-.3,.18+j*.3))@Matrix.Rotation(math.pi/2,4,'X')) for j in range(2) for i in range(3-j)]
+    tube([V((-6.6,-.42,-2.5)),V((-2.4,-.42,-2.5))],.09,mat('pipe','#58a8c8'),res=3); tube([V((-2.4,-.42,-2.5)),V((-2.4,-.42,-3.8))],.09,mat('pipe','#58a8c8'),res=3)
+    [box(-1.9+i*.32,-1.6+i*.32,-1.25,-.95,-.42,-.3,(ye,bk)[i%2],bev=.01) for i in range(12)]
+def mid(): skyline([('#453c7c','#3a326c','#b0609c',6.4,.9,1.9,20),('#332c62','#292350','#84488e',4.4,1.0,2.1,12)],-3.75,7.5,5)
+def near(): skyline([('#2a2456','#211b46','#5c3a7c',4.6,1.7,3.0,20),('#1e1940','#171332','#3c2860',2.9,2.0,3.6,12)],-3.25,6.5,11)
+B=dict(a=fa,b=fb,c=fc,d=fd,e=fe,f=ff,gold=fgold,bonus=fbonus,wide=fwide,tall=ftall,hook=hook,yard=yard,mid=mid,near=near,**{f'{n}{i}':(lambda f=f,i=i:f(i)) for n,f in (('trolley',trolley),('claw',claw),('hammer',hammer),('hat',hat)) for i in (0,1)},**{f'ball{p}':(lambda p=p:iron(p)) for p in (1,2,3)})
 if __name__=='__main__':
     for n in sys.argv[2:]: R.seed(4); MATS.clear(); render(n,f'{sys.argv[1]}/{n}.exr',SIZE[n],B[n],key=1.6)

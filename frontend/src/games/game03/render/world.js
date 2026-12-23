@@ -19,24 +19,27 @@ export function createWorld(kit, stage, fx) {
     scene.add(m)
     return { m, u: m.material.uniforms, put(x, y, w, h) { m.position.set(x, y, 0); m.scale.set(w, h, 1); m.material.uniforms.s.value.set(w * ppm, h * ppm) } }
   }
-  // 高空：抖色漸層加閃爍星星，衝刺時轉成紅紫色
-  const sky = quad(-50, `void main(){ vec2 q = floor(p); vec2 moon = vec2(mx, my); float k = ditherStep(q.y/s.y + .5 + lift*.004, 9.); vec3 c = mix(vec3(.25,.17,.42), vec3(.07,.05,.19), k); c = mix(c, c*vec3(1.7,.8,.9), hot);
-    vec2 g = floor((q + vec2(0., lift*3.))/3.); float h = hash(g); if (h > .9965) c += (.35 + .5*step(.5, fract(h*917. + t*.4)))*vec3(.9,.92,1.);
+  // 高空：地平線粉紫、往上轉深藍，加上捲雲、月亮與三種亮度的星星；衝刺時偏紅
+  const sky = quad(-50, `void main(){ vec2 q = floor(p); vec2 moon = vec2(mx, my); float y = q.y/s.y + .5 + lift*.006;
+    float n = fbm(vec2(q.x*.006 + t*.006, (q.y + lift*5.)*.022)); float k = y + (n - .5)*.34 + bayer(gl_FragCoord.xy)*.07; k = floor(k*11.)/11.;
+    vec3 c = k < .3 ? mix(vec3(.80,.42,.62), vec3(.55,.30,.62), clamp(k/.3, 0., 1.)) : k < .6 ? mix(vec3(.55,.30,.62), vec3(.24,.17,.46), (k - .3)/.3) : mix(vec3(.24,.17,.46), vec3(.07,.06,.22), clamp((k - .6)/.5, 0., 1.));
+    float w = fbm(vec2(q.x*.009 - t*.012, (q.y + lift*5.)*.045) + 9.); c = mix(c, c*1.28 + vec3(.05,.03,.06), ditherStep(smoothstep(.54, .74, w), 4.)*.6);
+    float m = max(c.r, c.g); c = mix(c, vec3(c.r*1.35 + .06, c.g*.85, c.b*.85), hot);
+    vec2 g = q + vec2(0., floor(lift*3.)); float h = hash(g); if (h > .9975 && m < .42) { float b = h > .9994 ? .85 : h > .9986 ? .5 : .28; c += b*(.65 + .35*step(.4, fract(h*7919. + t*.35)))*vec3(.9,.93,1.); }
     vec2 mp = (q - moon)/46.; float r = length(mp); if (r < 1.) { float sh = length(mp + vec2(.35, -.3)) + bayer(gl_FragCoord.xy)*.14; c = sh < .5 ? vec3(1.,.96,.88) : sh < .85 ? vec3(.98,.86,.88) : sh < 1.1 ? vec3(.86,.70,.86) : vec3(.64,.48,.80);
       float cr = min(min(length(mp - vec2(-.3,.2))/.18, length(mp - vec2(.3,-.25))/.24), min(length(mp - vec2(.1,.5))/.12, length(mp - vec2(-.35,-.45))/.15)); if (cr < 1.) c *= .88; }
-    else c += vec3(.16,.12,.24)*step(.5, ditherStep(1.5 - r*.75, 5.)); gl_FragColor = vec4(c, 1.); }`, { mx: { value: 0 }, my: { value: 0 } })
+    else c += vec3(.20,.13,.20)*ditherStep(clamp(1.9 - r, 0., 1.)*.8, 5.);
+    gl_FragColor = vec4(c, 1.); }`, { mx: { value: 0 }, my: { value: 0 } })
   // 雲層：升高時依序穿過
   const clouds = [[-30, 0.05, 9, 0.5], [-28, 0.09, 13, 1.1]].map(([z, par, y, sp]) => {
     const q = quad(z, `void main(){ vec2 q = floor(p); float x = q.x + floor(t*sp*10.); float h = fbm(vec2(x*.011, sp*7. + t*.02)) + .3*vnoise(vec2(x*.05, sp)); float d = q.y/95. - h*1.1 + .75; if (d > .34 || q.y < -s.y*.5 + 30.*h) discard;
       float k = ditherStep(clamp(1. - d*1.4, 0., 1.), 5.); vec3 c = mix(vec3(.56,.44,.78), vec3(.20,.14,.36), k); float a = smoothstep(-s.y*.5, -s.y*.1, q.y)*.85; a = ditherStep(a, 5.); gl_FragColor = vec4(c*a, a); }`, { sp: { value: sp } })
     return { q, par, y }
   })
-  // 兩側地面與地基
-  const grounds = [0, 1].map((id) => quad(-6, `void main(){ vec2 q = floor(p + s*.5); float y = s.y - 1. - q.y; float x = q.x - s.x*.5; vec3 c = vec3(.09,.06,.17);
-    if (y < 14.) c = mod(q.x, 40.) < 2. || y > 11. ? vec3(.16,.11,.28) : vec3(.27,.21,.42); if (y < 3.) c = vec3(.5,.42,.68);
-    else if (y > 14.) { vec2 b = vec2(q.x + mod(floor(y/9.), 2.)*12., y); c = mod(b.x, 24.) < 1. || mod(b.y, 9.) < 1. ? vec3(.07,.045,.14) : vec3(.12,.085,.22) + .02*hash(floor(b/vec2(24., 9.))); }
-    if (abs(x) < 112. && y < 20.) { c = tint*(y < 4. ? 1.25 : y < 9. ? 1. : .6); if (y > 9.) c = mod(x + y, 28.) < 14. ? vec3(1.,.77,.24) : vec3(.10,.07,.18); if (abs(x) > 109. || y > 17.) c = vec3(.08,.05,.15); }
-    gl_FragColor = vec4(c, 1.); }`, { tint: { value: new THREE.Vector3(...(id ? [0.29, 0.66, 1] : [1, 0.35, 0.35])) } }))
+  // 兩側街道與工地，加上兩隊顏色的地基
+  const yards = [0, 1].map((id) => { const y = kit.image(picture('yard'), 520, 260, { z: -8, normal: true }); y.u.flip.value = id ? -1 : 1; return y })
+  const bases = [0, 1].map((id) => quad(-6, `void main(){ vec2 q = floor(p + s*.5); float y = s.y - 1. - q.y; float x = q.x - s.x*.5; vec3 c = tint*(y < 4. ? 1.25 : y < 9. ? 1. : .6);
+    if (y > 9.) c = mod(x + y, 28.) < 14. ? vec3(1.,.77,.24) : vec3(.10,.07,.18); if (abs(x) > s.x*.5 - 3. || y > s.y - 3.) c = vec3(.08,.05,.15); gl_FragColor = vec4(c, 1.); }`, { tint: { value: new THREE.Vector3(...(id ? [0.29, 0.66, 1] : [1, 0.35, 0.35])) } }))
   let hot = 0
   let mote = 0
   return {
@@ -48,11 +51,14 @@ export function createWorld(kit, stage, fx) {
       sky.u.my.value = Math.round(halfH * ppm * 0.22 - lift * 1.2)
       for (const [img, par, y, h] of layers) img.at(0, stage.snap(-halfH + h / 2 + y - lift * par))
       for (const c of clouds) c.q.put(0, stage.snap(c.y - lift * c.par * 4), halfW * 2 + 1, 6)
-      grounds.forEach((g, id) => {
+      bases.forEach((g, id) => {
         const top = sy(id, 0)
-        g.m.visible = top > -halfH - 0.5
-        const w = halfW - 0.3
-        g.put(sx(id, 0), top - 4, w, 8)
+        const x = sx(id, 0)
+        const on = top > -halfH - 3.4
+        yards[id].show(on).at(stage.snap(x), stage.snap(top - 0.25))
+        g.m.visible = on
+        g.put(stage.snap(x), stage.snap(top - 0.25), 5.6, 0.5)
+        if (on) for (const d of [-5.15, 5.15]) stage.light(x + d, top + 2.3, '#ffb868', 3.6, 0.5 + 0.03 * Math.sin(time * 13 + d))
       })
       for (const q of [sky, ...clouds.map((c) => c.q)]) { q.u.t.value = time; q.u.lift.value = lift; q.u.hot.value = hot }
       stage.uniforms.ambient.value.setRGB(1 + hot * 0.1, 1 - hot * 0.06, 1 - hot * 0.08)
