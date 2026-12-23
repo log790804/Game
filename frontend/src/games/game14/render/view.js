@@ -294,6 +294,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         s.hurt = Math.max(0, s.hurt - dt * 2)
         s.cheer = Math.max(0, s.cheer - dt)
         const kick = s.recoil * 0.16
+        // 發射時場內石磚跟著亮一下
+        const lit = 1 + s.recoil * 0.35 + (s.breath > 0 ? 0.5 : 0)
+        s.frame.u.mul.value.set(lit, lit, lit)
         const mx = s.cx - Math.sin(b.angle) * kick
         const my = RULES.muzzleY - Math.cos(b.angle) * kick
         s.cannon.at(mx + Math.sin(b.angle) * 0.12, my + Math.cos(b.angle) * 0.12)

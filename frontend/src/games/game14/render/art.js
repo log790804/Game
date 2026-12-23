@@ -111,8 +111,14 @@ export function createAtlas(stage) {
   // 場地內側的深色底板；石框是另一張圖
   add('frame', 226, 400, (x, y) => {
     const g = 1 - y / 400
-    const band = Math.floor((x - 1) / 28) % 2 ? 5 : 0
-    const n = bayer(x, y) * 7 + band
+    // 很淡的石磚：上緣與左緣微亮，縫隙微暗；少數磚面刻有菱形符文
+    const row = Math.floor(y / 26)
+    const bx = x + (row % 2) * 28
+    const u = bx % 56
+    const v = y % 26
+    const id = Math.floor(bx / 56) * 7 + row * 5
+    const rune = id % 11 === 3 && Math.abs(Math.abs(u - 28) + Math.abs(v - 13) - 6) < 1
+    const n = bayer(x, y) * 5 + (u === 0 || v === 0 ? -7 : u === 1 || v === 1 ? 6 : 0) + (id % 3) * 2 + (rune ? 16 : 0)
     return [22 + g * 14 + n, 16 + g * 12 + n, 48 + g * 34 + n]
   }, 0)
 
