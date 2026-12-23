@@ -45,13 +45,37 @@
 - `audio.tone({ f, to, t, type, v, at })`：頻率、結束頻率、秒數、波形、音量、延遲。
 - `audio.hiss({ t, v, f, to, q, type, at })`：濾波噪音。
 
-## 5. 美術風格：未定案
+## 5. 美術風格：高解析像素風
 
-使用者已否決 `arcade2d/` 裡的向量手繪風（角色、自然景物、背景）。在新樣張確認之前：
+使用者已選定這個方向，所有遊戲共用。範例：`games/game19/render/`（`scene.js` 場面與特效、`world.js` 場景分層、`fighter.js` 角色動作）。
 
-- 不要使用 `arcade2d/looks.js`、`avatar.js`、`nature.js`、`scenery.js`，它們會被移除或重做。
-- 畫面請獨立成一個檔案（例如 `view.js`），規則與手感先完成，之後只換畫面。
-- 平台爭霸目前使用 `arcade3d/`（`stage.js`、`kit.js`、`fx.js`）的 3D 版本。
-- `arcade2d/paint.js`、`stage.js`、`fx.js` 是與風格無關的貼圖圖層與粒子工具，可暫時使用，介面可能調整。
+**規則**
+
+- 世界畫在低解析畫布上（1 公尺 = 40 像素，畫面高 330～500 像素），由 `pixel/stage.js` 銳利放大。不要自己開 canvas 縮放，也不要混入向量圖、emoji 或平滑漸層。
+- 角色與場景用 Blender 建模，算成帶法線圖的像素圖。角色約 90 像素高，全身約 48 色，外框 1 像素深色。
+- 背景偏藍紫、低對比；角色、危險物與特效用高飽和亮色。玩家 1 紅、玩家 2 藍，兩人的輪廓也要不同。
+- 特效用 `pixel/fx.js` 的 `RAMPS` 色階（白、亮、主色、暗），先亮後暗，不要整片蓋住角色。
+- 每次命中至少要有：頓幀、受擊動作、短閃白、火花、數字、光源。大招再加鏡頭推近、壓暗背景與震動。
+
+**`pixel/stage.js`** `createPixelStage(THREE, canvas, { calm })`
+
+- 每格呼叫 `look(x, y, view, rate)` 設定鏡頭（`view` 是畫面高的像素數），最後呼叫 `render(dt, real)`。
+- 效果：`shake(k)`、`flash(k, 色)`、`split(k)`、`focus(x, y, 秒, 倍率)`、`light(x, y, 色, 半徑, 強度, 秒)`（最多 8 盞，自動取最亮的）。
+- 載圖用 `texture(url)`，載完等 `loaded()`。`createView` 回傳 `ready`（Promise），外殼會等圖載完才開始。
+
+**`pixel/sprite.js`** `createSpriteKit(stage)`
+
+- `sheet(url, data)` 載入圖集與 `-n.png` 法線圖；`sprite(sheet, { z })` 產生角色；`image(url, w, h, { z, normal })` 產生單張圖。
+- `frame(名稱, 第幾格)`、`at(x, y)`、`flash(色, 量)`、`edge(色, 量)`、`show(布林)`；`u.flip`、`u.rot`、`u.scale`、`u.alpha` 可直接改。
+
+**`pixel/fx.js`** `createPixelFx(stage)`
+
+- `slash` 刀光、`star` 命中、`ring` 衝擊波、`glow` 光暈、`puff` 煙、`pillar` 光柱、`crack` 地裂、`bolt` 閃電、`sparks` 火花、`gather` 聚氣、`dust` 塵土、`text` 像素字、`dot` 單顆粒子。每格呼叫 `update(dt)`。
+
+**HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。
+
+**素材**：原始檔在 `art/pixel/`（Python + `bpy`），輸出放 `frontend/public/assets/GNN/pixel/`。其他遊戲需要角色、道具或場景時，把清單交給「平台爭霸」討論串製作：名稱、大小（公尺）、需要的動作與格數、配色。
+
+舊的 `arcade2d/`（已被否決的向量手繪風）與 `arcade3d/` 只為了還沒換完的遊戲暫時保留，不要再用在新畫面。
 
 共用底層由「平台爭霸」討論串維護，其他遊戲請不要直接修改，需要時提出需求。
