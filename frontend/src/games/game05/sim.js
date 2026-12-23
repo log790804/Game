@@ -13,7 +13,7 @@ const ALL = Object.values(DIRS)
 const BOTH_PRESS = 0.14 // 兩鍵相差這麼短也算「同時按」
 
 export const MAPS = [
-  // 陽光草原、巨石花園、魔法樹洞
+  // 月光祭壇、青苔遺跡、紫晶傳送陣
   { rocks: [], portals: [] },
   { rocks: [[6, 6], [6, 7], [13, 6], [13, 7], [9, 3], [10, 3], [9, 10], [10, 10]], portals: [] },
   { rocks: [[9, 6], [10, 6], [9, 7], [10, 7]], portals: [[[5, 3], [14, 10]], [[5, 10], [14, 3]]] }
@@ -355,7 +355,7 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
     s.pips = Math.min(RULES.pips, s.pips + 0.34)
     gain(s, f.kind === 'gold' ? 8 : f.kind === 'scrap' ? 1 : 3)
     s.stats.best = Math.max(s.stats.best, lengthOf(s))
-    emit('eat', { id: s.id, kind: f.kind, owner: f.owner, n: v, x: f.x, y: f.y })
+    emit('eat', { id: s.id, kind: f.kind, owner: f.owner, look: f.look, n: v, x: f.x, y: f.y })
   }
 
   function pickup(s, it) {

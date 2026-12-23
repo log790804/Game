@@ -4,13 +4,14 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
 import { BINDINGS, createSnakeInput } from './input'
 import { createScene } from './render/scene'
 import { createSfx } from './sfx'
 import { createSim, lengthOf, RULES } from './sim'
 
-const RAGE_NAMES = ['蜜桃狂龍', '蒼海狂龍']
+const RAGE_NAMES = ['炎角狂龍', '霜晶狂龍']
 const READY = ['變身 F+G', '變身 .+/']
 
 let sfx = null
@@ -25,10 +26,9 @@ const game = {
   blurb: `吃水果變長，衝刺咬斷對手。每人 ${RULES.lives} 條命，短於 ${RULES.min} 節就少一條；時間到時，命多的人贏，一樣多就比長度。`,
   goText: '開咬！',
   overText: '分出勝負！',
-  three: false,
-  plates: 'sides',
   gaugeName: '變身能量',
-  theme: { page: '#26303c', chip: '#44566a' },
+  theme: { pixel: true, page: '#130c2a', chip: '#3a2a66' },
+  portraits: [1, 2].map((p) => assetUrl(`/assets/G05/pixel/face${p}.png`)),
   keys: BINDINGS,
   createInput: createSnakeInput,
   keyNames: [
@@ -44,8 +44,8 @@ const game = {
   ],
   tips: [
     '沒有衝刺就碰到對手的身體，暈的是自己。繞到對手前面擋路，也能讓他撞上來。',
-    '咬得越靠近頭，咬掉的越多。掉下來的果凍誰都能吃，要吃回來得快。',
-    '衝刺和硬化都會用掉一格體力。體力會慢慢恢復，吃水果恢復得更快。',
+    '咬得越靠近頭，咬掉的越多。掉下來的鱗晶誰都能吃，要吃回來得快。',
+    '衝刺和硬化都會用掉一格體力（頭下方的三顆菱形）。體力會慢慢恢復，吃水果恢復得更快。',
     '用頭去頂炸彈，它就會往前滾，碰到東西就爆炸。小心別把自己也炸了。',
     '落雷會先在頭上聚集烏雲，看準時機按硬化就能擋掉。',
     `最後 ${RULES.frenzyAt} 秒荊棘會往內長。時間到還是平手，就看誰先領先。`
@@ -61,8 +61,7 @@ const game = {
       gauge: Math.floor(s.rage > 0 ? (s.rage / RULES.rageSeconds) * 99 : s.gauge),
       ready: READY[i],
       pips: Math.max(0, s.lives),
-      pipsMax: RULES.lives,
-      note: `體力 ${'●'.repeat(Math.floor(s.pips))}${'○'.repeat(RULES.pips - Math.floor(s.pips))}`
+      pipsMax: RULES.lives
     }))
   }),
   result: (sim) => {

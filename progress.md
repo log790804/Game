@@ -70,3 +70,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-12-23: game19 round 3: a hand-painted vector 2D look was tried and rejected by the user; visuals reverted to the 3D version. Art direction is undecided (see frontend/src/shared/README.md).
 - 2026-12-23: Rebuilt game05 (snake) on the shared arcade shell: fixed 120Hz sim, dash-bite / harden parry / bomb kicking / rage form, 3 lives, 3 maps, practice bot, tests. Rendering in game05/render is placeholder art until the new style is decided.
 - 2026-12-23: game19 round 4: user picked a high-res pixel art direction for every game. Characters and scenery are modelled in Blender (sources in art/pixel) and rendered to normal-mapped sprites; new shared pixel stage / sprite / fx in frontend/src/shared/pixel, pixel HUD theme in ArcadeGame.vue. Rules in frontend/src/shared/README.md section 5.
+- 貪食蛇對決換成高解析像素風：兩條造型不同的龍蛇、三張月光遺跡場地與全部特效重做；素材由 art/pixel/g05_snake.py 與 g05_pack.py 產生。
