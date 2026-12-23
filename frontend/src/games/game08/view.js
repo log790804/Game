@@ -1,287 +1,245 @@
-// 把模擬狀態畫出來，並把事件轉成特效與鏡頭震動。美術為暫代圖。
-import { createStage2d } from '@/shared/arcade2d/stage'
-import { DRAW, drawAwning, drawBackdrop, drawCanopy, drawChute, drawFruit, drawGround, drawJar, drawMelon, drawPlatform, drawStall, JUICE, TEAM } from './art'
-import { createCatcher, X, Y } from './catcher'
-import { GROUND, H, PLATFORMS, RIM, W } from './sim'
+// 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { createPixelFx } from '@/shared/pixel/fx'
+import { createSpriteKit } from '@/shared/pixel/sprite'
+import { createPixelStage } from '@/shared/pixel/stage'
+import { assetUrl } from '@/utils/assetUrl'
+import { createCatcher, RAMP, RIM_M, TEAM, X, Y } from './render/catcher'
+import itemData from './render/items.json'
+import p1 from './render/p1.json'
+import p2 from './render/p2.json'
+import { CENTER, createWorld, JAR, STALL } from './render/world'
+import { GROUND, PLATFORMS } from './sim'
 
-const R = (a, b) => a + Math.random() * (b - a)
-const STALL_X = [80, W - 80]
-const JAR_FULL = 2400 // 玻璃罐裝滿所需分數，只影響畫面
+const art = (n) => assetUrl(`/assets/G08/pixel/${n}.png`)
+const TAU = Math.PI * 2
+const VIEW = 450
+// 果汁顏色：亮、主色、暗
+const JUICE = {
+  apple: ['#ffd8c0', '#ff5a4a', '#d81e34', '#7a1238'],
+  orange: ['#fff0b8', '#ffb03a', '#f07a1a', '#9a3a1e'],
+  grape: ['#f4d8ff', '#c070ff', '#8a38d8', '#42208a'],
+  cherry: ['#ffd0dc', '#ff4a7a', '#c81448', '#640e3e'],
+  peach: ['#fff0dc', '#ffb090', '#ff7a7a', '#a83a5c'],
+  golden: ['#fffbe0', '#ffe27a', '#ffb02a', '#c8641e'],
+  magnet: ['#fbeaff', '#d9a0ff', '#9a5cff', '#4a2a9a'],
+  freeze: ['#f4feff', '#8fe9ff', '#3a8cff', '#2a3fc4'],
+  shield: ['#fffbe0', '#ffe27a', '#ffb02a', '#c8641e']
+}
+const RIND = ['#e8f8a0', '#8fd060', '#3f9a4c', '#1c5a40']
+const GOLD = { top: '#fff6c0', bottom: '#ffb02a' }
+const RED = { top: '#ffd0b0', bottom: '#ff4a3a' }
+const TINT = [{ top: '#ffd8c0', bottom: '#ff5a5a' }, { top: '#dcf6ff', bottom: '#4aa8ff' }]
 
 export function createView(THREE, canvas, { calm = false } = {}) {
-  const stage = createStage2d(THREE, canvas, { calm, view: [W / 100, H / 100], center: [0, (GROUND - H / 2) / 100], background: '#8ed0f4' })
-  const { paint, fx, scene } = stage
-  const add = (m, order) => { if (order != null) m.renderOrder = order; scene.add(m); return m }
-  // 以整個畫面的像素座標繪製的圖層
-  const full = (draw, order, opts = {}) => {
-    const m = paint.layer(W + 120, H + 60, draw, { ox: 60, oy: 30, unit: 100, order, res: 1.6, ...opts })
-    m.position.set(X(0), Y(0), 0)
-    return add(m)
-  }
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 300, maxView: 590, bloom: 0.36 })
+  Object.assign(stage.cam, { x: 0, y: CENTER, view: VIEW })
+  const kit = createSpriteKit(stage)
+  const fx = createPixelFx(stage)
+  const { R, pick } = fx
+  const items = { ...itemData, map: stage.texture(art('items')), normal: null }
+  const world = createWorld(kit, stage, fx, art)
+  const catchers = [p1, p2].map((data, i) => createCatcher(kit, stage, { items, body: kit.sheet(art(`p${i + 1}`), data) }, art, i))
 
-  const warm = [] // 狂熱時間會染成夕陽色的圖層
-  warm.push(full(drawBackdrop, 0, { res: 1 }))
-  full(drawGround, 50)
-  for (const p of PLATFORMS) {
-    const m = add(paint.layer(p.w + 60, 170, (c) => drawPlatform(c, p), { oy: 40, unit: 100, order: 52 }))
-    m.position.set(X(p.x), Y(p.y), 0)
-  }
-
-  // 果汁攤與會漲高的果汁
-  const stalls = STALL_X.map((sx, i) => {
-    const g = new THREE.Group()
-    g.position.set(X(sx), 0, 0)
-    const juice = paint.layer(48, 60, (c) => {
-      const grd = c.createLinearGradient(0, -60, 0, 0)
-      grd.addColorStop(0, '#ffe08a'); grd.addColorStop(0.12, i ? '#6fc3ff' : '#ff8fb0'); grd.addColorStop(1, i ? '#2f7be6' : '#e83a72')
-      c.fillStyle = grd
-      c.beginPath(); c.roundRect(-22, -58, 44, 58, 5); c.fill()
-    }, { oy: 60, unit: 100, order: 57 })
-    const jar = new THREE.Group()
-    const glass = paint.layer(70, 90, drawJar, { oy: 82, unit: 100, order: 58 })
-    juice.position.y = 0.02
-    jar.add(juice, glass)
-    jar.position.y = 0.76
-    const awning = paint.layer(200, 90, (c) => drawAwning(c, i), { oy: 245, unit: 100, order: 59 })
-    g.add(paint.layer(190, 210, (c) => drawStall(c, i), { oy: 200, unit: 100, order: 56 }), jar, awning)
-    scene.add(g)
-    return { g, jar, juice, awning, level: 0, pulse: 0, pv: 0 }
-  })
-
-  full(drawCanopy, 86, { res: 1.4 })
-
-  /* ---------- 物件 ---------- */
-  const textures = {}
-  for (const type in DRAW) textures[type] = paint.texture(170, 170, (c) => drawFruit(c, type), { res: 1.2 })
-  const free = []
-  const live = new Map()
-  function take(it) {
-    const m = free.pop() ?? add(paint.sprite(textures.apple, { unit: 100 }))
-    m.material.uniforms.map.value = textures[it.type]
-    m.visible = true
-    live.set(it.id, m)
-    return m
-  }
-  const shadowTex = paint.texture(120, 40, (c) => {
-    c.save()
-    c.scale(1, 0.28)
-    const g = c.createRadialGradient(0, 0, 6, 0, 0, 58)
-    g.addColorStop(0, 'rgba(24,60,40,.62)'); g.addColorStop(0.65, 'rgba(24,60,40,.4)'); g.addColorStop(1, 'rgba(24,60,40,0)')
-    c.fillStyle = g
-    c.beginPath(); c.arc(0, 0, 58, 0, 7); c.fill()
-    c.restore()
-  })
-  const ringTex = ['#ff3b30', '#ffd23f'].map((col) => paint.texture(120, 44, (c) => {
-    c.save()
-    c.scale(1, 0.3)
-    c.strokeStyle = col
-    c.lineWidth = 11
-    c.beginPath(); c.arc(0, 0, 48, 0, 7); c.stroke()
-    c.restore()
-  }))
-  const shadows = Array.from({ length: 44 }, () => add(paint.sprite(shadowTex, { unit: 100, order: 64 })))
-  const warns = Array.from({ length: 10 }, () => add(paint.sprite(ringTex[0], { unit: 100, order: 65 })))
-  const halos = Array.from({ length: 6 }, () => add(paint.layer(180, 180, (c) => {
-    const g = c.createRadialGradient(0, 0, 10, 0, 0, 86)
-    g.addColorStop(0, 'rgba(255,244,150,.95)'); g.addColorStop(0.5, 'rgba(255,214,80,.4)'); g.addColorStop(1, 'rgba(255,210,70,0)')
-    c.fillStyle = g
-    c.fillRect(-90, -90, 180, 180)
-  }, { unit: 100, order: 95, add: 0.8, res: 0.6 })))
-  // 腳下的隊伍色圈
-  const marks = [0, 1].map((i) => add(paint.layer(150, 50, (c) => {
-    c.save()
-    c.scale(1, 0.28)
-    const g = c.createRadialGradient(0, 0, 8, 0, 0, 68)
-    g.addColorStop(0, 'rgba(24,60,40,.6)'); g.addColorStop(1, 'rgba(24,60,40,0)')
-    c.fillStyle = g
-    c.beginPath(); c.arc(0, 0, 68, 0, 7); c.fill()
-    c.strokeStyle = TEAM[i].main
-    c.lineWidth = 9
-    c.beginPath(); c.arc(0, 0, 54, 0, 7); c.stroke()
-    c.restore()
-  }, { unit: 100, order: 66 })))
-
-  const melon = new THREE.Group()
-  const melonArt = [0, 1, 2, 3].map((k) => paint.layer(190, 190, (c) => drawMelon(c, k), { oy: 176, unit: 100, order: 97 }))
-  const chute = paint.layer(260, 260, drawChute, { oy: 372, unit: 100, order: 96 })
-  melon.add(chute, ...melonArt)
-  melon.visible = false
-  scene.add(melon)
+  const many = (n, make) => Array.from({ length: n }, () => make().show(false))
+  const shadows = many(40, () => kit.image(art('shadow'), 48, 10, { z: 8 }))
+  const reds = many(6, () => kit.image(art('ringred'), 60, 14, { z: 8.1 }))
+  const golds = many(5, () => kit.image(art('ringgold'), 60, 14, { z: 8.1 }))
+  const marks = [1, 2].map((i) => kit.image(art(`mark${i}`), 60, 14, { z: 8.2 }))
+  const stains = many(14, () => kit.image(art('shadow'), 48, 10, { z: 7.9 })).map((s) => Object.assign(s, { life: 0 }))
+  let stainI = 0
+  const melons = [0, 1, 2, 3].map((k) => kit.image(art(`melon${k}`), 112, 120, { z: 9, normal: true }).show(false))
+  const chute = kit.image(art('chute'), 150, 136, { z: 8.9, normal: true }).show(false)
   let melonSq = 0
   let melonV = 0
 
-  const catchers = [0, 1].map((i) => {
-    const c = createCatcher(paint, i, textures)
-    scene.add(c.root)
-    return c
-  })
-
-  // 從籃子飛進果汁罐的水果
+  const free = []
+  const live = new Map()
+  const grab = () => free.pop() ?? kit.sprite(items, { z: 12 })
+  const drop = (s) => { s.show(false).flash('#ffffff', 0); s.u.alpha.value = 1; free.push(s) }
   const flyers = []
-  function fly(type, x, y, id, n) {
-    const m = free.pop() ?? add(paint.sprite(textures.apple, { unit: 100 }))
-    m.material.uniforms.map.value = textures[type]
-    m.renderOrder = 193
-    m.visible = true
-    flyers.push({ m, type, id, n, t: 0, x, y, tx: X(STALL_X[id]), ty: 1.35 })
-  }
-  // 地面果漬
-  const stains = Array.from({ length: 16 }, () => {
-    const m = add(paint.layer(110, 40, (c) => {
-      c.fillStyle = '#fff'
-      for (const [a, b, r] of [[0, 0, 24], [-24, 3, 13], [25, 2, 14], [-42, 5, 6], [43, 6, 6], [10, 8, 13], [-10, 8, 12]]) { c.beginPath(); c.ellipse(a, b, r, r * 0.42, 0, 0, 7); c.fill() }
-    }, { unit: 100, order: 63 }))
-    m.visible = false
-    return { m, t: 9 }
-  })
-  let stainI = 0
-  function juicy(x, y, type, count = 12, power = 1) {
-    const color = JUICE[type] ?? '#ffffff'
-    for (let i = 0; i < count; i += 1) {
-      const a = R(0.15, Math.PI - 0.15)
-      const s = R(1.2, 4.6) * power
-      fx.front.add('drop', { x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 13, drag: 0.6, size: R(0.05, 0.12), life: R(0.35, 0.65), color, aim: false, a: R(-0.5, 0.5) })
-    }
-    fx.front.add('smoke', { x, y, size: 0.22, grow: 1.1, life: 0.24, color, alpha: 0.55 })
-  }
-  function leaves(x, y, count) {
-    for (let i = 0; i < count; i += 1) fx.front.add('leaf', { x: x + R(-0.3, 0.3), y, vx: R(-0.7, 0.7), vy: R(-0.4, 0.5), g: 1.7, drag: 1.4, sway: 7, size: R(0.06, 0.12), spin: R(-4, 4), life: R(1, 1.8), color: ['#6cc64f', '#a5e05f', '#3fa050'][i % 3] })
-  }
-
-  let hot = 0
   let time = 0
-  const day = new THREE.Color(1, 1, 1)
-  const dusk = new THREE.Color(1, 0.74, 0.58)
+  let aspect = 16 / 9
+  let focus = null
+
+  const word = (text, color, x, y, size = 16, o = {}) => fx.text(text, x, y, { size, ...color, life: 0.85, ...o })
+  function juicy(x, y, type, n = 12, power = 1, ground = 0.02) {
+    const ramp = JUICE[type] ?? 'white'
+    for (let i = 0; i < n; i += 1) {
+      const a = R(0.2, Math.PI - 0.2)
+      const v = R(2, 7.5) * power
+      fx.dot({ x: x + R(-0.12, 0.12), y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 19, drag: 0.8, size: pick([2, 2, 3, 4]), life: R(0.3, 0.7), ramp, glow: 0.05, ground: y > ground ? ground : null })
+    }
+    if (n > 5) fx.puff(x, y, 0.16 + 0.12 * power, ramp, { life: 0.22, vy: 0.3 })
+  }
+  // 命中：爆閃、火花、衝擊圈與光源一起出現
+  function impact(x, y, k, ramp, angle = Math.PI / 2, spread = Math.PI) {
+    fx.star(x, y, 0.55 + k * 1.1, ramp, { life: 0.2 })
+    fx.ring(x, y, 0.8 + k * 1.6, 'white', { life: 0.28, thick: 3 })
+    fx.sparks(x, y, Math.round(10 + k * 16), ramp, { angle, spread, speed: 9 + k * 8 })
+    fx.glow(x, y, 1 + k * 1.4, ramp, { life: 0.22, light: 1.2 })
+    stage.shake(0.18 + k * 0.5)
+  }
+  function shatter(x, y, ramp, n = 16) {
+    for (let i = 0; i < n; i += 1) fx.dot({ x: x + R(-0.4, 0.4), y: y + R(-0.6, 0.6), vx: R(-6, 6), vy: R(-1, 7), g: 16, drag: 1.2, size: pick([2, 3, 4]), life: R(0.35, 0.7), ramp, glow: 0.4, ground: 0.02 })
+  }
 
   function event(e, sim) {
     const x = X(e.x ?? 0)
     const y = Y(e.y ?? 0)
-    const team = TEAM[e.id]
+    const who = catchers[e.id]
     switch (e.type) {
-      case 'drop': leaves(x, y + 0.25, 3); break
-      case 'jump': catchers[e.id].squash(3.4); fx.dust(x, y, 4, 0.5); break
-      case 'land':
-        catchers[e.id].squash(-Math.min(6, e.v / 170))
-        fx.dust(x, y, 4 + Math.round(e.v / 260), 0.55)
+      case 'drop':
+        for (let i = 0; i < 4; i += 1) fx.dot({ x: x + R(-0.3, 0.3), y: y + 0.4, vx: R(-0.9, 0.9), vy: R(-0.4, 0.8), g: 2.2, drag: 1.3, sway: 6, size: 2, life: R(0.8, 1.5), ramp: 'leaf', glow: 0 })
         break
+      case 'jump': who.bump(-0.5); fx.dust(x, y, 4, 0.6); break
+      case 'land': who.land(e.v); fx.dust(x, y, 3 + Math.round(e.v / 260), 0.4 + e.v / 2200); break
       case 'dash':
-        catchers[e.id].squash(2.5)
-        fx.dust(x - e.dir * 0.3, y, 8, 0.8)
-        fx.ring(x - e.dir * 0.2, y + 0.7, 0.9, team.light, 0.25)
+        fx.dust(x - e.dir * 0.3, y, 8, 1)
+        fx.ring(x - e.dir * 0.3, y + 0.9, 1, RAMP[e.id], { life: 0.25, thick: 3 })
+        fx.sparks(x, y + 0.8, 9, 'white', { angle: e.dir > 0 ? Math.PI : 0, spread: 0.35, speed: 12, g: 0, streak: 0.06, size: 1 })
         break
       case 'catch': {
         const gold = e.fruit === 'golden'
-        catchers[e.id].bump(gold ? 1.8 : 1)
-        juicy(x, y, e.fruit, gold ? 16 : 6, 0.75)
-        fx.ring(x, y, gold ? 1.5 : 0.8, gold ? '#fff0a0' : team.light, 0.26, true)
-        if (gold) { fx.burst(x, y, 0.7, '#ffd23f'); fx.word('黃金果！', '#ffc02e', x, y + 0.8, 0.8) }
+        who.bump(gold ? 1.8 : 1)
+        juicy(x, y + 0.1, e.fruit, gold ? 12 : 5, 0.7)
+        fx.ring(x, y, gold ? 1.5 : 0.75, gold ? 'gold' : RAMP[e.id], { life: 0.24, thick: 3, squash: 0.5 })
+        if (gold) {
+          fx.star(x, y + 0.2, 1, 'gold')
+          fx.glow(x, y, 1.8, 'gold', { life: 0.35 })
+          word('黃金果', GOLD, x, y + 1.1, 18)
+        }
         if (e.tier) {
-          fx.word(`分數 ×${e.tier}`, e.tier > 2 ? '#ff7a2e' : '#ffc02e', x, y + 0.95, e.tier > 2 ? 1.05 : 0.85)
-          fx.circle(x, y - 0.6, 1.2, e.tier > 2 ? '#ffb040' : team.light, 0.7)
-        } else if (e.full) fx.word('滿了！', '#ff5b4a', x, y + 0.95, 0.95)
+          word(`分數 ×${e.tier}`, e.tier > 2 ? RED : GOLD, x, y + 1.3, e.tier > 2 ? 22 : 18)
+          fx.ring(x, y - 0.7, 2.2, 'gold', { life: 0.4, thick: 5 })
+          fx.glow(x, y - 0.4, 2, 'gold', { life: 0.35, power: 0.6 })
+        } else if (e.full) word('滿了！', RED, x, y + 1.5, 20)
         break
       }
-      case 'power':
-        catchers[e.id].bump(1.4)
-        fx.circle(x, y - 0.6, 1.5, JUICE[e.power], 0.8)
-        fx.word({ magnet: '磁鐵！', freeze: '冰凍對手！', shield: '護盾！' }[e.power], JUICE[e.power], x, y + 0.9, 0.9)
-        for (let i = 0; i < 10; i += 1) fx.glint(x, y - 0.4, JUICE[e.power])
+      case 'power': {
+        const ramp = JUICE[e.power]
+        who.bump(1.4)
+        fx.star(x, y, 0.9, ramp)
+        fx.ring(x, y - 0.8, 2.2, ramp, { life: 0.45, thick: 5 })
+        fx.glow(x, y - 0.4, 2.2, ramp, { life: 0.4 })
+        word({ magnet: '磁鐵', freeze: '冰凍對手', shield: '護盾' }[e.power], { top: ramp[0], bottom: ramp[1] }, x, y + 1.2, 18)
         if (e.power === 'freeze') {
           const f = sim.cats[1 - e.id]
-          for (let i = 0; i < 16; i += 1) fx.front.add('shard', { x: X(f.x), y: Y(f.y) + 0.7, vx: R(-4, 4), vy: R(-1, 5), g: 9, drag: 1.4, size: R(0.08, 0.17), spin: R(-9, 9), life: 0.6, color: '#c9f3ff', add: 0.4 })
-          fx.ring(X(f.x), Y(f.y) + 0.7, 1.8, '#c9f3ff', 0.4)
+          const fxX = X(f.x)
+          const fxY = Y(f.y) + 0.9
+          fx.bolt(x, y, fxX, fxY, '#8fe9ff', { w: 3, life: 0.22 })
+          shatter(fxX, fxY, 'ice', 20)
+          fx.ring(fxX, fxY, 2, 'ice', { life: 0.4, thick: 5 })
+          fx.glow(fxX, fxY, 2.2, 'ice', { life: 0.4 })
         }
         break
-      case 'bounce': juicy(x, y + 0.08, e.fruit, 3, 0.5); break
-      case 'splat': {
-        juicy(x, y + 0.08, e.fruit, e.hit ? 18 : 11, e.hit ? 1.4 : 0.9)
-        if (e.hit) fx.burst(x, y, 0.7, JUICE[e.fruit])
+      }
+      case 'bounce': juicy(x, y + 0.08, e.fruit, 4, 0.5); fx.dust(x, y, 2, 0.4); break
+      case 'splat':
+        juicy(x, y + 0.08, e.fruit, e.hit ? 22 : 12, e.hit ? 1.3 : 0.8)
+        if (e.hit) fx.star(x, y, 0.8, JUICE[e.fruit])
         else if (!e.wall && !e.power) {
           const s = stains[stainI]
           stainI = (stainI + 1) % stains.length
-          s.t = 0
-          s.m.position.set(x, 0.01, 0)
-          s.m.material.uniforms.tint.value.setStyle(JUICE[e.fruit], THREE.LinearSRGBColorSpace)
+          s.life = 3
+          s.at(x, -0.02).flash(JUICE[e.fruit][3], 1).show(true)
         }
         break
-      }
       case 'hurt': {
-        catchers[e.id].hurt()
-        const k = e.how === 'boom' ? 0.7 : e.how === 'dash' ? 0.6 : 0.3
-        fx.hit(x, y, k, e.dir < 0 ? Math.PI - 0.4 : 0.4, TEAM[1 - e.id].main)
-        fx.sweat(x, y + 0.3, e.dir, 6)
-        stage.shake(k * 0.8)
-        if (e.lost) fx.word(`掉 ${e.lost} 顆`, '#ff5b4a', x, y + 1.35, 0.85)
+        who.hurt()
+        const k = e.how === 'boom' ? 0.8 : e.how === 'dash' ? 0.7 : 0.3
+        impact(x, y, k, e.by >= 0 ? RAMP[1 - e.id] : 'fire', e.dir < 0 ? Math.PI - 0.4 : 0.4, 1)
+        if (k > 0.6) stage.split(3)
+        if (e.lost) word(`掉 ${e.lost} 顆`, RED, x, y + 1.7, 18)
         break
       }
       case 'clash':
-        fx.burst(x, y, 1.2, '#ffd23f')
-        fx.ring(x, y, 2.4, '#fff3c0', 0.35)
-        fx.word('互撞！', '#ffc02e', x, y + 0.8, 1)
-        stage.shake(0.55)
+        impact(x, y, 1, 'gold')
+        stage.split(3)
+        word('互撞！', GOLD, x, y + 1.1, 22)
         break
       case 'stomp':
-        fx.burst(x, y, 0.8, team.main)
-        fx.ring(x, y, 1.3, '#fff3c0', 0.28, true)
-        if (e.n) fx.word(`偷走 ${e.n} 顆`, team.main, x, y + 0.75, 0.9)
-        stage.shake(0.25)
+        impact(x, y, 0.35, RAMP[e.id])
+        fx.dust(x, y, 6, 0.8)
+        if (e.n) word(`偷走 ${e.n} 顆`, TINT[e.id], x, y + 1.2, 18)
         break
       case 'block':
-        fx.ring(x, y, 2, '#ffe98a', 0.4)
-        for (let i = 0; i < 14; i += 1) fx.front.add('shard', { x, y, vx: R(-6, 6), vy: R(-2, 6), g: 10, drag: 1.4, size: R(0.08, 0.17), spin: 9, life: 0.55, color: '#ffe98a', add: 0.4 })
-        fx.word('擋住了！', '#ffc02e', x, y + 1.2, 0.85)
+        shatter(x, y, 'gold', 24)
+        fx.ring(x, y, 2.1, 'gold', { life: 0.4, thick: 5 })
+        fx.glow(x, y, 2, 'gold', { life: 0.3 })
+        word('擋住了！', GOLD, x, y + 1.6, 18)
         break
-      case 'throw': fx.lines(x, y - 0.3, sim.cats[e.id].face > 0 ? 0 : Math.PI, 4, 0.7, '#ffffff', 0.25); break
-      case 'gotBomb': catchers[e.id].bump(1.6); fx.word(e.passes ? '接住！丟回去！' : '快丟出去！', '#ff5b4a', x, y + 1.1, 0.95); break
-      case 'throwBomb': fx.word('接好！', team.main, x, y + 0.6, 0.8); fx.ring(x, y, 0.8, '#ffd9a0', 0.2); break
-      case 'bombLand': fx.dust(x, y - 0.2, 5, 0.5); break
+      case 'throw': {
+        const a = sim.cats[e.id].face > 0 ? 0 : Math.PI
+        fx.sparks(x, y - 0.3, 7, 'white', { angle: a, spread: 0.3, speed: 10, g: 0, streak: 0.05, size: 1 })
+        break
+      }
+      case 'gotBomb':
+        who.bump(1.6)
+        fx.glow(x, y + 0.4, 1.6, 'fire', { life: 0.3 })
+        word(e.passes ? '接住！丟回去！' : '快丟出去！', RED, x, y + 1.9, 18)
+        break
+      case 'throwBomb': word('接好！', TINT[e.id], x, y + 0.9, 18); fx.ring(x, y, 0.9, 'fire', { life: 0.2 }); break
+      case 'bombLand': fx.dust(x, y - 0.35, 5, 0.6); break
       case 'boom':
-        fx.boom(x, y)
-        fx.word('砰！', '#ff7a2e', x, y + 0.8, 1.5)
-        stage.shake(0.95)
+        impact(x, y, 1.5, 'fire')
+        fx.ring(x, y, 3.2, 'fire', { life: 0.45, thick: 8 })
+        fx.glow(x, y, 4, 'fire', { life: 0.5, light: 1.6 })
+        for (let i = 0; i < 14; i += 1) { const a = R(0, TAU); const d = R(0.2, 1.5); fx.puff(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, R(0.25, 0.6), i % 3 ? 'fire' : 'dust', { vx: Math.cos(a) * 2.4, vy: Math.sin(a) * 2 + 0.8, life: R(0.3, 0.65), delay: d * 0.05 }) }
+        if (y < 2) fx.crack(x, 0.02, 4, 'fire', 0.9)
+        word('砰！', RED, x, y + 1.3, 32)
+        stage.shake(0.6)
+        stage.split(5)
+        stage.flash(0.35, '#ffd8a0')
         break
       case 'melonLand':
-        fx.dust(x, y, 18, 1.3)
-        fx.crack(x, 0.02, 1.1)
+        fx.dust(x, y, 18, 1.6)
+        fx.crack(x, 0.02, 5, RIND, 0.8)
+        fx.ring(x, 0.1, 3, 'white', { life: 0.35, thick: 5, squash: 0.3 })
         melonV -= 9
-        stage.shake(0.6)
+        stage.shake(0.65)
         break
       case 'melonHit':
-        fx.hit(x, y, 0.4, Math.PI / 2, '#5fc05a')
-        juicy(x, y, 'cherry', 10, 1.1)
+        impact(x, y, 0.4, RIND)
+        juicy(x, y, 'cherry', 12, 1.1)
         melonV += 7
-        stage.shake(0.35)
         break
       case 'melonBurst':
-        fx.boom(x, y)
-        juicy(x, y, 'apple', 46, 2)
-        fx.word('大爆汁！', '#ff4b6a', x, y + 1.2, 1.7)
-        fx.circle(x, y, 2.6, '#ffb0a0', 0.9)
-        stage.shake(0.9)
+        impact(x, y, 1.6, JUICE.apple)
+        fx.glow(x, y, 4, JUICE.apple, { life: 0.5 })
+        fx.ring(x, y, 3.6, JUICE.cherry, { life: 0.5, thick: 9 })
+        juicy(x, y, 'apple', 50, 1.7)
+        shatter(x, y, RIND, 34)
+        for (let i = 0; i < 9; i += 1) fx.puff(x + R(-1, 1), y + R(-0.8, 0.8), R(0.3, 0.6), JUICE.apple, { vx: R(-2, 2), vy: R(0, 2), life: R(0.3, 0.6) })
+        word('大爆汁！', RED, x, y + 1.5, 32)
+        stage.shake(0.6)
+        stage.split(4)
         break
-      case 'bank': fly(e.fruit, x, y, e.id, e.n); break
+      case 'bank': flyers.push({ s: grab(), type: e.fruit, id: e.id, t: 0, x, y: y + 0.3 }); break
       case 'banked': {
-        const s = stalls[e.id]
-        const gx = s.g.position.x + (e.id ? -0.35 : 0.35)
-        fx.number(gx, 2.55, `+${e.sum}`, { by: e.id, crit: e.mult > 1 })
+        const sx = STALL[e.id]
+        const inner = sx + (e.id ? -1.3 : 1.3)
+        word(`+${e.sum}`, e.mult > 1 ? GOLD : TINT[e.id], inner, 4.1, e.mult > 1 ? 28 : 20, { life: 1.1, vy: 2.4 })
         if (e.mult > 1) {
-          fx.word(e.mult > 2 ? `大豐收 ×${e.mult}` : `豐收 ×${e.mult}`, e.mult > 2 ? '#ff7a2e' : '#ffc02e', gx + (e.id ? -0.35 : 0.35), 3.35, e.mult > 2 ? 1.3 : 1)
-          fx.circle(s.g.position.x, 1.1, e.mult, team.light, 0.9)
-          for (let i = 0; i < e.mult * 8; i += 1) fx.front.add('star', { x: s.g.position.x, y: 1.5, vx: R(-4, 4), vy: R(3, 8), g: 12, drag: 0.8, size: R(0.08, 0.16), spin: R(-9, 9), life: R(0.6, 1), color: ['#ffd24a', team.main, '#fffbe8'][i % 3] })
-          stage.shake(0.12 * e.mult)
+          word(`${e.mult > 2 ? '大豐收' : '豐收'} ×${e.mult}`, e.mult > 2 ? RED : GOLD, inner + (e.id ? -0.5 : 0.5), 5.3, e.mult > 2 ? 24 : 18, { life: 1.2, vy: 2.2 })
+          fx.ring(sx, 3.3, 1.2 + e.mult * 0.6, 'gold', { life: 0.45, thick: 6 })
+          fx.glow(sx, 3.3, e.mult + 0.6, 'gold', { life: 0.5 })
+          for (let i = 0; i < e.mult * 12; i += 1) fx.dot({ x: sx, y: 4.2, vx: R(-5, 5), vy: R(4, 11), g: 17, drag: 0.6, size: pick([2, 3, 4]), life: R(0.7, 1.2), ramp: pick(['gold', RAMP[e.id], 'white']), glow: 0.2, ground: 0.02 })
+          stage.shake(0.14 * e.mult)
         }
         break
       }
+      case 'sudden': focus = null; stage.flash(0.3, '#ffe27a'); break
       case 'final':
-        fx.ko(x, y, team.main, team.light)
-        stage.focus(x, y, 0.9, 1.5)
-        stage.shake(0.8)
+        impact(x, y, 1.6, 'gold')
+        fx.glow(x, y, 5, 'gold', { life: 0.8 })
+        stage.focus(x, y - 0.6, 0.9, 0.62)
+        stage.flash(0.5, '#fff0b0')
         break
       case 'over':
         if (e.winner >= 0) {
           const c = sim.cats[e.winner]
-          fx.circle(X(c.x), Y(c.y) + 0.8, 2.2, TEAM[e.winner].light, 1.4)
-          stage.focus(X(c.x) * 0.6, 1.9, 2.2, 1.35)
+          focus = [X(c.x), Y(c.y) + 1.9]
+          fx.ring(X(c.x), Y(c.y) + 1, 3, 'gold', { life: 0.6, thick: 6 })
         }
         break
       default:
@@ -291,148 +249,142 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   function objects(sim, dt, alpha) {
     const seen = new Set()
     let si = 0
-    let wi = 0
-    let hi = 0
+    let ri = 0
+    let gi = 0
     for (const it of sim.items) {
-      const m = live.get(it.id) ?? take(it)
+      let s = live.get(it.id)
+      if (!s) live.set(it.id, s = grab().show(true))
       seen.add(it.id)
-      const x = X(it.px + (it.x - it.px) * alpha)
+      let x = X(it.px + (it.x - it.px) * alpha)
       let y = Y(it.py + (it.y - it.py) * alpha)
-      let k = it.r / 50
-      let rot = -it.rot
-      m.renderOrder = it.kind === 'shot' || it.avoid >= 0 || it.kind === 'bomb' ? 190 : 98
+      s.mesh.renderOrder = it.kind === 'shot' || it.avoid >= 0 || it.kind === 'bomb' ? 27 : 12
+      let name = it.type
+      let turn = Math.round((it.rot / TAU) * 8)
       if (it.hang > 0) {
-        // 掉落前先在枝頭抖動，讓玩家有時間判讀
-        const u = 1 - Math.max(0, it.hang) / 0.6
-        k *= Math.min(1, u * 2.2)
-        rot = Math.sin(time * 40) * 0.22 * u
-        y += (1 - Math.min(1, u * 2)) * 0.25
+        // 掉落前先在枝頭長大並抖動，讓玩家有時間判讀
+        const u = 1 - it.hang / 0.6
+        if (u < 0.3 && items.anims[`${it.type}s`]) name = `${it.type}s`
+        x += Math.sign(Math.sin(time * 44)) * (u > 0.35 ? 1 : 0) / stage.ppm
+        turn = 0
       }
-      if (it.kind === 'power') { k *= 1.15; rot = Math.sin(time * 4 + it.id) * 0.18 }
+      if (it.kind === 'power') { turn = 0; y += Math.sin(time * 6 + it.id) * 0.06 }
+      s.frame(name, turn).at(x, y)
+      s.flash('#ffffff', 0)
+      const glowing = it.type === 'golden' || it.kind === 'power'
+      if (glowing) {
+        const ramp = JUICE[it.type]
+        stage.light(x, y, ramp[1], 2.4, 0.5)
+        if (dt && Math.random() < dt * 22) fx.dot({ x: x + R(-0.45, 0.45), y: y + R(-0.4, 0.4), vy: R(0.2, 0.9), size: pick([1, 2]), life: 0.4, ramp, glow: 0.6 })
+      }
       if (it.kind === 'bomb') {
-        k *= 1.1 + Math.max(0, Math.sin(time * 22)) * (it.rest ? 0.28 : 0.08)
-        if (Math.random() < dt * 40) fx.front.add('glow', { x: x + 0.2, y: y + 0.28, vx: R(-0.6, 0.6), vy: R(0.4, 1.6), size: 0.1, life: 0.3, color: '#ff9a3c', add: 0.8 })
+        const beat = Math.sin(time * (it.rest ? 40 : 18)) > 0
+        s.flash(it.rest ? '#ff3a24' : '#ffb03a', beat ? (it.rest ? 0.8 : 0.22) : 0)
+        stage.light(x, y, '#ff7a2a', 2.6, beat ? 0.8 : 0.3)
+        if (dt && Math.random() < dt * 60) fx.dot({ x, y: y + 0.42, vx: R(-1.4, 1.4), vy: R(0.6, 3), g: 5, size: 2, life: 0.3, ramp: 'fire', glow: 0.6 })
       }
       const fast = it.kind === 'shot' || (it.kind === 'bomb' && it.owner >= 0 && !it.rest)
-      if (fast && dt) fx.trail(x, y, 0.13, it.kind === 'shot' ? JUICE[it.type] : '#ffb27a')
-      const stretch = it.hang > 0 || fast ? 0 : Math.min(0.1, Math.abs(it.vy) / 7000)
-      m.position.set(x, y, 0)
-      m.rotation.z = rot
-      m.scale.set(k * (1 - stretch), k * (1 + stretch), 1)
-      if ((it.type === 'golden' || it.kind === 'power') && hi < halos.length) {
-        const h = halos[hi++]
-        h.visible = true
-        h.position.set(x, y, 0)
-        h.scale.setScalar(0.75 + Math.sin(time * 7) * 0.07)
-        if (it.type === 'golden' && Math.random() < dt * 14) fx.glint(x, y, '#ffe98a')
-      }
+      if (fast && dt) for (let i = 0; i < 2; i += 1) fx.dot({ x: x + R(-0.15, 0.15), y: y + R(-0.2, 0.2), vx: it.vx / 400, size: pick([3, 4, 5]), life: 0.2, ramp: JUICE[it.type] ?? 'fire', glow: 0.3 })
       // 地面落點：影子越大代表越接近；炸彈是紅圈，黃金果是金圈
-      const near = Math.max(0.25, 1 - (GROUND - it.y) / 620)
-      if (si < shadows.length) {
-        const s = shadows[si++]
-        s.visible = true
-        s.position.set(x, 0.0, 0)
-        s.scale.setScalar(near * 0.62)
-      }
-      if ((it.kind === 'bomb' || it.type === 'golden') && wi < warns.length) {
-        const w = warns[wi++]
-        w.visible = true
-        w.material.uniforms.map.value = ringTex[it.kind === 'bomb' ? 0 : 1]
-        w.position.set(x, 0.0, 0)
-        w.scale.setScalar((it.rest ? 3.2 + Math.sin(time * 26) * 0.2 : 0.9) * (0.92 + Math.sin(time * 14) * 0.08))
-      }
+      const near = Math.max(0.3, 1 - (GROUND - it.y) / 620)
+      if (si < shadows.length) shadows[si++].at(x, -0.03).show(true).u.scale.value.setScalar(0.35 + near * 0.5)
+      const blast = it.rest ? 1.9 + Math.sin(time * 26) * 0.12 : 0.75 + Math.sin(time * 14) * 0.06
+      if (it.kind === 'bomb' && ri < reds.length) reds[ri++].at(x, -0.03).show(true).u.scale.value.setScalar(blast)
+      else if (it.type === 'golden' && gi < golds.length) golds[gi++].at(x, -0.03).show(true).u.scale.value.setScalar(0.75 + Math.sin(time * 14) * 0.06)
     }
-    for (; si < shadows.length; si += 1) shadows[si].visible = false
-    for (; wi < warns.length; wi += 1) warns[wi].visible = false
-    for (; hi < halos.length; hi += 1) halos[hi].visible = false
-    for (const [id, m] of live) {
-      if (seen.has(id)) continue
-      m.visible = false
-      live.delete(id)
-      free.push(m)
-    }
+    for (; si < shadows.length; si += 1) shadows[si].show(false)
+    for (; ri < reds.length; ri += 1) reds[ri].show(false)
+    for (; gi < golds.length; gi += 1) golds[gi].show(false)
+    for (const [id, s] of live) if (!seen.has(id)) { live.delete(id); drop(s) }
+  }
+
+  function aura(c, i, dt) {
+    const { x, y, top, fuse } = catchers[i].st
+    let floor = 0
+    for (const p of PLATFORMS) if (Math.abs(c.x - p.x) < p.w / 2 && c.y <= p.y + 2) floor = Y(p.y)
+    marks[i].at(x, floor - 0.03).u.scale.value.setScalar(Math.max(0.5, 1 - (y - floor) * 0.18))
+    if (!dt) return
+    const chance = (n) => Math.random() < dt * n
+    if (c.dash > 0 && chance(90)) fx.dot({ x: x - c.face * 0.5, y: y + R(0.2, 1.7), vx: -c.face * R(2, 6), size: 1, streak: 0.12, life: 0.2, ramp: RAMP[i] })
+    if (c.ground && Math.abs(c.vx) > 300 && chance(9)) fx.puff(x - c.face * 0.3, y + 0.08, R(0.08, 0.14), 'dust', { vx: -c.face, life: 0.3 })
+    if (c.magnet > 0 && chance(40)) fx.gather(x, y + RIM_M, 'violet', 2, 1)
+    if (c.frozen > 0 && chance(14)) fx.dot({ x: x + R(-0.5, 0.5), y: y + R(0.2, 1.8), vy: -0.6, size: pick([1, 2]), life: 0.6, ramp: 'ice' })
+    if (c.shield) stage.light(x, y + 1.1, '#ffd45a', 2.2, 0.35)
+    if (c.basket.length >= 10 && chance(12)) fx.dot({ x: x + R(-0.7, 0.7), y: y + RIM_M + R(0, 1), vy: 0.6, size: 2, life: 0.45, ramp: 'gold', glow: 0.5 })
+    if (fuse && chance(70)) fx.dot({ x: fuse[0], y: fuse[1], vx: R(-1.6, 1.6), vy: R(0.5, 3.4), g: 7, size: 2, life: 0.32, ramp: 'fire', glow: 0.6 })
+    if (c.stun > 0) for (let k = 0; k < 3; k += 1) { const a = time * 9 + k * 2.094; fx.dot({ x: x + Math.cos(a) * 0.75, y: y + top + 0.35 + Math.sin(a) * 0.16, size: 3, life: 0.07, ramp: 'gold', glow: 0.2 }) }
   }
 
   return {
+    ready: stage.loaded(),
     event,
     reset() {
-      hot = 0
-      flyers.splice(0).forEach((f) => { f.m.visible = false; free.push(f.m) })
-      stains.forEach((s) => { s.t = 9 })
-      stalls.forEach((s) => { s.level = 0 })
+      focus = null
+      flyers.splice(0).forEach((f) => drop(f.s))
+      stains.forEach((s) => { s.life = 0; s.show(false) })
+      catchers.forEach((c) => c.reset())
+      world.reset()
     },
     frame(sim, dt, alpha, real) {
       time += dt
       objects(sim, dt, alpha)
       sim.cats.forEach((c, i) => {
         const over = sim.phase === 'over' && sim.winner >= 0
-        catchers[i].update(c, dt, time, alpha, { win: over && sim.winner === i, lose: over && sim.winner !== i })
-        const root = catchers[i].root.position
-        let floor = 0
-        for (const p of PLATFORMS) if (Math.abs(c.x - p.x) < p.w / 2 && c.y <= p.y + 2) floor = Y(p.y)
-        marks[i].position.set(root.x, floor, 0)
-        marks[i].scale.setScalar(Math.max(0.45, 1 - (root.y - floor) * 0.3))
-        if (!dt) return
-        if (c.dash > 0) {
-          fx.trail(root.x, root.y + 0.7, 0.42, TEAM[i].main)
-          if (Math.random() < dt * 60) fx.lines(root.x - c.face * 0.5, root.y + R(0.2, 1.3), c.face > 0 ? Math.PI : 0, 1, 0.8, '#ffffff', 0.02)
-        }
-        if (c.ground && Math.abs(c.vx) > 300 && Math.random() < dt * 9) fx.dust(root.x - c.face * 0.2, root.y, 1, 0.4)
-        if (c.magnet > 0 && Math.random() < dt * 26) fx.gather(root.x, root.y + RIM / 100, '#d9a8ff', 0.5)
-        if (c.frozen > 0 && Math.random() < dt * 12) fx.front.add('flare', { x: root.x + R(-0.5, 0.5), y: root.y + R(0, 1.4), vy: -0.4, size: 0.12, life: 0.5, a: 0, color: '#d8f6ff', add: 0.8 })
-        if (c.basket.length >= 10 && Math.random() < dt * 7) fx.glint(root.x, root.y + 1.6, '#ffd24a')
+        catchers[i].update(c, dt, alpha, { win: over && sim.winner === i, lose: over && sim.winner !== i })
+        aura(c, i, dt)
       })
-
-      stalls.forEach((s, i) => {
-        s.level += (Math.min(1, sim.cats[i].score / JAR_FULL) - s.level) * (1 - Math.exp(-dt * 6))
-        s.pv += (-s.pulse * 300 - s.pv * 12) * Math.min(dt, 1 / 60)
-        s.pulse += s.pv * Math.min(dt, 1 / 60)
-        s.jar.scale.set(1 - s.pulse, 1 + s.pulse, 1)
-        s.juice.scale.y = 0.04 + s.level * 0.96
-        s.awning.scale.y = 1 + Math.sin(time * 2 + i) * 0.006
-      })
+      world.update(sim, dt)
       for (let i = flyers.length - 1; i >= 0; i -= 1) {
         const f = flyers[i]
-        f.t += dt / 0.3
-        const u = Math.min(1, f.t)
-        f.m.position.set(f.x + (f.tx - f.x) * u, f.y + (f.ty - f.y) * u + Math.sin(u * Math.PI) * 0.7, 0)
-        f.m.rotation.z = u * 7
-        f.m.scale.setScalar(0.4 * (1 - u * 0.35))
-        if (u < 1) continue
+        f.t = Math.min(1, f.t + dt / 0.32)
+        const tx = STALL[f.id]
+        f.s.mesh.renderOrder = 30
+        f.s.show(true).frame(`${f.type}s`, Math.floor(f.t * 10)).at(f.x + (tx - f.x) * f.t, f.y + (JAR.mouth - f.y) * f.t + Math.sin(f.t * Math.PI) * 1.1)
+        if (f.t < 1) continue
         flyers.splice(i, 1)
-        f.m.visible = false
-        free.push(f.m)
-        juicy(f.tx, f.ty, f.type, 5, 0.8)
-        stalls[f.id].pv += 2.6
+        drop(f.s)
+        juicy(tx, JAR.mouth + 0.1, f.type, 6, 0.7)
+        world.splash(f.id)
       }
       for (const s of stains) {
-        s.t += dt
-        s.m.visible = s.t < 5
-        s.m.material.uniforms.opacity.value = Math.min(0.8, (5 - s.t) * 0.5)
-        s.m.scale.setScalar(Math.min(1, 0.5 + s.t * 6))
+        if (s.life <= 0) continue
+        s.life -= dt
+        s.u.scale.value.set(Math.min(0.62, 0.3 + (3 - s.life) * 4), 0.6)
+        s.u.alpha.value = Math.min(1, s.life)
+        if (s.life <= 0) s.show(false)
       }
 
       const m = sim.melon
-      melon.visible = !!m
+      const stageOf = !m ? -1 : m.hp > 5 ? 0 : m.hp > 3 ? 1 : m.hp > 1 ? 2 : 3
+      const h = Math.min(dt, 1 / 60)
+      melonV += (-melonSq * 260 - melonV * 9) * h
+      melonSq = Math.max(-0.22, Math.min(0.22, melonSq + melonV * h))
+      melons.forEach((s, k) => s.show(k === stageOf))
+      chute.show(!!m && !m.landed)
       if (m) {
-        melonV += (-melonSq * 260 - melonV * 9) * Math.min(dt, 1 / 60)
-        melonSq += melonV * Math.min(dt, 1 / 60)
-        melonSq = Math.max(-0.3, Math.min(0.3, melonSq))
-        melon.position.set(X(m.x), Y(m.py + (m.y - m.py) * alpha), 0)
-        melon.rotation.z = m.landed ? Math.sin(time * 40) * Math.max(0, 0.25 - m.hitT) * 0.4 : Math.sin(time * 1.8) * 0.07
-        melon.scale.set(1 - melonSq, 1 + melonSq, 1)
-        const k = m.hp > 5 ? 0 : m.hp > 3 ? 1 : m.hp > 1 ? 2 : 3
-        melonArt.forEach((a, i) => { a.visible = i === k })
-        chute.visible = !m.landed
+        const s = melons[stageOf]
+        const x = X(m.x) + (m.landed ? (Math.sin(time * 60) * Math.max(0, 0.22 - m.hitT)) * 0.5 : Math.sin(time * 1.8) * 0.1)
+        const y = Y(m.py + (m.y - m.py) * alpha) + m.r / 64
+        s.at(x, y + 0.15 + melonSq).flash('#ffffff', m.hitT < 0.05 ? 0.8 : 0)
+        s.u.scale.value.set(1 - melonSq, 1 + melonSq)
+        chute.at(x, y + 2.5)
+        if (m.landed && si0(shadows)) si0(shadows).at(x, -0.03).show(true).u.scale.value.setScalar(2)
       }
 
-      hot += ((sim.frenzy || sim.sudden ? 1 : 0) - hot) * (1 - Math.exp(-dt * 1.2))
-      for (const w of warm) w.material.uniforms.tint.value.copy(day).lerp(dusk, hot)
-      if (dt && Math.random() < dt * (1.4 + hot * 9)) fx.back.add('leaf', { x: R(-6.4, 6.4), y: 5.7, vx: R(-0.8, -0.1), vy: -0.4, g: 0.35, drag: 0.3, sway: 5, size: R(0.05, 0.1), spin: R(-3, 3), life: 4.5, color: hot > 0.5 ? ['#ffb03a', '#ff7f4a', '#ffd95a'][Math.floor(R(0, 3))] : ['#8fdc5a', '#5cbf55'][Math.floor(R(0, 2))] })
-      if (sim.phase === 'over' && sim.winner >= 0 && dt && Math.random() < dt * 30) fx.confetti()
+      if (sim.phase === 'over' && sim.winner >= 0 && dt && Math.random() < dt * 40) fx.dot({ x: R(-10, 10), y: 8.6, vx: R(-1, 1), vy: -1.5, g: 1, drag: 0.4, sway: 6, size: pick([2, 3, 3]), life: 4, ramp: pick(['gold', RAMP[sim.winner], ['#ffffff', TEAM[sim.winner], TEAM[sim.winner], TEAM[sim.winner]]]), glow: 0 })
+      fx.update(dt)
+      // 固定拍到整個場地；寬螢幕以不超出背景為準
+      const wide = aspect > 2.06 ? 930 / aspect : Math.max(VIEW, 800 / aspect)
+      if (sim.phase === 'over' && focus) stage.look(focus[0] * 0.72, focus[1] + 0.6, 310, 3)
+      else stage.look(0, CENTER, wide, 6)
       stage.render(dt, real)
     },
-    resize: stage.resize,
+    resize(w, h, ratio) {
+      aspect = w / h
+      stage.resize(w, h, ratio)
+    },
     dispose: stage.dispose
   }
 }
+
+// 還沒用到的影子（給大西瓜用）
+const si0 = (list) => list.find((s) => !s.mesh.visible)

@@ -4,6 +4,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
 import { createSim, multOf, RULES } from './sim'
 import { play } from './sounds'
@@ -18,7 +19,8 @@ const game = {
   blurb: `接到的水果要送回自己的攤位才算分。一次送 5 顆分數 ×2，送 10 顆 ×3，但貪心就容易被撞翻。`,
   goText: '開搶！',
   overText: '時間到！',
-  theme: { page: '#2f6b56', chip: '#4a9170' },
+  theme: { pixel: true, page: '#1c1444', chip: '#4a3a86' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G08/pixel/face${i}.png`)),
   controls: [
     ['left right', '移動，用籃子接水果'],
     ['up', '跳躍，踩對手的頭能偷走 2 顆'],
@@ -83,12 +85,12 @@ const game = {
 </script>
 
 <style scoped>
-/* 計分牌移到上方兩角，不擋住果汁攤與地面 */
-.game08 :deep(.plate) { top: 2cqh; bottom: auto; gap: 0.5cqh; }
-.game08 :deep(.plate-1) { left: 2cqh; }
-.game08 :deep(.plate-2) { right: 2cqh; }
-.game08 :deep(.pct) { font-size: 9cqh; --w: 1.8cqh; }
-.game08 :deep(.gauge) { width: 24cqh; }
-.game08 :deep(.gauge.full) { height: 2.6cqh; }
-.game08 :deep(.note) { font-size: 2.8cqh; }
+/* 計分牌放在畫面底部的泥土層，不擋住枝頭上即將掉落的水果 */
+.game08 :deep(.plate) { top: auto; bottom: 1cqh; width: 60cqh; padding: 0.6cqh 1cqh; grid-template-columns: 9cqh 1fr auto; gap: 0.3cqh 1.2cqh; }
+.game08 :deep(.plate-2) { grid-template-columns: auto 1fr 9cqh; }
+.game08 :deep(.portrait) { width: 9cqh; height: 9cqh; }
+.game08 :deep(.plate-name) { font-size: 2.3cqh; }
+.game08 :deep(.pct) { font-size: 7.4cqh; }
+.game08 :deep(.gauge), .game08 :deep(.gauge.full) { height: 2cqh; }
+.game08 :deep(.note) { font-size: 2.5cqh; min-height: 1.1em; }
 </style>
