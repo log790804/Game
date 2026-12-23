@@ -94,17 +94,19 @@ const game = {
 <style scoped>
 /* 戰場佔滿畫面，所以把像素主題的名牌壓成上緣一條，不擋到場地 */
 .tank-war :deep(.pixel .plate) {
-  top: 0; width: 60cqh; height: 8.2cqh; box-sizing: border-box; padding: 0.7cqh 1cqh; gap: 0.3cqh 1.2cqh;
-  grid-template: 'face name pct' 3cqh 'face gauge pct' 2.8cqh / 6.4cqh 1fr auto;
+  top: 0; width: 60cqh; height: 6.8cqh; box-sizing: border-box; padding: 0.5cqh 1cqh; gap: 0.2cqh 1.2cqh;
+  grid-template: 'face name pct' 2.8cqh 'face gauge pct' 2.4cqh / 5.4cqh 1fr auto;
 }
 .tank-war :deep(.pixel .plate-1) { left: 0; }
-.tank-war :deep(.pixel .plate-2) { right: 0; grid-template: 'pct name face' 3cqh 'pct gauge face' 2.8cqh / auto 1fr 6.4cqh; }
-.tank-war :deep(.pixel .portrait) { width: 6.4cqh; height: 6.4cqh; border-width: 0.3cqh; }
-.tank-war :deep(.pixel .pct) { font-size: 6cqh; line-height: 1; }
-.tank-war :deep(.pixel .gauge) { height: 2.6cqh; border-width: 0.4cqh; }
+.tank-war :deep(.pixel .plate-2) { right: 0; grid-template: 'pct name face' 2.8cqh 'pct gauge face' 2.4cqh / auto 1fr 5.4cqh; }
+.tank-war :deep(.pixel .portrait) { width: 5.4cqh; height: 5.4cqh; border-width: 0.3cqh; }
+.tank-war :deep(.pixel .pct) { font-size: 5cqh; line-height: 1; }
+.tank-war :deep(.pixel .plate-name) { font-size: 2.4cqh; line-height: 1; }
+.tank-war :deep(.pixel .gauge) { height: 2.3cqh; border-width: 0.3cqh; }
+.tank-war :deep(.pixel .gauge span) { font-size: 1.9cqh; line-height: 1.7cqh; }
 .tank-war :deep(.pixel .note) { position: absolute; top: 100%; left: 1cqh; margin-top: 0.8cqh; white-space: nowrap; font-size: 2.8cqh; }
 .tank-war :deep(.pixel .plate-2 .note) { left: auto; right: 1cqh; }
-.tank-war :deep(.pixel .clock) { top: 0.4cqh; font-size: 7cqh; }
+.tank-war :deep(.pixel .clock) { top: 0.4cqh; font-size: 5.6cqh; }
 .tank-war :deep(.pixel .callout.small) { font-size: 5.4cqh; padding-bottom: 66cqh; }
 .tank-war :deep(.pixel .cutin) { top: 12%; bottom: auto; font-size: 6.5cqh; padding: 0.6cqh 0; -webkit-text-stroke-width: 1cqh; }
 .tank-war :deep(.keys dl div) { grid-template-columns: 124px 1fr; }

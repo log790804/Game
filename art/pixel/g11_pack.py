@@ -25,7 +25,7 @@ def main(g,src,out,js):
     if g in('ground','face'):
         for f in fs:
             c,n,al=load(f,.2 if g=='ground' else .1); name=os.path.basename(f)[:-7]
-            if g=='ground': g_=c.mean((0,1)); c=np.clip(g_+(c-g_)*.82,0,1)
+            if g=='ground': g_=c.mean((0,1)); c=g_+(c-g_)*.82; y=c.mean(-1,keepdims=True); c=np.clip((y+(c-y)*.8)*.92,0,1)
             q=snap(c,palette(c[al],40),.045 if g=='ground' else 0); im=np.zeros((*al.shape,4)); im[al,:3]=q[al]; im[al,3]=1
             if g=='face': ol=binary_dilation(al)&~al; im[ol]=[.05,.025,.12,1]
             Image.fromarray(b(im)).quantize(64,method=2,dither=0).save(f'{out}/{name}.png',optimize=True)
@@ -33,6 +33,9 @@ def main(g,src,out,js):
             print(name,im.shape,os.path.getsize(f'{out}/{name}.png')//1024)
         return
     D=[load(f,{'tiles':.09}.get(g,.075)) for f in fs]; names=[re.match(r'(.+)_(\d+)\.exr',os.path.basename(f)) for f in fs]
+    if g=='tiles':   # 牆與草叢降彩度、壓暗，讓坦克最搶眼
+        for m,(c,_,a) in zip(names,D):
+            s,v=(.72,.8) if re.search('brick|crack',m[1]) else (.85,.9); y=c.mean(-1,keepdims=True); c[:]=np.clip((y+(c-y)*s)*v,0,1)
     grp=[m[1].split('-')[0] if g=='tiles' else '' for m in names]; pals={k:palette(np.concatenate([c[a] for (c,_,a),h in zip(D,grp) if h==k]),44) for k in set(grp)}; items=[]
     ink=np.array(INK.get(g,[.05,.03,.13]))
     for m,h,(c,n,a) in zip(names,grp,D):

@@ -17,6 +17,8 @@ export function createTank(kit, stage, quad, world, id) {
   const ghosts = [0, 1, 2, 3].map(() => ({ s: kit.sprite(sheet, { z: 19, lit: false }).show(false), life: 0 }))
   const wreck = kit.sprite(sheet, { z: 19 }).show(false)
   const shade = world.shadow(50, 38)
+  // 腳下的隊伍色光環，在雜亂的地圖上也能一眼找到自己
+  const halo = quad(64, 52, 4, 'void main(){ float r = length(p/s)*2.; if (r > 1.) discard; float v = r > .86 ? 1. : ditherStep(smoothstep(.3, 1., r)*.6, 4.); if (v <= 0.) discard; gl_FragColor = vec4(c*v, v*.8)*a; }').color(team.main)
   const shield = quad(66, 62, 1100, `
     void main(){ float r = length(p/s)*2.; if (r > 1.) discard; vec2 h = vec2(p.x*.12, p.y*.14); h.x += mod(floor(h.y), 2.)*.5; vec2 f = abs(fract(h) - .5); float hex = step(.4, max(f.x, f.y));
       float v = smoothstep(.5, 1., r)*.8 + hex*.25*step(.25, r) + step(.93, r)*.6 + .1; v = ditherStep(v, 5.); vec3 k = mix(c, vec3(1.), step(.93, r)*.6); gl_FragColor = vec4(k*v, v*.4)*a; }`).color('#4ad8f0')
@@ -64,7 +66,7 @@ export function createTank(kit, stage, quad, world, id) {
         if (q.life <= 0) q.s.show(false)
       }
       const on = t.alive
-      for (const s of [hull, turret, shade]) s.show(on)
+      for (const s of [hull, turret, shade, halo]) s.show(on)
       shield.show(on && t.shield > 0 && (t.shield > 2.5 || Math.floor(now * 8) % 2 === 0))
       bar.show(on && !t.hidden)
       stars.forEach((s) => s.show(on && t.stun > 0))
@@ -81,6 +83,8 @@ export function createTank(kit, stage, quad, world, id) {
       const pop = pose.pop < 1 ? 0.5 + 0.5 * (1 - (1 - pose.pop) ** 3) + Math.sin(pose.pop * Math.PI) * 0.2 : 1
       hull.frame('hull', d * 4 + (((Math.floor(pose.roll / 5) % 4) + 4) % 4)).at(X, Y)
       turret.frame('turret', d * 2 + (pose.kick > 0.35 ? 1 : 0)).at(X, Y)
+      halo.at(mx(x), my(y) - 0.08)
+      halo.u.a.value = t.hidden ? 0 : 0.8 + Math.sin(now * 5) * 0.2
       const blink = t.safe > 0 && Math.floor(now * 14) % 2 === 0
       for (const m of [hull, turret]) {
         m.u.scale.value.set((1 + pose.squash) * pop, (1 - pose.squash) * pop)

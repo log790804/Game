@@ -141,12 +141,12 @@ def brick(th,v,cr):
         for i in range(3): rock((R.uniform(-.25,.25),-.33+i*.34,.39),(.24,.11,.05),mat('snow',c['moss'],rough=.7),seed=i+v*5,sub=2)
     if th=='night' and not cr and v: box(0,0,.4,.16,.05,.02,emi('gly','#4ad8ff',2),bevel=.004); box(0,0,.4,.05,.16,.02,emi('gly','#4ad8ff',2),bevel=.004)
 def steel(th):
-    c=TH[th]; a=mat('st',c['st'],metal=.55,rough=.38); e=mat('ste',c['e'],metal=.5,rough=.28); d=mat('std','#343458',metal=.4,rough=.6)
+    c=TH[th]; a=mat('st','#465078',metal=.3,rough=.6); e=mat('ste','#66739f',metal=.3,rough=.5); hi=mat('sth',c['e'],metal=.5,rough=.28); d=mat('std','#343458',metal=.4,rough=.6)
     box(0,0,0,.998,.998,.36,d,bevel=.01); box(0,0,.3,.72,.72,.1,a,top=.94,bevel=.03)
     for s in (-1,1): box(s*.43,0,.3,.13,.99,.13,e,bevel=.025); box(0,s*.43,.3,.99,.13,.13,e,bevel=.025); box(s*.44,-.48,.02,.11,.04,.32,e,bevel=.01); box(0,-.485,.02+.24*(s>0),.98,.03,.08,a,bevel=.01)
     for s in (-1,1):
         box(0,0,.38,.8,.1,.05,e,RZ(s*math.pi/4),bevel=.012)
-        for t in (-1,1): cyl((s*.43,t*.43,.42),(s*.43,t*.43,.47),.055,mat('riv','#2c2a50',metal=.4),n=10)
+        for t in (-1,1): cyl((s*.43,t*.43,.42),(s*.43,t*.43,.47),.075,hi,n=10)
 def bush(th,k):
     c=TH[th]['leaf']; R.seed(11); ms=[mat(f'l{i}',h,rough=.6,sss=.05) for i,h in enumerate(c)]; sway=(0,.07,-.07)[k]
     for i in range(9): ball((R.uniform(-.36,.36),R.uniform(-.34,.34),.16),(.24,.22,.16),ms[2],seg=10)
@@ -168,9 +168,9 @@ def prop(n,k):
     st=mat('st','#7f88b4',metal=.55,rough=.38); lt=mat('ste','#c8d4f6',metal=.5,rough=.28); dk=mat('std','#33305a',metal=.4,rough=.6); gold=mat('gold','#ffb52e',metal=.7,rough=.3)
     def shell(x,y,z,r,l,m,tip,rot=0): M=T(x,y,z)@RZ(rot); cyl((-l/2,0,0),(l*.15,0,0),r,m,M); lathe([(r,0),(r*.8,l*.2),(r*.35,l*.38),(.005,l*.44)],tip,M@T(l*.13,0,0)@Matrix.Rotation(math.pi/2,4,'Y'),n=16)
     if n=='barrel':
-        r=mat('oil','#ea2f38',metal=.2,rough=.4); y=mat('yel','#ffd23a',rough=.5); cyl((0,0,0),(0,0,.72),.31,r,n=24)
-        for z in (.04,.34,.66): cyl((0,0,z),(0,0,z+.07),.335,mat('oild','#8a1a3a',metal=.3),n=24)
-        cyl((0,0,.7),(0,0,.745),.25,mat('oill','#ff7a5a',metal=.2,rough=.4),n=24); prism([(0,.15),(-.14,-.1),(.14,-.1)],.74,.775,y,1,bevel=.005); box(0,-.02,.775,.035,.12,.01,dk,bevel=.001)
+        r=mat('oil','#f59a1e',metal=.2,rough=.4); y=mat('yel','#241828',rough=.6); cyl((0,0,0),(0,0,.72),.31,r,n=24)
+        for z in (.04,.34,.66): cyl((0,0,z),(0,0,z+.07),.335,mat('oild','#241828',rough=.6),n=24)
+        cyl((0,0,.7),(0,0,.745),.25,mat('oill','#ffd04a',metal=.2,rough=.4),n=24); prism([(0,.15),(-.14,-.1),(.14,-.1)],.74,.775,y,1,bevel=.005); box(0,-.02,.775,.035,.12,.01,dk,bevel=.001)
     elif n in('mine1','mine2'):
         c='#e8262f' if n=='mine1' else '#2272f2'; m=mat('m',c,metal=.3,rough=.4); lathe([(.24,0),(.25,.05),(.17,.13),(.1,.15)],m,n=20)
         for i in range(6): a=i*math.pi/3; cyl((math.cos(a)*.2,math.sin(a)*.2,.05),(math.cos(a)*.29,math.sin(a)*.29,.07),.035,lt,n=8)
@@ -211,7 +211,7 @@ def prop(n,k):
 
 # ---- 地面 ----
 def ground(th):
-    R.seed(21); c=dict(meadow=('#47696a','#577c6e','#3b5560','#7c8c90'),ice=('#8a9cc8','#a4b8de','#7486b8','#c0d2f0'),desert=('#857488','#9c8a90','#6c5c76','#b4a4a4'),night=('#4c4c74','#5c5c86','#3c3b60','#7c7ca8'))[th]
+    R.seed(21); c=dict(meadow=('#47696a','#577c6e','#3b5560','#7c8c90'),ice=('#66789f','#7a8db4','#566790','#94a6c8'),desert=('#857488','#9c8a90','#6c5c76','#b4a4a4'),night=('#4c4c74','#5c5c86','#3c3b60','#7c7ca8'))[th]
     m=mat('g0',c[0],rough=.95,bump=.22,scale=.55,col2=c[1]); pv=[mat('pv0',c[3],rough=.9,bump=.3,scale=4,col2=c[1]),mat('pv1',c[1],rough=.9,bump=.3,scale=4,col2=c[0])]; dk=mat('g2',c[2],rough=.95)
     obj('g',[(-15,-11,0),(15,-11,0),(15,11,0),(-15,11,0)],[(0,1,2,3)],m,smooth=False)
     # 半埋的石板小徑：左右基地之間，低矮不影響判讀

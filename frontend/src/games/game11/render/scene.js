@@ -13,7 +13,7 @@ import propData from './props.json'
 export const HEART = 100 // 一格血顯示為 100 點傷害
 const VIEW = 573 // 整個戰場加上緣 HUD 剛好同時入鏡
 const CX = FIELD_W / TILE / 2
-const CY = -FIELD_H / TILE - 0.12 + VIEW / 80
+const CY = -FIELD_H / TILE - 0.02 + VIEW / 80
 const WORDS = { charged: '轟！', pierce: '貫！', ram: '撞！', mine: '炸！', barrel: '炸！', meteor: '隕！' }
 const SMOKE = ['#b8a0b8', '#7a6484', '#4c3c5a', '#2a2038']
 const { PI } = Math
@@ -63,7 +63,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
   function boom(x, y, r, c = 'fire') {
     fx.star(x, y, r * 1.25, c, { n: 14, life: 0.26 })
     fx.ring(x, y, r * 1.5, c, { life: 0.34, thick: 5 })
-    fx.glow(x, y, r * 2, c, { life: 0.4, power: 0.9, light: 1.5 })
+    fx.glow(x, y, r * 1.7, c, { life: 0.22, power: 0.75, light: 1.1 })
     for (let i = 0; i < 9; i += 1) {
       const a = (i / 9) * TAU + Math.random()
       fx.puff(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.35, r * fx.R(0.18, 0.34), i % 3 ? SMOKE : 'fire', { vx: Math.cos(a) * r * 1.6, vy: Math.sin(a) * r * 1.4 + 0.5, life: fx.R(0.35, 0.75), delay: 0.05 })
@@ -75,10 +75,10 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
     for (let i = 0; i < n; i += 1) fx.dot({ x: x + fx.R(-0.3, 0.3), y: y + fx.R(-0.2, 0.3), vx: fx.R(-1, 1) * speed, vy: fx.R(0.1, 1.2) * speed, g: 13, life: fx.R(0.3, 0.6), size: fx.R(2, size), ramp, glow: 0, ground: y - 0.4 })
   }
   // 靠近邊緣時往場內推，數字才不會被上緣的 HUD 蓋住
-  const text = (str, x, y, o) => fx.text(str, Math.max(1.1, Math.min(23.9, x)), Math.min(-0.9, y), o)
+  const text = (str, x, y, o) => fx.text(str, Math.max(1.1, Math.min(23.9, x)), Math.min(-1.1, y), o)
   const word = (str, x, y, size, id = 2) => {
     const t = TEAMS[id]
-    text(str, x, y, { size, top: t?.top ?? '#fffbe0', bottom: t?.bottom ?? '#ffb02a', vy: 1.8, g: 2.4, life: 0.85 })
+    text(str, x, y, { size, top: t?.top ?? '#fffbe0', bottom: t?.bottom ?? '#ffb02a', life: 0.85 })
   }
 
   function event(e, s) {
@@ -122,9 +122,9 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.sparks(x, up, 7, 'white', { speed: 7, life: 0.2, g: 0 })
         chunks(x, y, crit ? 8 : 4, team.ramp === 'fire' ? ['#ffb090', '#e8323c', '#8a1a38', '#4a1030'] : ['#c0ecff', '#2f7cf0', '#1a3a9a', '#141c5a'])
         text(String(e.hp * HEART), x, y + 0.85, { size: crit ? 24 : 18, top: TEAMS[1 - e.id].top, bottom: TEAMS[1 - e.id].bottom })
-        if (WORDS[e.kind] && !e.kill) word(WORDS[e.kind], x, y + 1.45, 18)
+        if (WORDS[e.kind] && !e.kill) word(WORDS[e.kind], x + (y > -2.6 ? (x > 12.5 ? -1.6 : 1.6) : 0), y + 1.5, 18) // 太靠上緣時改放旁邊
         stage.shake(crit ? 0.46 : 0.26)
-        if (crit) stage.split(1.6)
+        if (crit) stage.split(0.9)
         break
       }
       case 'kill':
@@ -136,7 +136,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         world.scorch(e.x, e.y, 54)
         stage.shake(0.8)
         stage.flash(0.22, '#fff0d0')
-        stage.split(3)
+        stage.split(0.9)
         break
       case 'baseHit':
         world.baseHit(e.id)
@@ -156,7 +156,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         world.scorch(e.x, e.y, 96)
         stage.shake(1)
         stage.flash(0.55, '#ffffff')
-        stage.split(5)
+        stage.split(0.9)
         stage.focus(Math.max(6.5, Math.min(18.5, x)), y, 2.2, 0.55)
         break
       case 'boom':
@@ -197,7 +197,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.sparks(x, up, 22, 'white', { angle: a, spread: 0.5, speed: 17, life: 0.3, g: 0 })
         word('反彈！', x, y + 1.1, 22, e.id)
         stage.shake(0.34)
-        stage.split(1.6)
+        stage.split(0.9)
         break
       case 'ram':
         fx.star(x, up, 1.2, c, { life: 0.2 })
@@ -211,7 +211,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.sparks(x, up, 20, 'ice', { angle: 0, spread: 1, speed: 16, g: 0 })
         word('硬碰硬！', x, y + 1.2, 24)
         stage.shake(0.6)
-        stage.split(3)
+        stage.split(0.9)
         break
       case 'slam':
         fx.dust(x, y - 0.1, 7, 0.9, world.theme.dust)
