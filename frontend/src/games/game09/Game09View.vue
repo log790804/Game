@@ -10,7 +10,8 @@ import { createBot } from './bot'
 import { createMoleInput } from './input'
 import { createSfx } from './sfx'
 import { createSim, RULES } from './sim'
-import { createView } from './view'
+import { createView } from './render/view'
+import { assetUrl } from '@/utils/assetUrl'
 
 const PRANK_NAMES = { mud: '泥巴彈', chicks: '小雞大軍', rush: '加速藥水' }
 const SKILL_KEYS = ['F', 'H']
@@ -23,8 +24,8 @@ const game = {
   heading: '敲地鼠，順便整對手',
   blurb: `每個洞對應一個按鍵，也可以直接點洞口。${RULES.seconds} 秒內分數高的人獲勝。`,
   overText: '時間到！',
-  three: false,
-  theme: { page: '#3f7d5c', chip: '#5d9b76' },
+  theme: { pixel: true, page: '#2a1c4a', chip: '#4a3a86' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G09/pixel/face${i}.png`)),
   keyNames: [
     { top: 'Q W E', mid: 'A S D', low: 'Z X C', skill: 'F' },
     { top: 'U I O', mid: 'J K L', low: 'M , .', skill: 'H' }
@@ -39,7 +40,7 @@ const game = {
     '炸彈要在引信燒完前敲回對手那邊，每來回一次就燒得更快。在誰那邊爆炸，誰就扣分又頭暈。',
     '地鼠王會同時出現在兩邊的同一個位置，先敲到的人得分。敲中比較多次的人再拿一筆獎金。',
     '地鼠剛冒出來就敲中是「快槌」，分數多一半。',
-    '圍著紅圍巾的小雞不能打，打錯會扣分並中斷連擊。戴安全帽的地鼠要敲兩下。',
+    '繫著紅蝴蝶結的小雞不能打，打錯會扣分並中斷連擊。戴鐵盔的地鼠要敲兩下。',
     '亂按會揮空，連擊減半，槌子也會慢半拍。',
     '能量滿了可以先留著。對手的搗蛋飛過來時再按，就能原封不動彈回去。',
     `最後 ${RULES.frenzyAt} 秒是狂熱時間，地鼠變多、分數加倍。同分時搶敲一隻黃金地鼠決勝負。`,
@@ -48,8 +49,8 @@ const game = {
   createSim,
   createBot,
   createInput: (_keys, { onBlur }) => (input = createMoleInput(onBlur)),
-  createView(_three, canvas, opts) {
-    const view = createView(canvas, opts)
+  createView(three, canvas, opts) {
+    const view = createView(three, canvas, opts)
     const tap = (e) => {
       const hit = view.pick(e.clientX, e.clientY)
       if (hit) { e.preventDefault(); input?.push(hit) }
@@ -108,7 +109,7 @@ const game = {
       case 'king': say('地鼠王來了！', 'small', 1400); sfx.kingIntro(); break
       case 'kingPop': case 'suddenPop': sfx.pop(); break
       case 'kingHit': sfx.kingHit(e.hp); if (e.hp === 0) slowMo(0.25, 0.4); break
-      case 'kingEnd': say(e.winner < 0 ? '平分秋色！' : `${e.winner ? '藍隊' : '粉隊'}搶王成功！`, 'small', 1300); sfx.kingEnd(); break
+      case 'kingEnd': say(e.winner < 0 ? '平分秋色！' : `${e.winner ? '藍隊' : '紅隊'}搶王成功！`, 'small', 1300); sfx.kingEnd(); break
       case 'frenzy': say('狂熱時間！', 'hot', 1300); audio.setHot(true); sfx.go(); break
       case 'hurry': sfx.hurry(); break
       case 'sudden': say('同分！搶敲黃金地鼠', 'small', 1700); sfx.go(); break
@@ -120,18 +121,13 @@ const game = {
 </script>
 
 <style scoped>
-/* 洞口佔滿下半部，所以分數牌移到上方天空的位置 */
-.moles :deep(.plate) { top: 2.4cqh; bottom: auto; grid-template-columns: auto auto; justify-items: start; align-items: center; column-gap: 2.4cqh; row-gap: 0.4cqh; }
-.moles :deep(.plate-1) { left: 3%; }
-.moles :deep(.plate-2) { right: 3%; direction: rtl; }
-.moles :deep(.plate-2 > *) { direction: ltr; }
-.moles :deep(.pct) { grid-row: 1 / span 3; grid-column: 1; font-size: 13cqh; min-width: 24cqh; }
-.moles :deep(.plate-1 .pct) { text-align: left; }
-.moles :deep(.plate-2 .pct) { text-align: right; }
-.moles :deep(:is(.plate-name, .gauge, .note)) { grid-column: 2; }
-.moles :deep(.gauge) { width: 34cqh; height: 4.4cqh; }
-.moles :deep(.note) { font-size: 3.6cqh; color: var(--gold); }
+.moles :deep(.note) { grid-area: lives; font-size: 2.8cqh; min-height: 0; color: var(--gold); -webkit-text-stroke-width: 0.6cqh; white-space: nowrap; }
+.moles :deep(.pct) { font-size: min(8.6cqh, 5.6cqw); }
+/* 手機與直式視窗：分數牌跟著寬度縮小，兩塊不重疊 */
+.moles :deep(.plate) { width: min(58cqh, 41cqw); grid-template-columns: min(12cqh, 9cqw) 1fr auto; }
+.moles :deep(.plate-2) { grid-template-columns: auto 1fr min(12cqh, 9cqw); }
+.moles :deep(.portrait) { width: min(12cqh, 9cqw); height: min(12cqh, 9cqw); }
 .moles :deep(.keys dl div) { grid-template-columns: 84px 1fr; }
-/* 比賽中的提示放在洞口上方，不擋住正在冒頭的地鼠 */
-.moles :deep(.callout:is(.small, .hot)) { place-items: start center; padding: 27cqh 0 0; font-size: 7.5cqh; }
+/* 比賽中的提示放在最上層石牆前，不擋住正在冒頭的地鼠 */
+.moles :deep(.callout:is(.small, .hot)) { place-items: start center; padding: 19cqh 0 0; font-size: 7cqh; }
 </style>
