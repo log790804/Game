@@ -78,3 +78,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-12-23: 各對戰遊戲的出招與受擊改成連續動作：角色圖集補上中間格（art/pixel/tween.py），game17～20 與共用騎士、死神圖集的 game01、06、07、10 重新挑格；新增 shared/pixel/swing.js（出招與受擊挑格、彈簧晃動）與 shared/arcade/HpBar.vue（扣血先停一下再緩降）；其餘有碰撞的遊戲補上被打中時的歪斜、彈開與回彈。規則與判定時間不變。
 - 2026-12-23: game19 round 5: double-tap ground dash / dash slash, one airborne dodge per airtime, throws (attack+power close up; stick picks the direction, mash to escape), three arenas (ARENAS in sim.js, picked by seed), and a slow-motion close-up on hits that are certain to KO ('fatal' event).
 - 2026-12-23: game10 round 2: contested centre quests, skill rally that needs one more line per return, single-line garbage guard, buffered taps during line clears, dig bonus, adaptive practice bot.
+- 2026-12-23: game05 貪食蛇第二輪：衝刺撞上自己的身體可「收網」（圈內食物全拿、困住對手重傷，地面會預告）、金果落地前預告位置、暈眩與衝刺收尾時的按鍵會記住、練習電腦依比分調整強弱。
