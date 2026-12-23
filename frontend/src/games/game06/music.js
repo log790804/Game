@@ -11,6 +11,7 @@ export function createMusic() {
   let next = 0 // 下一個要排程的十六分音符
   let offset = null // 音訊時鐘與樂曲時間的差
   let on = false
+  let chart = null
 
   function open() {
     if (!ac) {
@@ -91,7 +92,7 @@ export function createMusic() {
   const snare = (at, v = 0.6) => { hit(at, 0.17, v, 1700, 'bandpass', 0.6); osc(at, 230, 0.1, 'triangle', v * 0.6, drums, { to: 150 }) }
 
   function step(i, at) {
-    const { song: tune, bars } = song.chart
+    const { song: tune, bars } = chart
     const bar = Math.floor(i / 16)
     const info = bars[bar]
     if (!info) {
@@ -104,10 +105,10 @@ export function createMusic() {
     const quiet = kind === 'intro' || kind === 'call'
     const [root, minor] = tune.chords[bar % 4]
     const base = tune.key + root - 24
-    const len = song.chart.step
+    const len = chart.step
     if (kind === 'intro') {
       if (s % 4 === 0) { hit(at, 0.05, 0.4, 6000); osc(at, s ? 880 : 1320, 0.06, 'square', 0.14, drums) }
-      if (bar === 1 && s === 0) hit(at, song.chart.bar, 0.35, 400, 'bandpass', 1.2, 7000)
+      if (bar === 1 && s === 0) hit(at, chart.bar, 0.35, 400, 'bandpass', 1.2, 7000)
       if (bar === 1 && s >= 12) snare(at, 0.2 + (s - 12) * 0.12)
     } else {
       if (info.first && s === 0) hit(at, 1.2, 0.5, 5200)
@@ -146,7 +147,11 @@ export function createMusic() {
     // 每個畫面呼叫一次；time 為內插後的樂曲時間
     sync(sim, time, muted) {
       if (!on || !ac || sim !== song || ac.state !== 'running') return
-      if (sim.hold > 0 || sim.phase !== 'fight') { offset = null; return }
+      // 選歌時試聽合奏段落
+      if (sim.phase === 'pick') time = sim.pick.time - sim.pick.from + sim.chart.bar * 2
+      else if (sim.hold > 0 || sim.phase !== 'fight') { offset = null; return }
+      if (sim.pick.done > 0 && sim.phase === 'pick') { offset = null; master.gain.setTargetAtTime(0, ac.currentTime, 0.12); return }
+      if (chart !== sim.chart) { chart = sim.chart; offset = null }
       const lag = Math.min(0.3, ac.outputLatency || ac.baseLatency || 0)
       const want = ac.currentTime - lag - time
       if (offset === null || Math.abs(want - offset) > 0.035) {
@@ -182,6 +187,14 @@ export function createMusic() {
       }
       hit(at, 0.03, 0.3, 4200)
     },
+    // 力拼連打：越接近推倒對方音越高
+    mash(id, tug) {
+      if (!on || !ac) return
+      const at = ac.currentTime
+      osc(at, 330 * 2 ** ((id ? -tug : tug) * 0.9 + (id ? 0.25 : 0)), 0.09, 'square', 0.1, master, { cut: 2600 })
+      hit(at, 0.03, 0.35, 2600)
+    },
+    tick() { if (on && ac) osc(ac.currentTime, 990, 0.08, 'square', 0.12, master) },
     slip(id) {
       if (!on || !ac) return
       osc(ac.currentTime, id ? 150 : 130, 0.12, 'square', 0.1, master, { to: 70, cut: 700 })

@@ -1,7 +1,7 @@
 // 音符軌道：背板、判定光圈、落下的音符、長按光束與干擾效果。
 import { GLSL } from '@/shared/pixel/stage'
 import { RULES } from '../sim'
-import { LANES } from '../chart'
+import { has, LANES } from '../chart'
 
 export const LANE_W = 1 // 公尺
 export const TOP = 3.35
@@ -105,7 +105,7 @@ export function createLanes(stage, id, tint) {
       u.scroll.value = (time + 8 * chart.beat) * speed * ppm
       u.combo.value = Math.min(1, p.combo / 40)
       const info = chart.bars[sim.bar]
-      u.turn.value += ((info?.writer === id ? 1 : 0) - u.turn.value) * (1 - Math.exp(-dt * 10))
+      u.turn.value += (((sim.mash || (info && has(info.writer, id)) || (sim.phase === 'pick' && sim.pick.step[id] < 2)) ? 1 : 0) - u.turn.value) * (1 - Math.exp(-dt * 10))
       u.fog.value += ((p.jam?.kind === 'fog' ? 1.6 : 0) - u.fog.value) * (1 - Math.exp(-dt * 7))
       fog.visible = u.fog.value > 0.05
       for (let l = 0; l < LANES; l += 1) flash[l] = Math.max(0, flash[l] - dt * 5.5)

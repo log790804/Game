@@ -1,6 +1,6 @@
 // 電腦玩家：看得到音符，但按下的時間帶有誤差，等級越高越準。
 import { createRandom } from '../../shared/arcade/core.js'
-import { LANES } from './chart.js'
+import { has, LANES } from './chart.js'
 
 export function createBot(id, { level = 0.6, seed = 7 } = {}) {
   const rnd = createRandom(seed * 31 + id)
@@ -9,10 +9,18 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
   const wobble = () => (rnd() + rnd() + rnd() - 1.5) * 1.33 * spread
   let slot = -1
   let wait = 0
+  let picking = 0
+  let mash = 0
 
   return (sim) => {
     const p = sim.players[id]
     const out = {}
+    if (sim.phase === 'pick') {
+      // 隨機選歌，難度固定標準
+      picking += 1
+      if (picking % 70 === 0 && sim.pick.step[id] < 2) out[sim.pick.step[id] ? 'l1Press' : `l${Math.floor(rnd() * LANES)}Press`] = true
+      return out
+    }
     if (sim.phase !== 'fight' || sim.hold > 0) return out
     for (const n of p.notes) {
       if (n.t > sim.song + 0.2) break
@@ -27,7 +35,12 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
     }
     // 輪到自己出題時，在八分音符上隨機下題
     const { chart } = sim
-    if (chart.bars[sim.bar]?.writer === id) {
+    if (sim.mash) {
+      mash += (4.5 + level * 4.5 + rnd() * 2) / 120
+      if (mash >= 1) { mash = 0; out[`l${Math.floor(rnd() * LANES)}Press`] = true }
+      return out
+    }
+    if (chart.bars[sim.bar] && has(chart.bars[sim.bar].writer, id)) {
       const s = Math.floor(sim.song / (chart.step * 2))
       if (s !== slot) {
         slot = s

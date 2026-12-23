@@ -9,6 +9,16 @@ export const SONGS = [
   { name: '星屑進行曲', bpm: 120, key: 60, scale: [0, 2, 4, 5, 7, 9, 11], chords: [[0, 0], [7, 0], [9, 1], [5, 0]], bass: 'walk' }
 ]
 
+// window 是判定寬度倍率、guard 是受傷倍率。輕鬆是給新手的讓分，同樣準度下會佔優勢
+// 每位玩家各自選難度：少一點或多一點音符，但段落與對決完全相同，所以能一起打
+export const LEVELS = [
+  { name: '輕鬆', window: 1.6, guard: 0.55 },
+  { name: '標準', window: 1, guard: 1 },
+  { name: '狂熱', window: 1, guard: 1 }
+]
+export const BOTH = 2 // writer／answerer 為 2 代表兩人同時
+export const has = (who, id) => who === id || who === BOTH
+
 // 段落：前奏、合奏、出題對決、變奏、出題對決、最終樂章
 export const SECTIONS = [
   { kind: 'intro', bars: 2, level: 0 },
@@ -38,9 +48,10 @@ export function lanePitch(song, bar, lane, weak = false) {
   return song.key + up
 }
 
-export function buildChart(seed) {
+export function buildChart(seed, choice = -1) {
   const rnd = createRandom(seed ^ 0x51ed270b)
-  const song = SONGS[Math.floor(rnd() * SONGS.length)]
+  const roll = Math.floor(rnd() * SONGS.length)
+  const song = SONGS[choice < 0 ? roll : choice]
   const beat = 60 / song.bpm
   const bar = beat * 4
   const step = beat / 4
@@ -75,17 +86,21 @@ export function buildChart(seed) {
     const b = sec.level && phrase(sec.level, pick(RHYTHM[sec.level]))
     for (let i = 0; i < sec.bars; i += 1) {
       const n = bars.length
-      const info = { kind: sec.kind, first: n === first, local: i, writer: -1, answerer: -1, duel: false }
+      const info = { kind: sec.kind, first: n === first, local: i, writer: -1, answerer: -1, duel: false, mash: 0, final: false }
       bars.push(info)
       if (sec.kind === 'intro') continue
       if (sec.kind === 'call') {
         // 四小節一輪：1 出題、2 接招、2 出題、1 接招
-        const who = i % 4 < 2 ? 0 : 1
+        // 第二次出題對決改成兩人同時出題、同時接招
+        const who = sec.level === 2 ? BOTH : i % 4 < 2 ? 0 : 1
         if (i % 2 === 0) info.writer = who
-        else info.answerer = 1 - who
+        else info.answerer = who === BOTH ? BOTH : 1 - who
         continue
       }
+      // 變奏中段兩小節是力拼連打，沒有音符
+      if (sec.kind === 'bridge' && (i === 3 || i === 4)) { info.mash = i - 2; continue }
       info.duel = i % 4 === 3
+      info.final = info.duel && sec.kind === 'finale' && i === sec.bars - 1
       // 主題反覆出現，玩家記得住；第二句的結尾換成新樂句
       const src = info.duel ? phrase(sec.level, DUEL_RHYTHM[sec.level]) : i === 5 ? phrase(sec.level, pick(RHYTHM[sec.level])) : i % 2 ? b : a
       const list = src.map((o) => ({ ...o }))
@@ -95,9 +110,40 @@ export function buildChart(seed) {
           notes.push({ t: n * bar + o.s * step, bar: n, step: o.s, lane, len: lane === o.lane ? o.len * step : 0, duel: false, pitch: lanePitch(song, n, lane, o.s % 4 !== 0) })
         }
       }
-      if (info.duel) notes.push({ t: n * bar + 12 * step, bar: n, step: 12, lane: -1, len: 0, duel: true, pitch: lanePitch(song, n, 3) + 12 })
+      if (info.duel) notes.push({ t: n * bar + 12 * step, bar: n, step: 12, lane: -1, len: 0, duel: true, final: info.final, pitch: lanePitch(song, n, 3) + 12 })
     }
   }
   notes.sort((x, y) => x.t - y.t || x.lane - y.lane)
   return { song, beat, bar, step, bars, notes, total: bars.length * bar }
+}
+
+// 依難度調整音符：輕鬆只留正拍單音，狂熱在空檔補上音符
+export function arrange(chart, level, seed) {
+  if (level === 1) return chart.notes
+  if (level === 0) {
+    const seen = new Set()
+    return chart.notes.filter((n) => {
+      if (n.duel) return true
+      const key = `${n.bar}:${n.step}`
+      if (n.step % 4 !== 0 || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+  const rnd = createRandom(seed ^ 0x2f6e2b1)
+  const out = [...chart.notes]
+  for (let bar = 0; bar < chart.bars.length; bar += 1) {
+    const mine = chart.notes.filter((n) => n.bar === bar)
+    if (!mine.length) continue
+    const end = mine.some((n) => n.duel) ? 10 : 15
+    for (let s = 2; s <= end; s += 2) {
+      if (mine.some((n) => Math.abs(n.step - s) < 2) || rnd() > 0.6) continue
+      const t = bar * chart.bar + s * chart.step
+      const free = [0, 1, 2, 3].filter((l) => !out.some((n) => n.lane === l && n.t < t + chart.step * 2.5 && n.t + n.len > t - chart.step * 2.5))
+      if (!free.length) continue
+      const lane = free[Math.floor(rnd() * free.length)]
+      out.push({ t, bar, step: s, lane, len: 0, duel: false, pitch: lanePitch(chart.song, bar, lane, s % 4 !== 0) })
+    }
+  }
+  return out.sort((a, b) => a.t - b.t || a.lane - b.lane)
 }

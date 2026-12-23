@@ -6,7 +6,7 @@
 import { onBeforeUnmount } from 'vue'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
-import { createSim, JAMS } from './sim'
+import { createSim as createRules, JAMS } from './sim'
 import { createBot } from './bot'
 import { createMusic } from './music'
 import { createRhythmInput } from './input'
@@ -19,9 +19,40 @@ const keys = [
 ]
 const SKILL_KEYS = ['干擾 W', '干擾 I']
 
+const plates = (sim) => sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : SKILL_KEYS[i] }))
+
 const music = createMusic()
 onBeforeUnmount(music.dispose)
 let shell = null // 開始對戰後才會拿到，用來讀取靜音狀態
+
+// 自動校正延遲：兩人都習慣性偏快或偏慢時，多半是喇叭或螢幕延遲，慢慢把判定移過去
+const LAG_KEY = 'game06.lag'
+let lag = 0
+try { lag = Math.max(-0.08, Math.min(0.08, Number(localStorage.getItem(LAG_KEY)) || 0)) } catch { /* 無法存取時從零開始 */ }
+let drift = [null, null]
+function calibrate(e, sim) {
+  // 電腦玩家沒有確切按鍵時間，不列入
+  if (!e.exact) return
+  const d = (drift[e.id] ??= { avg: 0, n: 0 })
+  d.n += 1
+  d.avg += (e.err - d.avg) / Math.min(d.n, 16)
+  const list = drift.filter(Boolean)
+  if (list.some((x) => x.n < 12)) return
+  const same = list.every((x) => Math.sign(x.avg) === Math.sign(list[0].avg))
+  if (!same) return
+  const shift = Math.sign(list[0].avg) * Math.min(...list.map((x) => Math.abs(x.avg))) * 0.12
+  lag = Math.max(-0.08, Math.min(0.08, lag + shift))
+  list.forEach((x) => { x.avg -= shift })
+  sim.lag = lag
+}
+function saveLag() {
+  try { localStorage.setItem(LAG_KEY, lag.toFixed(4)) } catch { /* 忽略 */ }
+}
+function createSim(options) {
+  const sim = createRules(options)
+  sim.lag = lag
+  return sim
+}
 
 const game = {
   id: 'game06',
@@ -41,14 +72,17 @@ const game = {
   ],
   pad: { l0: [14], l1: [15], l2: [2], l3: [1], skill: [4, 5, 6, 7] },
   controls: [
-    ['lanes', '音符落到光圈時按下'],
+    ['lanes', '選歌、選難度；音符落到光圈時按下'],
     ['skill', '能量滿時干擾對手']
   ],
   tips: [
+    '開場先選歌，再各選各的難度。輕鬆的音符少、判定寬、受傷也輕，新手和高手也能一起打；狂熱的音符最多，留給想挑戰的人。',
     '長條音符要按住，到尾端再放開。亂按會拉低這個小節的評價。',
     '金色長音符按哪一軌都可以，兩人比誰更接近拍點，贏的人直接出手。',
     '「出題對決」時，你按下的節奏會在一小節後飛到對手軌道。踩準八分拍的音符會變成強化音符，漏接更痛。',
     '接題時一個都不漏就能反擊，全部完美傷害更高。',
+    '「力拼連打」時什麼鍵都能按，按得越快越能把光束推向對手。全曲最後一顆金色音符是決勝一擊，傷害加倍。',
+    '準度會自動配合喇叭和螢幕的延遲，看到「快了」「慢了」就跟著微調。',
     '能量滿了可以立刻干擾對手，也可以留著：被干擾時再放，會把干擾彈回去。'
   ],
   createSim,
@@ -64,11 +98,12 @@ const game = {
     return view
   },
   hud: (sim) => {
+    if (sim.phase === 'pick') return { clock: Math.max(0, Math.ceil(sim.pick.left)), hurry: sim.pick.left < 5, plates: plates(sim) }
     const left = Math.max(0, Math.ceil(sim.chart.total - Math.max(0, sim.song)))
     return {
       clock: left,
       hurry: sim.chart.bars[sim.bar]?.kind === 'finale',
-      plates: sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : SKILL_KEYS[i] }))
+      plates: plates(sim)
     }
   },
   result: (sim) => {
@@ -100,13 +135,22 @@ const game = {
         say(String(e.n), 'count', 450)
         s.tick()
         break
-      case 'judge': music.note(e.id, e.pitch, e.grade, e.len); break
+      case 'pickOpen': drift = [null, null]; music.start(ctx.sim); say('選歌！', 'start', 1000); break
+      case 'pick': music.tick(); break
+      case 'picked': s.go(); say(`${e.split ? '抽中' : '♪'} ${e.song}`, 'small', 1200); break
+      case 'mashSoon': say('力拼！', 'hot', 700); break
+      case 'mashStart': say('連打！', 'start', 600); s.go(); break
+      case 'mash': music.mash(e.id, ctx.sim.mash?.tug ?? 0); break
+      case 'mashEnd': s.boom(); break
+      case 'finalSoon': say('決勝一擊！', 'hot', 1200); break
+      case 'over': saveLag(); break
+      case 'judge': calibrate(e, ctx.sim); music.note(e.id, e.pitch, e.grade, e.len); break
       case 'write': music.note(e.id, e.pitch ?? 69, e.charged ? 'perfect' : 'good'); break
       case 'duelHit': music.note(e.id, e.pitch, e.grade, 0.5); break
       case 'miss': case 'holdBreak': music.slip(e.id); break
       case 'section':
         if (e.kind === 'intro') say(`♪ ${ctx.sim.chart.song.name}`, 'small', 2200)
-        if (e.kind === 'call') say('出題對決！', 'hot', 1300)
+        if (e.kind === 'call') say(ctx.sim.chart.bars[ctx.sim.bar].writer === 2 ? '同時出題！' : '出題對決！', 'hot', 1300)
         if (e.kind === 'bridge') say('變奏！', 'hot', 1100)
         if (e.kind === 'finale') { say('最終樂章！', 'hot', 1500); s.go() }
         break
