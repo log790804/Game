@@ -28,6 +28,9 @@ export function playSfx(e, { audio, sfx }) {
     case 'gaugeFull': sfx.full(); break
     case 'skill': sfx.superStart(); break
     case 'bounce': sfx.parry(); tone({ f: 300, to: 1300, t: 0.2, type: 'square', v: 0.08 }); break
+    case 'chip': sfx.guard(); break
+    case 'quest': chord([784, 988, 1175, 1568], { t: 0.14, v: 0.08 }); break
+    case 'questWin': sfx.win(); break
     case 'clash': sfx.clash(); break
     case 'quake': sfx.boom(); break
     case 'skillHit': tone({ f: 620, to: 130, t: 0.4, type: 'sawtooth', v: 0.14 }); hiss({ t: 0.25, v: 0.3, f: 2200, to: 300 }); break

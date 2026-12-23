@@ -1,15 +1,16 @@
 // 坦克大戰的規則。純 JavaScript、不碰畫面，固定每步 1/120 秒，
 // 所以速度與力道不受螢幕更新率影響，也能直接用 node 測試。
-import { BUFFER, clamp, createCore, DT, gain as addGauge } from '../../shared/arcade/core.js'
+import { BUFFER, chord, clamp, createCore, DT, gain as addGauge } from '../../shared/arcade/core.js'
 import { COLS, FIELD_H, FIELD_W, MAPS, parseMap, ROWS, TILE } from './maps.js'
 
 export const RULES = {
   seconds: 120,
-  frenzyAt: 30,
+  frenzyAt: 45,
   hearts: 4,
   baseHp: 100,
   killBaseDamage: 10,
-  respawn: 2.2
+  respawn: 2.2,
+  lastStand: 30 // 基地第一次掉到這個耐久以下時會反擊
 }
 export const TANK_R = 19
 export const SPEED = 176
@@ -21,6 +22,9 @@ export const DASH_CD = 1.5
 const FIRE_CD = 0.4
 export const CHARGE_TIME = 0.7
 const CHARGE_DELAY = 0.16
+export const PERFECT = 0.17 // 蓄滿後這段時間內放開就是完美重砲
+const AIM_HOLD = 0.08 // 放開斜向時兩個鍵不會同時鬆開，這段時間內砲口維持斜向
+const STAND_R = 270
 const BASE_R = 23
 const BARREL_R = 17
 
@@ -58,7 +62,7 @@ export function createSim({ seed = 1, map } = {}) {
     suddenLeft: 30,
     tanks: [], shots: [], mines: [], crates: [], meteors: [],
     barrels: level.barrels.map((b) => ({ ...b, id: sim.nextId++, fuse: -1 })),
-    bases: level.bases.map((b, id) => ({ ...b, id, hp: RULES.baseHp })),
+    bases: level.bases.map((b, id) => ({ ...b, id, hp: RULES.baseHp, guard: 0, stood: false })),
     dropIn: 7
   })
   let lastDrop = -1
@@ -79,8 +83,8 @@ export function createSim({ seed = 1, map } = {}) {
       cd: 0, charge: 0, charging: false, holdT: 0, recoil: 0,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, rammed: false,
       weapon: '', ammo: 0, shield: 0, gauge: 0, hidden: false, reveal: 0,
-      fireBuf: 0, dashBuf: 0, moving: false,
-      stats: { kills: 0, dealt: 0, base: 0, deflects: 0, rams: 0, crates: 0, supers: 0 }
+      fireBuf: 0, dashBuf: 0, moving: false, full: 0, aimT: 0, spawn: 0, ultT: 0,
+      stats: { kills: 0, dealt: 0, base: 0, deflects: 0, rams: 0, crates: 0, supers: 0, perfects: 0 }
     }
   }
   sim.tanks = [makeTank(0), makeTank(1)]
@@ -96,7 +100,7 @@ export function createSim({ seed = 1, map } = {}) {
 
   function hurtBase(id, amount, by, x, y) {
     const b = sim.bases[id]
-    if (sim.phase !== 'fight' || b.hp <= 0) return
+    if (sim.phase !== 'fight' || b.hp <= 0 || b.guard > 0) return
     const n = Math.round(amount * (sim.frenzy ? 1.5 : 1))
     b.hp = Math.max(0, b.hp - n)
     if (by >= 0 && by !== id) {
@@ -105,6 +109,28 @@ export function createSim({ seed = 1, map } = {}) {
     }
     emit('baseHit', { id, n, x: x ?? b.x, y: y ?? b.y, hp: b.hp })
     if (b.hp <= 0 || sim.sudden) finish(1 - id, b)
+    else if (!b.stood && b.hp <= RULES.lastStand) lastStand(b)
+  }
+
+  // 背水一戰：每座基地一次。震開附近的敵人與砲彈，並把必殺技交給守方，讓落後的人有機會翻盤
+  function lastStand(b) {
+    b.stood = true
+    b.guard = 1.5
+    const me = sim.tanks[b.id]
+    const foe = sim.tanks[1 - b.id]
+    if (me.alive) me.shield = Math.max(me.shield, 6)
+    gain(me, 100)
+    for (const s of sim.shots) if (s.owner !== b.id && hypot(s.x - b.x, s.y - b.y) < STAND_R) s.gone = true
+    const d = hypot(foe.x - b.x, foe.y - b.y)
+    if (foe.alive && d < STAND_R) {
+      const a = Math.atan2(foe.y - b.y, foe.x - b.x)
+      foe.vx = Math.cos(a) * 640
+      foe.vy = Math.sin(a) * 640
+      foe.stun = Math.max(foe.stun, 0.55)
+      foe.dash = 0
+    }
+    hitstop(0.22)
+    emit('lastStand', { id: b.id, x: b.x, y: b.y, r: STAND_R })
   }
 
   function finish(winner, base) {
@@ -148,6 +174,7 @@ export function createSim({ seed = 1, map } = {}) {
     if (kill) {
       t.alive = false
       t.dead = RULES.respawn
+      t.spawn = farSpawn(t)
       t.stun = 0
       t.dash = 0
       t.weapon = ''
@@ -184,12 +211,13 @@ export function createSim({ seed = 1, map } = {}) {
     }
   }
 
-  function shoot(t, kind, ang, off = 0) {
+  function shoot(t, kind, ang, off = 0, perfect = false) {
     const s = SHOTS[kind]
+    const v = s.speed * (perfect ? 1.25 : 1)
     const reach = TANK_R + 9
     const x = t.x + Math.cos(ang) * reach - Math.sin(ang) * off
     const y = t.y + Math.sin(ang) * reach + Math.cos(ang) * off
-    sim.shots.push({ id: sim.nextId++, kind, owner: t.id, x, y, vx: Math.cos(ang) * s.speed, vy: Math.sin(ang) * s.speed, r: s.r, range: s.range, bounce: s.bounce, bonus: 0, trail: 0 })
+    sim.shots.push({ id: sim.nextId++, kind, owner: t.id, x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, r: s.r, range: s.range, bounce: s.bounce, bonus: perfect ? 1 : 0, rally: 0 })
   }
 
   function fire(t) {
@@ -217,13 +245,18 @@ export function createSim({ seed = 1, map } = {}) {
     t.cd = FIRE_CD
     t.recoil = 1.6
     t.reveal = 1
-    shoot(t, 'charged', t.dir)
-    knock(t, t.dir + Math.PI, 230)
-    emit('fire', { id: t.id, kind: 'charged', x: t.x + Math.cos(t.dir) * 34, y: t.y + Math.sin(t.dir) * 34, ang: t.dir })
+    const perfect = t.full <= PERFECT
+    if (perfect) t.stats.perfects += 1
+    shoot(t, 'charged', t.dir, 0, perfect)
+    knock(t, t.dir + Math.PI, perfect ? 120 : 230)
+    emit('fire', { id: t.id, kind: 'charged', perfect, x: t.x + Math.cos(t.dir) * 34, y: t.y + Math.sin(t.dir) * 34, ang: t.dir })
   }
 
   function superMove(t) {
     t.gauge = 0
+    t.dash = 0
+    t.fireBuf = 0
+    t.dashBuf = 0
     t.stats.supers += 1
     t.safe = Math.max(t.safe, 0.6)
     t.charge = 0
@@ -337,6 +370,7 @@ export function createSim({ seed = 1, map } = {}) {
     t.reveal = Math.max(0, t.reveal - DT)
     if (!t.alive) {
       t.dead -= DT
+      pickSpawn(t, inp)
       if (t.dead <= 0) respawn(t)
       return
     }
@@ -352,16 +386,17 @@ export function createSim({ seed = 1, map } = {}) {
     if (m > 1) { ix /= m; iy /= m }
     t.moving = m > 0.15
 
-    // 必殺技：能量滿時同時按開火與衝刺
-    if (!stunned && t.gauge >= 100 && t.fireBuf > 0 && t.dashBuf > 0) {
-      t.fireBuf = 0
-      t.dashBuf = 0
+    // 必殺技：能量滿時同時按開火與衝刺。先按到的那個鍵已經出招也沒關係，會直接取消成必殺技
+    t.ultT = chord(t, inp) ? BUFFER : Math.max(0, t.ultT - DT)
+    if (!stunned && t.gauge >= 100 && t.ultT > 0) {
+      t.ultT = 0
       superMove(t)
       return
     }
 
     // 蓄力時鎖住砲口，可以邊平移邊瞄準
-    if (t.moving && !t.charging && t.dash <= 0) t.dir = Math.round(Math.atan2(iy, ix) / (Math.PI / 4)) * (Math.PI / 4)
+    if (t.moving && !t.charging && t.dash <= 0) aim(t, Math.round(Math.atan2(iy, ix) / (Math.PI / 4)))
+    else t.aimT = 0
 
     if (!stunned && t.dashBuf > 0 && t.dashCd <= 0) {
       t.dashBuf = 0
@@ -387,7 +422,10 @@ export function createSim({ seed = 1, map } = {}) {
           t.charging = true
           const before = t.charge
           t.charge = Math.min(1, t.charge + DT / (CHARGE_TIME - CHARGE_DELAY))
-          if (before < 1 && t.charge >= 1) emit('charged', { id: t.id, x: t.x, y: t.y })
+          if (t.charge >= 1) {
+            t.full = before < 1 ? 0 : t.full + DT
+            if (before < 1) emit('charged', { id: t.id, x: t.x, y: t.y })
+          }
         }
       } else {
         if (t.charge >= 1) fireCharged(t)
@@ -427,10 +465,30 @@ export function createSim({ seed = 1, map } = {}) {
     t.hidden = cellXY(t.x, t.y) === '*' && t.reveal <= 0
   }
 
-  function respawn(t) {
+  // 從斜向放開成單一方向時稍等一下，手指沒有同時離開按鍵也能保住斜向瞄準
+  function aim(t, step) {
+    const now = Math.round(t.dir / (Math.PI / 4))
+    const turn = Math.abs(step - now) % 8
+    if (now % 2 !== 0 && (turn === 1 || turn === 7) && t.aimT < AIM_HOLD) { t.aimT += DT; return }
+    t.aimT = 0
+    t.dir = step * (Math.PI / 4)
+  }
+
+  function farSpawn(t) {
     const foe = sim.tanks[1 - t.id]
-    const far = (s) => hypot(s.x - foe.x, s.y - foe.y)
-    const s = [...level.spawns[t.id]].sort((a, b) => far(b) - far(a))[0]
+    const [a, b] = level.spawns[t.id]
+    return hypot(a.x - foe.x, a.y - foe.y) >= hypot(b.x - foe.x, b.y - foe.y) ? 0 : 1
+  }
+
+  // 等待重生時按上下選擇重生點，對手也看得到，可以互相猜
+  function pickSpawn(t, inp) {
+    if (Math.abs(inp.y || 0) < 0.4) return
+    const [a, b] = level.spawns[t.id]
+    t.spawn = (inp.y > 0) === (a.y < b.y) ? 0 : 1
+  }
+
+  function respawn(t) {
+    const s = level.spawns[t.id][t.spawn]
     Object.assign(t, { x: s.x, y: s.y, vx: 0, vy: 0, dir: t.id === 0 ? 0 : Math.PI, hearts: RULES.hearts, alive: true, safe: 1.6, stun: 0, dash: 0, dashCd: 0, cd: 0, charge: 0, charging: false, holdT: 0, shield: 0, fireBuf: 0, dashBuf: 0, reveal: 0 })
     emit('respawn', { id: t.id, x: t.x, y: t.y })
   }
@@ -556,12 +614,13 @@ export function createSim({ seed = 1, map } = {}) {
         s.owner = t.id
         s.range = 760
         s.bonus = Math.min(2, s.bonus + 1)
+        s.rally += 1
         s.bounce = 0
         t.stats.deflects += 1
         gain(t, 5)
         t.dashCd = Math.min(t.dashCd, 0.5)
         hitstop(0.09)
-        emit('deflect', { id: t.id, x: s.x, y: s.y, ang: back })
+        emit('deflect', { id: t.id, x: s.x, y: s.y, ang: back, n: s.rally })
         return undefined
       }
       if (d < TANK_R + s.r) {
@@ -676,6 +735,7 @@ export function createSim({ seed = 1, map } = {}) {
   function advance() {
     const over = sim.phase === 'over'
     tankContact()
+    for (const b of sim.bases) b.guard = Math.max(0, b.guard - DT)
 
     for (const s of sim.shots) if (!s.gone) stepShot(s)
     shotClash()
