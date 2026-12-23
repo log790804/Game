@@ -16,7 +16,7 @@ const { PI } = Math
 // 每招刀光：角度（面向右時）、半徑、寬度、高度、壓扁
 const SLASH = {
   jab1: [128, -24, 1.75, 0.55, 1.05, 0.9], jab2: [-122, 52, 1.75, 0.55, 1.05, 0.9], jab3: [172, -38, 2.05, 0.8, 1.0, 0.62],
-  upper: [-118, 112, 2.1, 0.8, 1.15, 1], smash: [140, -40, 2.35, 1.1, 1.05, 0.95], wave: [112, -28, 2.0, 0.7, 1.0, 1]
+  dashHit: [165, -45, 2.3, 0.95, 0.95, 0.5], upper: [-118, 112, 2.1, 0.8, 1.15, 1], smash: [140, -40, 2.35, 1.1, 1.05, 0.95], wave: [112, -28, 2.0, 0.7, 1.0, 1]
 }
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
@@ -85,6 +85,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let clock = 0
   let emitT = 0
   let sprung = 0
+  const doom = { t: 0, id: 0, by: 0 } // 致命一擊的特寫
   const guardHit = [0, 0]
   const hue = (id) => RAMP[id] ?? 'gold'
 
@@ -117,6 +118,43 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           m.impulse(4)
           break
         case 'land': fx.dust(e.x, e.y, 7, Math.min(1.3, e.v / 13)); m.land(); m.impulse(-Math.min(4, e.v * 0.26)); break
+        case 'dash':
+          fx.ring(e.x - e.dir * 0.3, e.y + 0.9, 1.3, c, { squash: 0.9, life: 0.22, thick: 3 })
+          if (e.air) fx.sparks(e.x, e.y + 0.9, 12, c, { angle: e.dir > 0 ? PI : 0, spread: 0.5, speed: 9, life: 0.25 })
+          else fx.dust(e.x - e.dir * 0.4, e.y, 9, 1.2)
+          m.impulse(-3)
+          break
+        case 'grabbed':
+          m.hit(0.05)
+          fx.star(e.x, e.y, 1, hue(e.by), { n: 8, life: 0.16 })
+          fx.ring(e.x, e.y, 1.3, hue(e.by), { life: 0.22, thick: 4 })
+          break
+        case 'throw': {
+          const by = hue(e.by)
+          if (e.aim === 'up') fx.pillar(e.x + e.facing * 0.7, e.y, 5, 1.2, PI / 2, by, 0.3)
+          else fx.slash(e.x, e.y + 1, { from: e.aim === 'down' ? 120 : 200, to: e.aim === 'down' ? -80 : -20, r: 2.1, width: 0.9, ramp: by, life: 0.28, facing: e.facing, squash: 0.8 })
+          if (e.aim === 'down') { fx.crack(e.x + e.facing * 0.7, e.y, 3, by); fx.dust(e.x + e.facing * 0.7, e.y, 14, 1.5) }
+          fx.text('摔！', e.x, e.y + 2.6, { size: 24, vy: 2, g: 2, bottom: '#ffb02a' })
+          stage.shake(0.35)
+          break
+        }
+        case 'throwBreak':
+          fx.star(e.x, e.y, 1.7, 'white', { n: 14, life: 0.26 })
+          fx.ring(e.x, e.y, 2.8, 'white', { life: 0.35 })
+          fx.sparks(e.x, e.y, 24, 'white', { speed: 13, life: 0.35 })
+          fx.text('掙脫！', e.x, e.y + 1.4, { size: 24, vy: 2, g: 2, top: '#ffffff', bottom: '#a8f0c0' })
+          stage.shake(0.35)
+          break
+        case 'fatal':
+          Object.assign(doom, { t: e.last ? 0.6 : 0.36, id: e.id, by: e.by })
+          fx.star(e.x, e.y, e.last ? 5 : 3.6, 'white', { n: 20, life: 0.3 })
+          for (let i = 0; i < 5; i += 1) fx.bolt(e.x, e.y, e.x + Math.cos(i * 1.26 + 0.4) * fx.R(3, 6), e.y + Math.sin(i * 1.26 + 0.4) * fx.R(2, 4), LIGHT[Math.max(0, e.by)], { w: 3, life: 0.3 })
+          stage.focus(e.x, e.y, e.last ? 0.5 : 0.3, e.last ? 0.5 : 0.66)
+          stage.flash(0.6, '#ffffff')
+          stage.shake(e.last ? 0.9 : 0.6)
+          stage.split(4)
+          world.cheer(1.2)
+          break
         case 'hang': fx.dust(e.x, e.y - 0.1, 5, 0.6); break
         case 'perchEnd': fx.sparks(e.x, e.y, 16, 'ice', { speed: 7 }); fx.ring(e.x, e.y, 1.4, 'ice', { squash: 0.35 }); break
         case 'downed': fx.dust(e.x, e.y, 10, 1.1); m.impulse(-4); stage.shake(0.12); break
@@ -392,7 +430,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const firing = casting && b2.t >= SUPER.beam.start
       beam.visible = firing
       // 被光束打中的人畫在光束前面，才看得清楚
-      fighters[0].body.mesh.renderOrder = firing ? 32.5 : 20
+      fighters[0].body.mesh.renderOrder = firing || (doom.t > 0 && doom.id === 0) ? 32.5 : 20
       orb.visible = casting
       if (casting) {
         const u = firing ? 1 : Math.min(1, b2.t / SUPER.beam.start)
@@ -411,13 +449,15 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         beam.material.uniforms.a.value = Math.min(1, u * 12) * Math.min(1, (1 - u) * 8)
       }
 
-      const act = sim.fighters.find((f) => ['super', 'superHit'].includes(f.state))
+      doom.t -= real
+      const slain = doom.t > 0 && !sim.fighters[doom.id].out ? sim.fighters[doom.id] : null
+      const act = sim.fighters.find((f) => ['super', 'superHit'].includes(f.state)) ?? slain
       const cu = cine.material.uniforms
       cu.a.value = Math.max(0, Math.min(1, cu.a.value + (act ? real * 9 : -real * 4)))
       cu.t.value = clock
       cine.visible = cu.a.value > 0.02
       cine.position.set(stage.cam.x, stage.cam.y, 0)
-      if (act) { colour(cine, act.id ? '#3f8dff' : '#ff4a3a'); cu.o.value.set((act.x - stage.cam.x) * 40, (act.y + 1 - stage.cam.y) * 40) }
+      if (act) { colour(cine, (act === slain ? doom.by : act.id) === 1 ? '#3f8dff' : '#ff4a3a'); cu.o.value.set((act.x - stage.cam.x) * 40, (act.y + 1 - stage.cam.y) * 40) }
 
       bombs.forEach((s, i) => {
         const b = sim.bombs[i]

@@ -40,12 +40,12 @@ const game = {
     ['power', '能量 100：派母艦進攻']
   ],
   tips: [
-    `一串爆炸炸到第 ${RULES.sendFrom} 架起，每多一架就送一顆彗星給對手。先把裝甲機打殘，再引爆旁邊的小飛機。`,
+    `一串爆炸炸到第 ${RULES.sendFrom} 架，就開始送彗星給對手；炸到第 ${RULES.meteorAt} 架，再送一顆巨型隕石。先把裝甲機打殘，再引爆旁邊的小飛機。`,
     '對手送來的彗星，捲進你的連環爆炸或用翻滾撞上，就會更快地飛回去。',
-    '翻滾成功彈回子彈，冷卻會縮短，可以連續翻滾。',
-    '母艦在 15 秒內被打爆，會掉頭去攻擊原本的主人。',
+    '快被打中的瞬間才翻滾，就是完美翻滾：清掉周圍子彈，還會化成彗星飛向對手。',
+    '母艦在 15 秒內被打爆，會掉頭去攻擊原本的主人。在它旁邊引爆敵機，傷害更高。',
     '中央軌道的補給機兩邊都打得到，最後一擊的人拿走補給。',
-    `${RULES.seconds} 秒後進入驟死戰：雙方只剩一點生命，彗星越下越密。`
+    `${RULES.seconds} 秒後進入驟死戰：血量領先的人剩兩點，另一人剩一點，彗星越下越密。`
   ],
   createSim,
   // 電腦閃得比人準，所以降低實力，讓第一次玩的人也打得贏
@@ -69,6 +69,7 @@ const game = {
         { label: '最長連鎖', a: a.maxChain, b: b.maxChain },
         { label: '送出攻擊', a: a.sent, b: b.sent },
         { label: '彈回彗星', a: a.back, b: b.back },
+        { label: '完美翻滾', a: a.perfect, b: b.perfect },
         { label: '擊破母艦', a: a.bosses, b: b.bosses }
       ]
     }
@@ -79,10 +80,14 @@ const game = {
       case 'shot': sounds.shot(e.id); break
       case 'spark': sounds.spark(); break
       case 'boom':
-        sounds.boom(e.n, e.kind === 'boss' ? 1 : e.kind === 'heavy' ? 0.6 : 0.1)
+        sounds.boom(e.n, e.kind === 'boss' ? 1 : e.kind === 'meteor' ? 0.8 : e.kind === 'heavy' ? 0.6 : 0.1)
         if (e.n >= 4) combo(e.id, e.n, '連鎖')
         break
-      case 'send': if (e.kind !== 'bolt') sounds.send(); break
+      case 'send':
+        if (e.kind === 'meteor') { sounds.meteor(); rumble(e.id, 0.5, 200) } else if (e.kind !== 'bolt') sounds.send()
+        break
+      case 'perfect': sounds.perfect(); rumble(e.id, 0.7, 120); break
+      case 'counter': sounds.counter(); break
       case 'roll': sounds.roll(); break
       case 'reflect': sounds.reflect(); rumble(e.id, 0.3, 60); break
       case 'graze': sounds.graze(); break
@@ -124,6 +129,7 @@ const game = {
 .brawl.g02 .stage .plate .gauge { width: 100%; }
 .brawl.g02 .stage .gauge::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 0.35cqh; background: var(--ink); }
 .brawl.g02 .stage .gauge.full::after { display: none; }
+.brawl.g02 .stage .plate .lives { justify-content: center; }
 .brawl.g02 .note { font-size: 2.5cqh; white-space: nowrap; }
 .brawl.g02 .stage .combo { top: 14cqh; }
 .brawl.g02 .stage .combo-1 { left: 13%; }

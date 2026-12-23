@@ -10,7 +10,7 @@ import { FIELD, HALF, OFFSET, ROLL, BEAM, BOSS, RULES } from '../sim'
 const RAMP = ['fire', 'ice']
 const TINT = ['#ff5a4a', '#4aa8ff']
 const SMOKE = [['#8a6a94', '#664c7c', '#473460', '#302246'], ['#6a80a8', '#4a5f8a', '#33446c', '#22304f']]
-const BOOM = { grunt: 0.62, comet: 0.6, raider: 0.9, drone: 0.95, heavy: 1.3, boss: 2.8 }
+const BOOM = { grunt: 0.62, comet: 0.6, raider: 0.9, drone: 0.95, heavy: 1.3, meteor: 1.8, boss: 2.8 }
 export const ITEM_NAMES = { power: '火力提升', missile: '追蹤飛彈', shield: '護盾', energy: '能量' }
 // 母艦缺口位置，與 g02_air.py 的 wreck 相同
 const WRECK = [[[0.32, 0.35], [-0.75, 0.4], [0.85, -0.05]], [[0.7, 0.6], [-0.5, -0.75], [-0.25, 0.35]]]
@@ -135,6 +135,25 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         fx.glow(x, y, 1.3, RAMP[i], { life: 0.2 })
         stage.split(1)
         break
+      case 'perfect':
+        fx.star(x, y, 1.9, RAMP[i], { n: 14, life: 0.26 })
+        fx.ring(x, y, 1.9, 'white', { life: 0.4, thick: 7 })
+        fx.ring(x, y, 2.5, RAMP[i], { life: 0.5, thick: 4, delay: 0.05 })
+        fx.glow(x, y, 2.6, RAMP[i], { life: 0.35 })
+        fx.sparks(x, y, 22, RAMP[i], { speed: 13, g: 0, life: 0.4 })
+        fx.text('完美翻滾！', Math.max(X(i, -1.9), Math.min(X(i, 1.9), x)), y + 1, { size: 18, vy: 1.6, g: 1, life: 1, ...(i ? { top: '#f4feff', bottom: '#5ab8ff' } : {}) })
+        jolt(i, 0.3)
+        break
+      case 'counter':
+        fx.text('反擊！', Math.max(X(i, -2.2), Math.min(X(i, 2.2), x)), Math.min(7.6, y + 0.7), { size: 20, vy: 1.6, g: 1, life: 1, top: '#ffffff', bottom: '#8dff9a', ink: '#0f3a2a' })
+        fx.ring(x, y, 1.8, 'leaf', { life: 0.4, thick: 6 })
+        break
+      case 'send':
+        if (e.kind !== 'meteor') break
+        say(i, '隕石 發射！', 5.2, { size: 22, life: 1.2 })
+        fx.glow(x, y, 2.6, RAMP[i], { life: 0.4 })
+        fx.ring(x, y, 2.6, RAMP[i], { life: 0.5, thick: 8 })
+        break
       case 'roll': fx.ring(x, y, 1, RAMP[i], { life: 0.3, thick: 3 }); break
       case 'hurt':
         hurtFlash[i] = 1
@@ -238,6 +257,14 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const x = X(i, ex)
         const y = Y(i, ey)
         const by = 1 - i
+        // 巨型隕石：大火球拖著碎屑，受擊時轉亮並顯示剩餘耐久
+        if (e.kind === 'meteor') {
+          under.add(TYPE.comet, e.hurt > 0 ? HUE.gold : by, x, y + 0.75, 62, 124, e.id % 50, Math.atan2(e.vx, e.v))
+          stage.light(x, y, TINT[by], 3, 0.9)
+          if (puff) fx.dot({ x: x + R(-0.5, 0.5), y: y + R(0.3, 1), vx: R(-0.8, 0.8), vy: R(1, 3), life: R(0.3, 0.6), size: R(3, 6), ramp: RAMP[by] })
+          if (e.hp < e.max) over.add(TYPE.bar, HUE.gold, x, y - 0.85, 40, 5, e.hp / e.max)
+          continue
+        }
         if (e.kind === 'comet') {
           const k = 24 + Math.min(e.gen, 3) * 4
           under.add(TYPE.comet, by, x, y + 0.28, k, k * 2.1, e.id % 50, Math.atan2(e.vx, e.v))
@@ -337,10 +364,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const x1 = X(o.to, o.x1)
       const x = x0 + (x1 - x0) * u
       const y = o.y0 + (FIELD.h - 0.1 - o.y0) * u + Math.sin(k * PI) * (o.kind === 'bolt' ? 0.4 : 1.1) * (o.y0 < 7 ? 1 : 0.2)
-      const size = o.kind === 'boss' ? 90 : o.kind === 'bolt' ? 20 : 32 + o.gen * 6
+      const size = o.kind === 'boss' ? 90 : o.kind === 'meteor' ? 64 : o.kind === 'bolt' ? 20 : 32 + o.gen * 6
       over.add(TYPE.orb, o.from, x, Math.min(y, FIELD.h - 0.1), size)
       if (puff) fx.dot({ x, y: Math.min(y, FIELD.h - 0.1), vx: R(-0.5, 0.5), vy: R(-0.5, 0.5), life: 0.3, size: o.kind === 'bolt' ? 3 : 5, ramp: RAMP[o.from] })
-      if (k > 0.35 && o.kind !== 'bolt') over.add(TYPE.warn, o.from, x1, FIELD.h - 0.3, o.kind === 'boss' ? 40 : 15, o.kind === 'boss' ? 30 : 13)
+      if (k > 0.35 && o.kind !== 'bolt') over.add(TYPE.warn, o.from, x1, FIELD.h - 0.3, o.kind === 'boss' ? 40 : o.kind === 'meteor' ? 30 : 15, o.kind === 'boss' ? 30 : o.kind === 'meteor' ? 24 : 13)
     }
 
     const s = sim.supply

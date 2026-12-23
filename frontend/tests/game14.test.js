@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { at, cellX, createSim, D, depth, eachCell, floating, neighbors, RULES, STONE, trace } from '../src/games/game14/sim.js'
+import { at, cellX, createSim, D, depth, eachCell, floating, MODES, neighbors, preview, RAINBOW, RULES, settle, STONE, trace } from '../src/games/game14/sim.js'
 import { createBot } from '../src/games/game14/bot.js'
 import { DT, noInput } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
@@ -112,7 +112,7 @@ test('沒抵銷的石頭會落下，旁邊破裂時石頭一起碎', () => {
     const t = trace(b, a)
     if (t.cell && neighbors(b, ...t.cell).some(([r, c]) => at(b, r, c)?.color === 0)) { b.angle = a; break }
   }
-  run(sim, 1, noInput(), press(FIRE))
+  run(sim, 3, noInput(), press(FIRE))
   let left = 0
   eachCell(b, (c) => { if (c.color === STONE) left += 1 })
   assert.ok(left < stones, `剩 ${left}`)
@@ -203,4 +203,80 @@ test('電腦對戰都能分出勝負，場地不留懸空泡泡，且結果可�
   }
   for (let s = 1; s <= 6; s += 1) match(s)
   assert.deepEqual(match(3), match(3))
+})
+
+test('彩虹泡泡會變成能湊出最多顆的顏色', () => {
+  const sim = ready()
+  const b = layout(sim, 0, ['00011...'])
+  assert.equal(settle(b, 1, 2, RAINBOW), 0)
+  b.current = RAINBOW
+  b.angle = 0
+  const { cell } = trace(b, 0)
+  const want = preview(b, cell, RAINBOW)
+  const pop = run(sim, 1.5, press(FIRE)).find((e) => e.type === 'pop')
+  assert.ok(want.size >= 2)
+  assert.ok([...want].every((id) => pop.cells.some((c) => c.id === id)))
+})
+
+test('連續消除三次得到一顆彩虹泡泡', () => {
+  const sim = ready()
+  const b = layout(sim, 0, ['11100111'])
+  b.combo = 2
+  b.current = 0
+  b.next = 1
+  b.angle = 0
+  const events = run(sim, 1.5, press(FIRE))
+  assert.ok(events.some((e) => e.type === 'rainbow'))
+  assert.ok([b.current, b.next].includes(RAINBOW))
+})
+
+test('能量過半時震地：碎掉自己的石頭、擋下來襲，不動用龍息', () => {
+  const sim = ready()
+  const b = layout(sim, 0, ['01234012', 'sssss..'])
+  b.gauge = 60
+  sim.attack(sim.boards[1], 6, 0, 5)
+  const events = run(sim, 0.1, press(BREATH))
+  assert.ok(events.some((e) => e.type === 'quake'))
+  assert.equal(count(b), 8)
+  assert.equal(b.pending.reduce((n, p) => n + p.n, 0), 6 - RULES.quakeBlock)
+  assert.equal(b.gauge, 60 - RULES.quakeCost)
+})
+
+test('沒有石頭可震時不浪費能量', () => {
+  const sim = ready()
+  const b = layout(sim, 0, ['01234012'])
+  b.gauge = 60
+  const events = run(sim, 0.1, press(BREATH))
+  assert.ok(events.some((e) => e.type === 'dud'))
+  assert.equal(b.gauge, 60)
+})
+
+test('反彈消除多送一顆石頭', () => {
+  const power = (angle) => {
+    const sim = ready()
+    const b = layout(sim, 0, ['00000000', '0000000'])
+    b.current = 0
+    b.angle = angle
+    const events = run(sim, 3, press(FIRE))
+    return [events.some((e) => e.type === 'bank'), b.stats.sent + b.stats.cancelled]
+  }
+  const [flat, a] = power(0)
+  const [banked, c] = power(1.1)
+  assert.equal(flat, false)
+  assert.equal(banked, true)
+  assert.ok(c > a, `${c} > ${a}`)
+})
+
+test('第一回合是經典，之後的場地規則不重複', () => {
+  const sim = createSim({ seed: 5 })
+  sim.ready = 0
+  const names = [sim.mode.name]
+  for (let i = 0; i < 40000 && sim.phase !== 'over'; i += 1) {
+    if (sim.between <= 0 && sim.boards[sim.round % 2].rows.length < 12) sim.attack(sim.boards[1 - (sim.round % 2)], 10, 0, 5)
+    sim.step([noInput(), noInput()])
+    if (sim.events.splice(0).some((e) => e.type === 'roundStart' && e.n > 1)) names.push(sim.mode.name)
+  }
+  assert.equal(names[0], MODES.classic.name)
+  assert.ok(names.length > 2, names.join())
+  assert.equal(new Set(names).size, names.length)
 })

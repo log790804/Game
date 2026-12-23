@@ -3,6 +3,8 @@ import { RULES, ITEMS } from '../sim.js'
 import { KARTS, TIERS, ITEM_COLORS, icon, word, pixels, TEXT_SCALE } from './look.js'
 import { gapS } from '../track.js'
 
+const KEY = ['G', '/']
+
 const INK = '#120a24'
 const NAMES = Object.keys(ITEMS)
 
@@ -18,6 +20,16 @@ export function createHud() {
 
   const text = (t, x, y, color, size = 14, align = 0.5) => { const w = word(t, color, size); g.drawImage(w.c, Math.round(x - w.w * align), Math.round(y - w.h / 2), w.w, w.h); return w.w }
   const box = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)) }
+
+  const clamp01 = (v) => Math.max(0, Math.min(1, v))
+  // 時機條：由右往左縮短，縮到亮色區內就是正確時機
+  const bar = (cx, y, w, v, zone, color) => {
+    const x = cx - w / 2
+    box(INK, x - 2, y - 2, w + 4, 11)
+    box('#3a2a5a', x, y, w, 7)
+    box('#2f8a5c', x, y, w * zone, 7)
+    box(color, x + clamp01(v) * w - 2, y - 3, 5, 13)
+  }
 
   // 小地圖只在換賽道時重畫
   function drawMap(track) {
@@ -95,6 +107,14 @@ export function createHud() {
     text(`${Math.min(RULES.laps, k.lap + 1)}/${RULES.laps} 圈`, tx, H - 40, '#fff4e0', 18, i ? 1 : 0)
     const speed = Math.round(Math.abs(k.v) * 4)
     text(`${speed} km/h`, tx, H - 19, rush ? '#ffc83a' : '#c8b8e8', 13, i ? 1 : 0)
+    const blink = Math.floor(time * 8) % 2
+    // 與對手的距離；最後一段改成倒數終點
+    const gap = k.total - sim.karts[1 - i].total
+    const togo = RULES.laps * sim.track.len - k.total
+    if (sim.finalLap && togo < RULES.sprint) text(`終點 ${Math.max(0, Math.ceil(togo))} 公尺`, tx, H - 62, blink ? '#ffffff' : '#ffc83a', 17, i ? 1 : 0)
+    else if (Math.abs(gap) > 2 && k.spin <= 0) text(`${gap > 0 ? '領先' : '落後'} ${Math.round(Math.abs(gap))} 公尺`, tx, H - 60, gap > 0 ? '#5affa8' : '#ff9a7a', 13, i ? 1 : 0)
+    // 連甩還剩多少時間可以接
+    if (k.chain && !k.drift) { const left = tx + (i ? -64 : 0); box(INK, left - 2, H - 88, 68, 7); box(TIERS[Math.min(3, k.chain)], left, H - 86, (k.chainT / 2.4) * 64, 3) }
     // 甩尾集氣
     if (k.drift) {
       const full = RULES.tiers[2]
@@ -107,11 +127,21 @@ export function createHud() {
       for (const t of RULES.tiers.slice(0, 2)) box(INK, left + (t / full) * bw, by2, 1, 5)
     }
     // 警告：追蹤甲蟲、互換、逆向
-    const blink = Math.floor(time * 8) % 2
     const near = sim.beetles.filter((b) => b.target === i).map((b) => gapS(sim.track, b.s, k.s)).filter((v) => v > -2).sort((a, b) => a - b)[0]
     if (near !== undefined) {
       g.drawImage(icon('beetle'), Math.round(cx - 25), H * 0.6 - (blink ? 4 : 0), 50, 50)
-      text(`甲蟲 ${Math.max(0, Math.round(near))} 公尺`, cx, H * 0.6 + 58, blink ? '#ff5a5a' : '#ffe27a', 16)
+      // 依接近速度算出剩下幾秒，提示在對的時間小跳
+      const left = (near - 2) / Math.max(6, 48 - k.v)
+      const now = left < 0.3 && !k.ramped
+      if (now) text(`跳！按 ${KEY[i]}`, cx, H * 0.6 + 60, blink ? '#ffffff' : '#ffc83a', 26)
+      else text(`甲蟲 ${Math.max(0, Math.round(near))} 公尺`, cx, H * 0.6 + 58, blink ? '#ff5a5a' : '#ffe27a', 16)
+      bar(cx, H * 0.6 + 80, 100, clamp01(left / 1.6), 0.19, now ? '#ffc83a' : '#d86aff')
+    }
+    // 打滑：指針進入綠色區就按甩尾回正
+    if (k.spin > 0 && !k.fumble) {
+      const now = k.spin <= RULES.recover && !k.air
+      text(now ? `按 ${KEY[i]} 回正！` : '準備回正…', cx, H * 0.75, now ? '#5affa8' : '#c8b8e8', now ? 24 : 16)
+      bar(cx, H * 0.75 + 22, 100, k.spin / RULES.spin, RULES.recover / RULES.spin, now ? '#5affa8' : '#fff4e0')
     }
     if (sim.swap && blink) text('即將互換位置！', cx, H * 0.42, '#5affa8', 18)
     if (k.wrong > 0.6 && blink) text('方向錯了！', cx, H * 0.45, '#ff5a5a', 20)
@@ -126,7 +156,7 @@ export function createHud() {
       if (i > 1) return
       const mine = floats.filter((f) => f.i === i)
       if (mine.length > 1) floats.splice(floats.indexOf(mine[0]), 1)
-      mine.forEach((f) => { f.row += 1 })
+      mine.forEach((f) => { f.row = 1 })
       floats.push({ i, t, color, size, mark, row: 0, life: ms / 1000, max: ms / 1000 })
     },
     // 中招橫幅：從外側滑入，附上道具圖示
@@ -149,7 +179,7 @@ export function createHud() {
         f.life -= dt
         if (f.life <= 0) { floats.splice(j, 1); continue }
         const pop = Math.max(0, f.life - f.max + 0.12) * 60
-        const y = H * 0.4 - f.row * 28 + pop
+        const y = H * 0.44 - f.row * 28 + pop
         const w = text(f.t, hw * (f.i + 0.5) + (f.mark ? 17 : 0), y, f.color, f.size)
         if (f.mark) g.drawImage(icon(f.mark), Math.round(hw * (f.i + 0.5) - w / 2 - 17), Math.round(y - 17), 32, 32)
       }
@@ -173,6 +203,11 @@ export function createHud() {
         text(b.t, left + 56, y + 25, b.color, 25, 0)
       })
       box(INK, hw - 2, 0, 4, H)
+      // 貼身對決時中線竄過電光
+      if (live && sim.duel) {
+        const f = calm ? 0 : Math.floor(time * 20)
+        for (let y = 0; y < H; y += 6) { const o = ((y * 13 + f * 29) % 7) - 3; box(KARTS[(y / 6 + f) % 2 | 0].main, hw - 4 + o, y, 8, 6); box('#fff6c8', hw - 1 + o, y, 3, 6) }
+      }
       if (live) {
         const mx = Math.round(hw - map.w / 2)
         const my = H - map.h - 6

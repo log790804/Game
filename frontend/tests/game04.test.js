@@ -134,9 +134,9 @@ test('追蹤甲蟲追得上前方對手，香蕉皮可以擋掉它', () => {
     const b = put(sim, 1, 100, 2, 20)
     a.item = 'beetle'
     useItem(sim, a)
-    if (peel) sim.peels.push({ ...place(sim.track, 92, 1.3), owner: 1, age: 1 }, { ...place(sim.track, 92, 0), owner: 1, age: 1 }, { ...place(sim.track, 92, 2.6), owner: 1, age: 1 })
+    if (peel) for (let d = -8; d <= 8; d += 1.6) sim.peels.push({ ...place(sim.track, 92, d), owner: 1, age: 1 })
     a.v = 0
-    return run(sim, 3.5, key({ brake: true }), createBot(1, { level: 0.2 })).some((e) => e.type === 'hit' && e.id === 1 && e.kind === 'beetle') && !!b
+    return run(sim, 3.5, key({ brake: true }), createBot(1, { level: 0 })).some((e) => e.type === 'hit' && e.id === 1 && e.kind === 'beetle') && !!b
   }
   assert.ok(fire(false))
   assert.ok(!fire(true))
@@ -253,4 +253,82 @@ test('跳台與斷崖真的會騰空：車子離地好幾公尺', () => {
   const t = buildTrack(0)
   assert.ok(peak(t.jumps[0].s - 6) > 5.5)
   assert.ok(peak(t.ramps[0].s - 6) > 2.5)
+})
+
+test('被打中前一瞬間小跳可以完美閃避並加速，亂跳或太早跳沒有用', () => {
+  const jump = (wait, spam) => {
+    const sim = ready()
+    const k = put(sim, 0, 60, 0, 27)
+    if (spam) k.hopT = 0.3
+    run(sim, DT, key({ driftPress: true }))
+    run(sim, wait)
+    const got = hit(sim, k, 1, 'beetle')
+    return { got, k, events: sim.events.splice(0) }
+  }
+  const good = jump(0.05)
+  assert.ok(!good.got && good.k.spin === 0 && good.k.boost > 0 && good.k.gauge >= 20)
+  assert.ok(good.events.some((e) => e.type === 'dodge'))
+  assert.ok(jump(0.4).got, '跳太早')
+  assert.ok(jump(0.05, true).got, '連續亂跳')
+})
+
+test('踩到香蕉皮的瞬間小跳也能閃掉', () => {
+  const pass = (hop) => {
+    const sim = ready()
+    put(sim, 0, 60, 0, 27)
+    sim.peels.push({ ...place(sim.track, 65, 0), owner: 1, age: 1 })
+    return run(sim, 0.5, key({ driftPress: hop })).filter((e) => e.id === 0).map((e) => e.type)
+  }
+  assert.ok(pass(false).includes('hit'))
+  assert.ok(pass(true).includes('dodge') && !pass(true).includes('hit'))
+})
+
+test('打滑時抓準時機按甩尾會立刻回正，太早按就要等它轉完', () => {
+  const press = (left) => {
+    const sim = ready()
+    const k = put(sim, 0, 60, 0, 27)
+    hit(sim, k, 1, 'peel')
+    while (k.spin > left) sim.step([none(), none()])
+    run(sim, DT, key({ driftPress: true }))
+    const quick = k.spin <= 0
+    // 太早按之後再按也無效
+    while (k.spin > 0.2) sim.step([none(), none()])
+    run(sim, DT, key({ driftPress: true }))
+    return [quick, k.spin <= 0]
+  }
+  assert.deepEqual(press(0.3), [true, true])
+  assert.deepEqual(press(0.8), [false, false])
+})
+
+test('連續甩尾會接成連甩，加速越來越久；被打中就中斷', () => {
+  const sim = ready()
+  const k = put(sim, 0, 60, 0, 27)
+  const drift = () => {
+    Object.assign(k, { drift: 1, charge: 1, tier: 1, v: 27 })
+    return run(sim, DT * 2).find((e) => e.type === 'boost').seconds
+  }
+  const [a, b, c] = [drift(), drift(), drift()]
+  assert.ok(c > b && b > a)
+  k.inv = 0
+  hit(sim, k, 1, 'peel')
+  assert.equal(k.chain, 0)
+})
+
+test('落後越多追得越快，兩人靠近時雙方能量都會漲', () => {
+  const gained = (gap) => {
+    const sim = ready()
+    put(sim, 0, 300, 3, 29)
+    const b = put(sim, 1, 300 - gap, -3, 29)
+    b.seg = sim.karts[0].seg
+    const from = b.total
+    run(sim, 1.5)
+    return b.total - from
+  }
+  assert.ok(gained(150) > gained(60) && gained(60) > gained(5))
+  const sim = ready()
+  sim.elapsed = 7
+  put(sim, 0, 300, 3, 20)
+  put(sim, 1, 294, -3, 20)
+  assert.ok(run(sim, 1).some((e) => e.type === 'duel' && e.on))
+  assert.ok(sim.karts.every((k) => k.gauge > 2))
 })

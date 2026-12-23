@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSim, attackOf, fits, heightOf, landing, pendingOf, COLS, ROWS, RULES, SKILLS, TYPES } from '../src/games/game10/sim.js'
+import { createSim, attackOf, fits, heightOf, landing, pendingOf, COLS, ROWS, QUESTS, RULES, SKILLS, TYPES } from '../src/games/game10/sim.js'
 import { createBot } from '../src/games/game10/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 import { DT } from '../src/shared/arcade/core.js'
@@ -202,12 +202,12 @@ test('絕招飛行中消行會打回去，用自己的絕招可抵銷', () => {
     return sim
   }
   let sim = cast()
-  run(sim, 1.3)
+  run(sim, RULES.flight + 0.1)
   assert.ok(sim.sides[1].fog > 0)
   sim = cast()
   tetris(sim, 1)
   assert.equal(sim.shots[0].to, 0)
-  run(sim, 1.3)
+  run(sim, RULES.flight + 0.1)
   assert.ok(sim.sides[0].fog > 0)
   assert.equal(sim.sides[1].fog, 0)
   sim = cast()
@@ -223,7 +223,7 @@ test('每種絕招都有效果', () => {
     const [a, b] = sim.sides
     fill(a, 6, 0)
     Object.assign(a, { gauge: 100, skill })
-    run(sim, 1.3, { skillPress: true })
+    run(sim, RULES.flight + 0.1, { skillPress: true })
     assert.equal(a.gauge, 0)
     if (skill === 'quake') assert.equal(heightOf(a), 2)
     else if (skill === 'junk') assert.ok(b.queue.slice(0, 4).every((t) => 'SZ'.includes(t)))
@@ -276,4 +276,70 @@ test('電腦對戰一定會分出勝負，過程中方塊不重疊', () => {
     }
     assert.equal(sim.phase, 'over', `seed ${seed} 沒有結束`)
   }
+})
+
+// 讓某一邊直接消掉 rows 行
+const wipe = (sim, id, rows) => { const s = sim.sides[id]; s.board.forEach((r) => r.fill(null)); fill(s, rows, 9); s.board[ROWS - 6][0] = 'J'; give(s, 'I', 7, 1); return run(sim, 0, ...(id ? [{}, { dropPress: true }] : [{ dropPress: true }])) }
+
+test('只消一行也能擋掉一行垃圾，但不會送出', () => {
+  const sim = ready()
+  const [a, b] = sim.sides
+  a.incoming.push({ n: 2, t: 1, hole: 0 })
+  wipe(sim, 0, 1)
+  assert.equal(pendingOf(a), 1)
+  assert.equal(pendingOf(b), 0)
+})
+
+test('消行動畫期間點按左右不會被吃掉', () => {
+  const sim = ready()
+  const s = sim.sides[0]
+  wipe(sim, 0, 1)
+  s.queue[0] = 'O'
+  run(sim, 0.02, { leftPress: true })
+  run(sim, 0.02, { leftPress: true })
+  run(sim, 0.3)
+  assert.equal(s.piece.type, 'O')
+  assert.equal(s.piece.x, 2)
+})
+
+test('絕招每來回一次，就要多消一行才能再打回去', () => {
+  const sim = ready()
+  Object.assign(sim.sides[0], { gauge: 100, skill: 'fog' })
+  run(sim, 0, { skillPress: true })
+  wipe(sim, 1, 1)
+  assert.deepEqual([sim.shots[0].to, sim.shots[0].need], [0, 2])
+  wipe(sim, 0, 1)
+  assert.deepEqual([sim.shots[0].to, sim.shots[0].need], [0, 1])
+  run(sim, 0.3)
+  wipe(sim, 0, 1)
+  assert.deepEqual([sim.shots[0].to, sim.shots[0].need], [1, 3])
+})
+
+test('爭奪任務：先完成的人送出垃圾並補能量，時間到就消失', () => {
+  const start = (kind) => {
+    const sim = ready()
+    sim.quest = { kind, ...QUESTS[kind], t: RULES.questTime, got: [0, 0] }
+    return sim
+  }
+  const sim = start('lines')
+  const ev = wipe(sim, 0, 4)
+  assert.ok(ev.some((e) => e.type === 'questWin' && e.id === 0))
+  assert.equal(pendingOf(sim.sides[1]), 4 + RULES.questSend)
+  assert.equal(sim.quest, null)
+  const single = start('multi')
+  wipe(single, 0, 1)
+  assert.ok(single.quest)
+  single.quest.t = 0.01
+  assert.ok(run(single, 0.05).some((e) => e.type === 'questEnd'))
+})
+
+test('連消任務中斷後重新計算', () => {
+  const sim = ready()
+  sim.quest = { kind: 'combo', ...QUESTS.combo, t: RULES.questTime, got: [0, 0] }
+  wipe(sim, 0, 1)
+  assert.equal(sim.quest.got[0], 1)
+  run(sim, 0.3)
+  give(sim.sides[0], 'O', 0)
+  run(sim, 0, { dropPress: true })
+  assert.equal(sim.quest.got[0], 0)
 })

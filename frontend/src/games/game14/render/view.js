@@ -4,7 +4,7 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createSway } from '@/shared/pixel/swing'
 import { assetUrl } from '@/utils/assetUrl'
-import { cellX, cellY, D, eachCell, RULES, STONE, trace } from '../sim'
+import { cellX, cellY, D, eachCell, floating, preview, RAINBOW, RULES, settle, STONE, trace } from '../sim'
 import { COLORS, createAtlas, STONE_RAMP } from './art'
 import ember from './d1.json'
 import frost from './d2.json'
@@ -79,7 +79,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       dots: Array.from({ length: 30 }, () => make(8, false).frame('dot')),
       ghost: make(8),
       splats: Array.from({ length: 5 }, (_, i) => make(30, false).frame('splat').at(cx + [-1.7, 1.5, -0.2, -1.4, 1.7][i], [5.2, 6.4, 4.2, 7.6, 3.6][i])),
-      shots: new Map(),
+      shots: new Map(), aim: { key: '', pop: new Set(), fall: new Set() },
       stones: Array.from({ length: 20 }, () => make(16, false).frame('mini'))
     }
     s.glow.position.set(cx, 4.95, 0)
@@ -123,6 +123,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     ghosts = []
     flying = []
   }
+  // 目前瞄準會破裂與會掉落的泡泡；落點沒變就沿用
+  function aimAt(s, b, cell) {
+    const key = cell ? `${cell}|${b.current}|${s.cells.size}|${b.parity}|${b.shots.length}` : ''
+    if (key === s.aim.key) return s.aim
+    const pop = cell ? preview(b, cell, b.current) : new Set()
+    const gone = new Set()
+    if (pop.size) eachCell(b, (c, r, i) => { if (pop.has(c.id)) gone.add(r * 100 + i) })
+    const fall = new Set(gone.size ? floating(b, gone).map(([r, c]) => b.rows[r][c].id) : [])
+    s.aim = { key, pop, fall, color: cell ? settle(b, ...cell, b.current) : 0 }
+    return s.aim
+  }
   function release(v) { bubbles.put(v.spr); if (v.mark) marks.put(v.mark) }
   function send(e, team) {
     const to = { x: meterX(1 - e.id), y: 1.4 }
@@ -148,6 +159,20 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           fx.sparks(e.x + Math.sin(e.angle) * 0.7, e.y + Math.cos(e.angle) * 0.7, e.fire ? 40 : 7, e.fire ? 'fire' : rampOf(e.color), { angle: Math.PI / 2 - e.angle, spread: 0.5, speed: e.fire ? 16 : 8, life: 0.25 })
           if (e.fire) { stage.shake(0.4); fx.glow(e.x, e.y, 3, 'fire', { life: 0.5, light: 1.2 }); fx.ring(e.x, e.y, 2, 'fire', { life: 0.4 }) }
           break
+        case 'bank': fx.text('反彈 +1', e.x, e.y + 0.9, { size: 20, life: 0.9 }); fx.star(e.x, e.y, 0.9, 'gold', { n: 10 }); break
+        case 'rainbow': fx.ring(s.cx, 0.6, 1.3, 'gold', { life: 0.4 }); ['fire', 'gold', 'ice', 'violet'].forEach((ramp) => fx.sparks(s.cx - (e.id ? 1 : -1) * 1.25, 0.42, 7, ramp, { speed: 6, life: 0.5 })); break
+        case 'quake':
+          s.hop.push(9)
+          s.lean.push(e.id ? 6 : -6)
+          s.cheer = 0.6
+          ripple(s, s.cx, 1.5, 6)
+          for (const v of s.cells.values()) v.vy += R(3, 6)
+          for (let i = 0; i < 9; i += 1) fx.puff(LEFT(e.id) + (i + 0.4) * D * 0.92, 0.2, 0.3, 'dust', { vy: R(1, 3) })
+          fx.ring(s.cx, 0.6, 2.8, TEAM[e.id], { life: 0.45, thick: 6 })
+          fx.glow(s.cx, 0.8, 3, TEAM[e.id], { life: 0.4, light: 1 })
+          stage.shake(0.4)
+          break
+        case 'save': s.cheer = 1.2; fx.ring(s.cx, 4, 3.2, 'gold', { life: 0.5, thick: 6 }); fx.sparks(s.cx, 4, 40, 'gold', { speed: 11, life: 0.7 }); fx.text('逆轉！', s.cx, 4, { size: 30, life: 1.2 }); break
         case 'swap': s.hop.push(1.8); fx.ring(s.cx, RULES.muzzleY, 0.5, 'white', { life: 0.18, thick: 3 }); break
         case 'bounce': fx.sparks(e.x, e.y, 5, 'white', { speed: 5, life: 0.2 }); break
         case 'stick':
@@ -218,6 +243,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const sgn = id ? 1 : -1
         const shake = s.wobble && b.warned ? Math.round(Math.sin(clock * 60)) / 40 : 0
         // ---- 泡泡：每顆都有彈簧位移 ----
+        const path = live && b.ice <= 0 ? trace(b, b.angle, sim.orb) : null
+        const inked = b.ink > 0
+        const aim = aimAt(s, b, inked || b.reload > 0.12 ? null : path?.cell)
+        const beat = 0.5 + Math.sin(clock * 9) * 0.5
         const seen = new Set()
         eachCell(b, (cell, r, c) => {
           seen.add(cell.id)
@@ -244,7 +273,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           }
           v.spr.at(v.x + v.ox + shake, v.y + v.oy + up)
           v.mark?.at(v.x + v.ox + shake + 0.2, v.y + v.oy - 0.2)
-          if (cell.item) v.spr.flash('#ffffff', 0.12 + Math.sin(clock * 6 + cell.id) * 0.12)
+          // 會破的亮白、會跟著掉的泛金，讓玩家發射前就看得到結果
+          if (aim.pop.has(cell.id)) v.spr.flash('#ffffff', 0.2 + beat * 0.35)
+          else if (aim.fall.has(cell.id)) v.spr.flash('#ffd850', 0.15 + beat * 0.3)
+          else v.spr.flash('#ffffff', cell.item ? 0.12 + Math.sin(clock * 6 + cell.id) * 0.12 : 0)
         })
         for (const [k, v] of s.cells) if (!seen.has(k)) { release(v); s.cells.delete(k) }
 
@@ -267,9 +299,6 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         for (const [k, spr] of s.shots) if (!flightIds.has(k)) { bubbles.put(spr); s.shots.delete(k) }
 
         // ---- 輔助線與預計落點；被潑墨時只剩一小段 ----
-        const ready = live && b.ice <= 0
-        const path = ready ? trace(b, b.angle, sim.orb) : null
-        const inked = b.ink > 0
         const limit = inked ? 1.6 : Infinity
         let walked = -((clock * 1.6) % 0.36) + 0.8
         let n = 0
@@ -289,7 +318,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         }
         for (; n < s.dots.length; n += 1) s.dots[n].show(false)
         s.ghost.show(!!path?.cell && !inked)
-        if (path?.cell) { s.ghost.frame(nameOf(b.current)).at(cellX(b, ...path.cell), cellY(b, path.cell[0])); s.ghost.u.alpha.value = 0.55 }
+        if (path?.cell) { s.ghost.frame(nameOf(b.current === RAINBOW && aim.pop.size ? aim.color : b.current)).at(cellX(b, ...path.cell), cellY(b, path.cell[0])); s.ghost.u.alpha.value = 0.55 }
         s.splats.forEach((p, i) => { p.show(inked); const k = Math.min(1, b.ink) * (1.5 + (i % 3) * 0.3); p.u.scale.value.set(k, k); p.u.rot.value = i * 1.3 })
 
         // ---- 發射台與小龍 ----
@@ -307,7 +336,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const my = RULES.muzzleY - Math.cos(b.angle) * kick
         s.cannon.at(mx + Math.sin(b.angle) * 0.12, my + Math.cos(b.angle) * 0.12)
         s.cannon.u.rot.value = -b.angle
-        const grow = b.shots.length || b.reload <= 0 ? 1 : 1 - (b.reload / RULES.reload) * 0.7
+        const grow = b.shots.length || b.reload <= 0 ? 1 : 1 - Math.min(1, b.reload / RULES.reload) * 0.7
         s.current.frame(nameOf(b.current)).at(mx, my)
         s.current.u.scale.value.set(grow, grow)
         s.next.frame(nameOf(b.next)).at(s.cx - sgn * 1.25, 0.42)
