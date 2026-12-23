@@ -36,3 +36,5 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 - 剪影優先：細節要至少 2 像素寬才看得到，太細會變雜點。
 - 先算 2～4 格放大檢查，再平行算全部（一格約 2 秒，4 核心開 4 個程序）。
 - 造型必須原創。
+
+**節奏大師**：`g06_stage.py`（管風琴、舞台、音箱、燈架、觀眾），輸出到 `frontend/public/assets/G06/pixel/`。
