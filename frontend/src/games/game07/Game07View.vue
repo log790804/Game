@@ -6,6 +6,7 @@
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createBot, createSim, TARGET } from './sim'
 import { createView } from './view'
+import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['火球 F+G', '火球 .+/']
 const game = {
@@ -14,9 +15,8 @@ const game = {
   heading: '把圓盤打進對方球門',
   blurb: `玩家 1 守左邊，玩家 2 守右邊，先進 ${TARGET} 球獲勝。來回越多，圓盤越快。`,
   overText: '比賽結束！',
-  theme: { page: '#1d2736', chip: '#34445c' },
-  three: false, // 暫代畫面用 Canvas 2D，換畫風時只換 view.js
-  plates: 'sides',
+  theme: { pixel: true, page: '#241640', chip: '#3d2a6e' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G19/pixel/face${i}.png`)),
   controls: [
     ['left right', '左右移動球桿'],
     ['up down', '上下移動球桿'],
@@ -29,9 +29,9 @@ const game = {
     '射門時一邊上下移動會踢出弧線球。',
     '完美回擊一定打出最高球速。對手的火球也能用完美回擊原封不動還回去。',
     '在中線用衝撞可以撞開對手，也能搶走對手吸住的球。',
-    '把球打進場中央的道具泡泡：三球、巨大球桿或球門護牆。',
+    '把球打進場中央的道具：三球、巨大球桿或球門護牆。',
     '開打 50 秒後進入狂熱時間：每次發兩顆球，球速更快。',
-    '紫色彈簧柱會加速圓盤，可以用來做反彈射門。'
+    '紫水晶柱會加速圓盤，可以用來做反彈射門。'
   ],
   createSim,
   createBot,
@@ -69,7 +69,7 @@ const game = {
       case 'dash': s.swing(); break
       case 'catch': s.grab(); break
       case 'shot': s.bigSwing(); s.hit(0.3 + e.k * 0.3); break
-      case 'super': s.superStart(); cutin(e.id, '烈焰火球'); break
+      case 'super': s.superStart(); cutin(e.id, ['烈焰火球', '蒼焰火球'][e.id]); break
       case 'fire': s.beam(); break
       case 'smashed': s.boom(); rumble(e.id, 1, 300); break
       case 'block': s.parry(); break
