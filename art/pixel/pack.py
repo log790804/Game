@@ -24,7 +24,7 @@ def sprite(p):
     c=np.where(line[...,None],c*.42+np.array([.04,.02,.10]),c)
     return c,n,al
 if __name__=='__main__':
-    src,out,who=sys.argv[1],sys.argv[2],int(sys.argv[3]); fs=sorted(glob.glob(src+'/*.exr')); D=[sprite(f) for f in fs]
+    src,out,who=sys.argv[1],sys.argv[2],{'0':0,'1':1}.get(sys.argv[3],int(sys.argv[3][-1])-1); fs=sorted(glob.glob(src+'/*.exr')); D=[sprite(f) for f in fs]
     px=np.concatenate([c[a] for c,_,a in D]); r=np.random.default_rng(1); w=np.array([.6,.8,.5]); s=px[r.integers(0,len(px),26000)]
     pal,_=kmeans2(s*w,44,iter=30,minit='++',seed=3); pal=pal[np.isfinite(pal).all(1)]
     dark=np.array([.055,.03,.12]) if who==0 else np.array([.03,.04,.14]); items=[]
