@@ -25,7 +25,9 @@ if __name__=='__main__':
         from brawl_rig import pose
         from brawl_moves import frames   # 雙人格鬥：flame-1、rock-2…
     out=sys.argv[2]; part,of=[int(x) for x in (sys.argv[3] if len(sys.argv)>3 else '0/1').split('/')]; flt=sys.argv[4].split(',') if len(sys.argv)>4 else None
-    os.makedirs(out,exist_ok=True); setup(int(os.environ.get('TH','2'))); L=frames(who); L=[f for f in L if not flt or f[0] in flt]
+    os.makedirs(out,exist_ok=True); setup(int(os.environ.get('TH','2'))); L=frames(who)
+    if not sys.argv[1].startswith('play'): from tween import tween; L=tween(L,who)   # 補中間格
+    L=[f for f in L if not flt or f[0] in flt]
     for i,(name,k,ps) in enumerate(L):
         if i%of!=part: continue
         pose(who,**ps); bpy.context.scene.render.filepath=f'{out}/{name}_{k:02d}.exr'; bpy.ops.render.render(write_still=True)

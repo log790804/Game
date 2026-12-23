@@ -154,7 +154,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           const dir = id ? 1 : -1
           const x = a.x
           const big = e.k > 0.4 || e.last
-          a.flash()
+          a.flash(e.k)
           a.play(e.last ? 'down' : big ? 'fly' : 'hurt', { k: 0.3 + e.k })
           if (e.kind === 'strike') {
             actors[e.by].play('slash', { move: big ? 'smash' : 'jab3', to: dir * (HOME - REACH) })

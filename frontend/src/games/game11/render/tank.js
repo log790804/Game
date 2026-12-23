@@ -1,5 +1,6 @@
 // 一輛坦克：車身、砲塔、影子、護盾、暈眩星星與隨身狀態條。
 import { assetUrl } from '@/utils/assetUrl'
+import { createSway } from '@/shared/pixel/swing'
 import { DASH_CD, RULES } from '../sim.js'
 import { ITEMS, lerp, mx, my, TAU, TEAMS } from './kit'
 import data1 from './p1.json'
@@ -35,15 +36,20 @@ export function createTank(kit, stage, quad, world, id) {
 
   const pose = { hull: 0, squash: 0, push: 0, kick: 0, flash: 0, hurt: 0, ang: 0, pop: 1, roll: 0, dust: 0, ghost: 0, dead: 0 }
   let ghostAt = 0
+  // 中彈時車身沿彈道被頂開、歪一下再彈回
+  const kx = createSway({ stiff: 300, damp: 18, max: 0.4 })
+  const ky = createSway({ stiff: 300, damp: 18, max: 0.4 })
+  const tip = createSway({ stiff: 280, damp: 15, max: 0.3 })
   const api = {
     pose, x: 0, y: 0,
     reset(t) {
+      for (const q of [kx, ky, tip]) q.reset()
       Object.assign(pose, { hull: t.dir, squash: 0, push: 0, kick: 0, flash: 0, hurt: 0, pop: 1, dead: 0 })
       wreck.show(false)
       for (const q of ghosts) { q.life = 0; q.s.show(false) }
     },
     fire(big) { pose.kick = big ? 1.6 : 1; pose.push = big ? 4 : 2 },
-    hit(ang, crit) { pose.flash = 0.09; pose.hurt = crit ? 0.34 : 0.22; pose.ang = ang; pose.push = -4 },
+    hit(ang, crit) { pose.flash = 0.09; pose.hurt = crit ? 0.34 : 0.22; pose.ang = ang; pose.push = -4; const k = crit ? 8 : 5; kx.push(Math.cos(ang) * k); ky.push(-Math.sin(ang) * k); tip.push(-Math.sin(ang + Math.PI / 4) * k * 0.7) },
     die(x, y) { pose.dead = 1; wreck.frame('wreck').at(mx(x), my(y)).show(true) },
     spawn(t) { pose.pop = 0; pose.hull = t.dir; pose.dead = 0; wreck.show(false) },
     update(t, dt, alpha, now, fx) {
@@ -74,9 +80,10 @@ export function createTank(kit, stage, quad, world, id) {
 
       const c = Math.cos(t.dir)
       const s = Math.sin(t.dir)
-      const jx = (t.stun > 0 ? Math.sin(now * 60) * 0.04 : 0) + (t.charge > 0 ? (Math.random() - 0.5) * t.charge * 0.06 : 0) + (pose.hurt > 0 ? Math.sin(now * 70) * pose.hurt * 0.2 : 0)
+      const jx = (t.stun > 0 ? Math.sin(now * 60) * 0.04 : 0) + (t.charge > 0 ? (Math.random() - 0.5) * t.charge * 0.06 : 0) + kx.step(dt)
       const X = mx(x) + jx - c * pose.kick * 0.09
-      const Y = my(y) + s * pose.kick * 0.09
+      const Y = my(y) + s * pose.kick * 0.09 + ky.step(dt)
+      const lean = tip.step(dt)
       api.x = X
       api.y = Y
       const d = facing(pose.hull)
@@ -88,9 +95,10 @@ export function createTank(kit, stage, quad, world, id) {
       const blink = t.safe > 0 && Math.floor(now * 14) % 2 === 0
       for (const m of [hull, turret]) {
         m.u.scale.value.set((1 + pose.squash) * pop, (1 - pose.squash) * pop)
-        m.u.rot.value = pose.hurt > 0 ? -Math.sin(pose.ang + Math.PI / 4) * pose.hurt * 0.5 : 0
+        m.u.rot.value = lean
         m.u.alpha.value = blink ? 0.5 : t.hidden ? 0.6 : 1
         if (pose.flash > 0) m.flash('#ffffff', 0.85)
+        else if (pose.hurt > 0.04) m.flash('#ff3a3a', pose.hurt * 2)
         else if (t.charge >= 1) m.flash('#fff0b0', 0.18 + Math.sin(now * 40) * 0.18)
         else m.flash('#ffffff', 0)
         m.edge(t.gauge >= 100 ? '#ffd24a' : team.light, t.gauge >= 100 ? 0.55 + Math.sin(now * 9) * 0.4 : 0)

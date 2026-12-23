@@ -2,6 +2,7 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
+import { createSway } from '@/shared/pixel/swing'
 import { createShapes, TYPE, HUE } from './shapes'
 import { ATLAS } from './art'
 import { FIELD, HALF, OFFSET, ROLL, BEAM, BOSS, RULES } from '../sim'
@@ -97,6 +98,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   let trail = 0
   const bank = [0, 0]
   const hurtFlash = [0, 0]
+  // 中彈：戰機被打偏、打轉再穩住；hitT 是中彈後的秒數
+  const hitT = [9, 9]
+  const slip = [0, 1].map(() => createSway({ stiff: 190, damp: 13, max: 0.6 }))
+  const reel = [0, 1].map(() => createSway({ stiff: 150, damp: 10, max: 0.9 }))
   const past = [[], []]
   const say = (i, text, y = 5.6, o = {}) => fx.text(text, X(i, 0), y, { size: 20, vy: 1, g: 1.2, life: 1.3, ...o })
 
@@ -133,6 +138,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       case 'roll': fx.ring(x, y, 1, RAMP[i], { life: 0.3, thick: 3 }); break
       case 'hurt':
         hurtFlash[i] = 1
+        hitT[i] = 0
+        slip[i].push(x > X(i, 0) ? -6 : 6)
+        reel[i].push(x > X(i, 0) ? 13 : -13)
+        for (let k = 0; k < 10; k += 1) fx.dot({ x, y, vx: R(-6, 6), vy: R(-2, 6), g: 12, life: R(0.35, 0.8), size: R(3, 5) | 0, ramp: RAMP[i], glow: 0.2 })
         jolt(i, 1)
         boom(i, x, y, 1.1, 0, 'gold')
         fx.ring(x, y, 2.4, 'white', { life: 0.45, thick: 6 })
@@ -272,14 +281,18 @@ export function createView(THREE, canvas, { calm = false } = {}) {
 
       // 玩家戰機
       const ship = ships[i]
-      const visible = !p.dead && !(p.invul > 0 && p.roll <= 0 && Math.floor(time * 18) % 2)
-      const x = X(i, lerp(p, 'x', alpha))
+      hitT[i] += real
+      const struck = hitT[i] < 0.35
+      const visible = !p.dead && (struck || !(p.invul > 0 && p.roll <= 0 && Math.floor(time * 18) % 2))
+      const x = X(i, lerp(p, 'x', alpha)) + slip[i].step(dt)
       const y = Y(i, lerp(p, 'y', alpha))
       bank[i] += (p.vx / RULES.speed - bank[i]) * Math.min(1, dt * 14)
       ship.at(x, y).show(visible)
       if (p.roll > 0) ship.frame(`ship${i + 1}roll`, Math.floor((1 - p.roll / ROLL.time) * 12) * p.rollDir)
       else ship.frame(`ship${i + 1}bank`, 3 + Math.round(Math.max(-1, Math.min(1, bank[i])) * 3))
-      ship.flash('#ffffff', p.roll > 0 ? 0.25 : 0)
+      ship.u.rot.value = reel[i].step(dt)
+      if (struck) ship.flash(hitT[i] < 0.08 ? '#ffffff' : '#ff3a3a', hitT[i] < 0.08 ? 0.9 : 0.8 * (1 - hitT[i] / 0.35))
+      else ship.flash('#ffffff', p.roll > 0 ? 0.25 : 0)
       past[i].unshift([x, y, ship.name, ship.index])
       past[i].length = Math.min(past[i].length, 12)
       ghosts[i].forEach((g, n) => {
@@ -357,7 +370,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     ready: stage.loaded(),
     event,
     frame,
-    reset() { hurtFlash.fill(0); past.forEach((p) => { p.length = 0 }) },
+    reset() { hurtFlash.fill(0); past.forEach((p) => { p.length = 0 }); hitT.fill(9); slip.concat(reel).forEach((q) => q.reset()) },
     resize(w, h, ratio) { aspect = w / h; stage.resize(w, h, ratio) },
     dispose: stage.dispose
   }

@@ -145,8 +145,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         }
         break
       case 'hurt': {
-        who.hurt()
         const k = e.how === 'boom' ? 0.8 : e.how === 'dash' ? 0.7 : 0.3
+        who.hurt(Math.sign(e.dir) || 1, k)
         impact(x, y, k, e.by >= 0 ? RAMP[1 - e.id] : 'fire', e.dir < 0 ? Math.PI - 0.4 : 0.4, 1)
         if (k > 0.6) stage.split(3)
         if (e.lost) word(`掉 ${e.lost} 顆`, RED, x, y + 1.7, 18)

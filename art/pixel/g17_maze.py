@@ -151,10 +151,10 @@ if len(sys.argv)>1 and sys.argv[1] in('env','hero'):
     HW,HH,FOOT,HPPM=160,120,40,22
     TURN=dict(r=0,d=-62,u=118)
     def hero_frames(who):
-        from moves import frames
+        from moves import frames; from tween import tween   # 已補間：run 16、jab3 9、hurt 前 5 格
         A={}
-        for n,k,p in frames(who): A.setdefault(n,[]).append(p)
-        pick=dict(idle=[0,2,4,6],run=range(8),slash=[('jab3',0),('jab3',1),('jab3',2),('jab3',4)],hurt=[0,1],cast=[('charge',0),('charge',1)])
+        for n,k,p in tween(frames(who),who): A.setdefault(n,[]).append(p)
+        pick=dict(idle=[0,2,4,6],run=range(16),slash=[('jab3',i) for i in range(1,9)],hurt=range(5),cast=[('chargeIn',1)]+[('charge',i) for i in range(4)])
         out=[]
         for n,ix in pick.items():
             for d,t in TURN.items():

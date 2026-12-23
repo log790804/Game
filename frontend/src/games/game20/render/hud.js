@@ -19,7 +19,12 @@ export function createHud(canvas, cast) {
   let W = 640
   let H = 360
   let last = ''
+  // 血條分三層：now 快速滑到目前血量，slow 是剛失去的一段，停一下再緩緩收掉；hit 是那一段剛被打掉時的閃白
+  const now = [100, 100]
   const slow = [100, 100]
+  const wait = [0, 0]
+  const hit = [0, 0]
+  const seen = [100, 100]
   const jolt = [0, 0]
 
   // ---- 硬邊像素字，附 1 像素描邊 ----
@@ -91,8 +96,11 @@ export function createHud(canvas, cast) {
     box(43, 10, len + 4, 18, INK); box(44, 11, len + 2, 16, '#fff4e0'); box(45, 12, len, 14, '#3a1c44')
     const hp = (v) => Math.ceil((len * Math.max(0, v)) / 100)
     const low = f.hp <= 25
-    strip(45 + len - hp(slow[i]), 12, hp(slow[i]), 14, ['#ffffff', '#fff0b0', '#ffd45a'])
-    strip(45 + len - hp(f.hp), 12, hp(f.hp), 14, low && Math.sin(time * 12) > 0 ? ['#ffffff', '#ffc83a', '#ff7a2a'] : low ? ['#ffd45a', '#ff5a2a', '#a5143a'] : [T.l, T.c, T.d])
+    strip(45 + len - hp(slow[i]), 12, hp(slow[i]), 14, hit[i] > 0.4 ? ['#ffffff', '#ffffff', '#ffe9c0'] : ['#ffe9a0', '#ff9a3a', '#c8461e'])
+    strip(45 + len - hp(now[i]), 12, hp(now[i]), 14, low && Math.sin(time * 12) > 0 ? ['#ffffff', '#ffc83a', '#ff7a2a'] : low ? ['#ffd45a', '#ff5a2a', '#a5143a'] : [T.l, T.c, T.d])
+    // 刻度與扣血的邊緣亮線
+    for (let q = 1; q < 4; q += 1) box(45 + Math.round((len * q) / 4), 12, 1, 14, 'rgba(18,10,36,.45)')
+    if (now[i] - f.hp > 0.4 || hit[i] > 0) box(45 + len - hp(now[i]) - 1, 10, 3, 18, '#ffffff')
     // 名字與防禦值
     const n = FIGHTERS[f.kind].name
     text(n, i ? ox - 45 : ox + 45, 39, 16, CREAM, i)
@@ -198,7 +206,7 @@ export function createHud(canvas, cast) {
   return {
     el,
     hurt(i, k) { jolt[i] = Math.min(1, 0.3 + k) },
-    reset() { slow[0] = slow[1] = 100; last = '' },
+    reset() { for (const i of [0, 1]) { now[i] = slow[i] = seen[i] = 100; wait[i] = hit[i] = 0 } last = '' },
     resize(w, h, ratio) {
       const k = Math.max(1, Math.round((h * ratio) / 360))
       W = el.width = Math.ceil((w * ratio) / k)
@@ -209,12 +217,20 @@ export function createHud(canvas, cast) {
       let live = sim.phase === 'select' || !!sim.duel
       sim.fighters.forEach((f, i) => {
         jolt[i] = Math.max(0, jolt[i] - dt * 4)
-        if (slow[i] < f.hp) slow[i] = f.hp
-        else if (f.state !== 'hit' && f.state !== 'air') slow[i] = Math.max(f.hp, slow[i] - dt * 60)
+        hit[i] = Math.max(0, hit[i] - dt * 6)
+        if (f.hp < seen[i] - 0.01) { hit[i] = 1; wait[i] = 0.4 }
+        seen[i] = f.hp
+        now[i] += (f.hp - now[i]) * (1 - Math.exp(-dt * 16))
+        if (Math.abs(now[i] - f.hp) < 0.15) now[i] = f.hp
+        // 連段期間先累積，讓人看清楚這一輪總共扣了多少
+        if (f.state !== 'hit' && f.state !== 'air' || f.hp <= 0) wait[i] -= dt
+        if (wait[i] <= 0) slow[i] -= Math.max(14, (slow[i] - now[i]) * 5) * dt
+        slow[i] = Math.max(now[i], slow[i])
+        if (now[i] !== f.hp || slow[i] > now[i] || hit[i]) live = true
         if (jolt[i] || f.gauge >= RULES.gauge || (f.hp <= 25 && f.hp > 0)) live = true
       })
       // 沒有變化就不重畫
-      const key = live ? `${Math.floor(time * 30)}${dt === 0}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard), Math.round(f.gauge), Math.ceil(f.chili)])])
+      const key = live ? `${Math.floor(time * 60)}${dt === 0}` : JSON.stringify([sim.wins, sim.phase, slow.map(Math.round), sim.fighters.map((f) => [f.kind, Math.round(f.hp * 2), Math.round(f.guard), Math.round(f.gauge), Math.ceil(f.chili)])])
       if (key === last) return
       last = key
       c.clearRect(0, 0, W, H)

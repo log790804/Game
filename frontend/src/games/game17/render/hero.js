@@ -3,6 +3,7 @@ import p1 from './p1.json'
 import p2 from './p2.json'
 import { assetUrl } from '@/utils/assetUrl'
 import { RULES } from '../sim'
+import { createSway, reactFrame, spread } from '@/shared/pixel/swing'
 
 const SHEETS = [p1, p2]
 export const TINT = ['#ff4a5a', '#3f9dff']
@@ -19,14 +20,16 @@ export function createHero(kit, stage, id) {
   let flash = 0
   let squash = 0
   let squashV = 0
+  let react = 9
+  const sway = createSway({ max: 0.3 })
 
   function choose(p, time) {
     const d = SIDE[p.dir]
     switch (p.state) {
-      case 'slash': return [`slash-${d}`, p.t < RULES.slash.start ? 0 : p.t < 0.11 ? 1 : p.t < 0.24 ? 2 : 3]
-      case 'stun': return p.t < 0.3 ? [`hurt-${d}`, p.t < 0.12 ? 0 : 1] : ['dizzy', Math.floor(time * 10)]
-      case 'recoil': return [`hurt-${d}`, 1]
-      case 'cast': return [`cast-${d}`, Math.floor(time * 18)]
+      case 'slash': return [`slash-${d}`, p.t < RULES.slash.start ? spread(p.t, 0, RULES.slash.start, 0, 2) : p.t < 0.11 ? 3 : p.t < 0.2 ? 4 : spread(p.t, 0.2, 0.34, 5, 7)]
+      case 'stun': return p.t < 0.34 ? [`hurt-${d}`, reactFrame(react, p.t, 0.34)] : ['dizzy', Math.floor(time * 10)]
+      case 'recoil': return [`hurt-${d}`, spread(p.t, 0, 0.26, 1, 4)]
+      case 'cast': return [`cast-${d}`, p.t < 0.03 ? 0 : 1 + (Math.floor(time * 18) % 4)]
       case 'win': return ['win', Math.floor(time * 9)]
       default:
     }
@@ -37,7 +40,7 @@ export function createHero(kit, stage, id) {
     body,
     x: 0,
     y: 0,
-    hit() { flash = 1; squashV -= 7 },
+    hit(dx = 0) { flash = 1; squashV -= 7; react = 0; sway.push(dx * 5) },
     impulse(v) { squashV += v },
     update(p, dt, time, alpha, { frozen, order }) {
       for (const g of ghosts) {
@@ -51,18 +54,20 @@ export function createHero(kit, stage, id) {
       this.x = x
       this.y = y
       // 步伐跟著實際速度，不會滑步
-      if (p.moving) run += Math.hypot(p.vx, p.vy) * dt * 2.7
+      if (p.moving) run += Math.hypot(p.vx, p.vy) * dt * 5.4
       flash = Math.max(0, flash - (frozen ? dt / 0.35 : dt) * 7)
       for (let left = dt; left > 1e-6; left -= 1 / 120) {
         const h = Math.min(left, 1 / 120)
         squashV += (-squash * 480 - squashV * 22) * h
         squash += squashV * h
       }
+      react += frozen ? dt / 0.35 : dt
+      body.u.rot.value = -sway.step(dt)
       const sq = Math.max(0.78, Math.min(1.25, 1 + squash))
       body.u.scale.value.set(1 / Math.sqrt(sq), sq)
       body.frame(...choose(p, time))
       body.u.flip.value = p.dir === 'left' ? -1 : 1
-      const jitter = frozen && p.state === 'stun' ? (Math.floor(time * 70) % 2 ? 0.07 : -0.07) : 0
+      const jitter = frozen && p.state === 'stun' ? Math.sin(performance.now() * 0.19) * 0.075 : 0
       // 南側的牆會遮住通道下半部，所以站在看得見的地板中央
       body.at(x + jitter, y + 0.12)
       body.mesh.renderOrder = order(y) + 0.5

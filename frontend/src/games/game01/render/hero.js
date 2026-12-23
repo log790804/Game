@@ -2,13 +2,13 @@
 import p1 from '../../game19/render/p1.json'
 import p2 from '../../game19/render/p2.json'
 import { assetUrl } from '@/utils/assetUrl'
+import { createSway } from '@/shared/pixel/swing'
+import { clip } from '../../game19/render/clips'
 
 const TINT = ['#ff4a5a', '#3f9dff']
-// 一次性動作：[動作名, 每秒格數, 播完後停留秒數]
-const ACTS = [
-  { flip: ['jab1', 18, 0.02], cast: ['upper', 15, 0.1], guard: ['guard', 6, 0.05], hurt: ['hurt', 9, 0], big: ['hurt', 7, 0.1], heal: ['win', 9, 0], miss: ['land', 7, 0.1], super: ['charge', 14, 9] },
-  { flip: ['jab1', 18, 0.02], cast: ['smash', 15, 0.1], guard: ['guard', 6, 0.05], hurt: ['hurt', 9, 0], big: ['hurt', 7, 0.1], heal: ['win', 9, 0], miss: ['land', 7, 0.1], super: ['cast', 14, 9] }
-]
+// 一次性動作：[動作名, 秒數, 揮出的時間]
+const act2 = (cast, charge) => ({ flip: ['jab1', 0.34, 0.06], cast: [cast, 0.5, 0.08], guard: ['guard', 0.4], hurt: ['hurt', 0.36], gut: ['gut', 0.36], big: ['gut', 0.56], heal: ['win', 0.7], miss: ['land', 0.4], super: [charge, 9] })
+const ACTS = [act2('upper', 'charge'), act2('smash', 'cast')]
 
 export function createHero(kit, id) {
   const sheet = kit.sheet(assetUrl(`/assets/G19/pixel/p${id + 1}.png`), [p1, p2][id])
@@ -24,11 +24,13 @@ export function createHero(kit, id) {
   let gAt = 0
   let gT = 0
   let koT = -1
+  let hits = 0
+  const sway = createSway()
 
   const api = {
     x: 0, y: 0,
     play(name) { act = name; t = 0 },
-    hit(k) { flash = 1; sqV -= 3 + k * 5; api.play(k > 0.5 ? 'big' : 'hurt') },
+    hit(k) { flash = 1; sqV -= 3 + k * 5; hits += 1; sway.push(-face * (2 + k * 4)); api.play(k > 0.5 ? 'big' : hits % 2 ? 'hurt' : 'gut') },
     impulse(v) { sqV += v },
     ko() { koT = 0 },
     reset() { act = null; koT = -1; dx = 0; flash = 0; ghosts.forEach((g) => { g.life = 0; g.s.show(false) }) },
@@ -47,26 +49,25 @@ export function createHero(kit, id) {
       let name = 'idle'
       let i = Math.floor(time * 8)
       let y = sim.floor
-      let rot = 0
-      let x = p.x + dx
+      const lean = sway.step(dt)
+      const rot = koT >= 0 ? 0 : -lean
+      let x = p.x + dx + lean * 1.2
       let flip = face
       if (koT >= 0) {
         koT += dt
         const k = Math.min(1, koT / 0.7)
         x -= face * 1.3 * k
         y += Math.sin(k * Math.PI) * 1.8
-        ;[name, i] = k < 1 ? ['fly', Math.floor(koT * 16)] : ['down', 1]
+        ;[name, i] = k < 1 ? clip('fly', koT, 0.7) : clip('down', koT - 0.7, 1)
       } else if (sim.phase === 'over' && sim.winner === id && !moving) [name, i] = ['win', Math.floor(time * 9)]
       else if (p.rush > 0) {
-        if (id === 0) [name, i] = !dash ? ['charge', Math.floor(time * 18)] : p.rush > 6 ? ['dash', Math.floor(time * 16)] : ['rush', 7 - p.rush]
+        if (id === 0) [name, i] = !dash ? ['charge', Math.floor(time * 18)] : p.rush > 6 ? ['dash', Math.floor(time * 16)] : ['rush', 1 + ((6 - p.rush) * 2 + (p.rushT < 0.06 ? 1 : 0)) % 10]
         else [name, i] = p.rush > 6 ? ['cast', Math.floor(time * 14)] : ['beam', Math.floor(time * 16)]
-      } else if (moving) { name = 'run'; i = Math.floor(time * 16); flip = -face } else if (p.freeze > 0) [name, i] = ['caught', 0]
+      } else if (moving) { name = 'run'; i = Math.floor(time * 32); flip = -face } else if (p.freeze > 0) [name, i] = ['caught', 0]
       else if (act) {
-        const [n, fps, stay] = ACTS[id][act]
-        const len = body.count(n)
-        const f = Math.floor(t * fps)
-        if (f >= len + stay * fps) act = null
-        else [name, i] = [n, Math.min(len - 1, f)]
+        const [n, dur, hit] = ACTS[id][act]
+        if (t >= dur) act = null
+        else [name, i] = clip(n, t, dur, hit)
       } else if (p.hp <= 25) i = Math.floor(time * 13)
       const shake = p.freeze > 0 && foe.rush === 0 && Math.sin(time * 3) > 0.7 ? (Math.floor(time * 40) % 2) * 0.05 : 0
       const s = Math.max(0.78, Math.min(1.25, 1 + sq))

@@ -150,8 +150,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'trapFish': fx.ring(e.x, e.y, 0.8, FOAM, { life: 0.22 }); break
         case 'pop': fx.ring(e.x, e.y, 0.8, FOAM, { life: 0.2, thick: 3 }); bubbles(fx, e.x, e.y, 8, 1.2); if (e.cut) text('刺破！', e.x, e.y + 0.8, { size: 16 }); break
         case 'bite': {
-          me.hit(0.1)
+          me.hit(0.14)
           me.impulse(8)
+          me.knock(e.dx, e.dy, e.crit ? 1.3 : 0.9)
           const a = Math.atan2(e.dy, e.dx)
           fx.star(e.x, e.y, e.crit ? 2 : 1.4, by, { n: 13, life: 0.22 })
           // 上下兩排咬合的弧光
@@ -216,8 +217,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'alert': text('！', e.x, e.y + 0.7, { size: 24, vy: 1, g: 1, life: 0.5, top: '#ffffff', bottom: '#ff2a4a' }); break
         case 'lunge': bubbles(fx, e.x, e.y, 10, 1.4); break
         case 'hurt':
-          me.hit(0.12)
+          me.hit(0.16)
           me.impulse(9)
+          me.knock(-(sim.players[e.id]?.facing ?? 1), 0.3)
           fx.star(e.x, e.y, 1.8, 'violet', { n: 12, life: 0.22 })
           fx.sparks(e.x, e.y, 26, MEAT, { speed: 13, life: 0.45, g: 3 })
           text('被咬！', e.x, e.y + 1, { size: 20, vy: 2, g: 2, top: '#ffffff', bottom: '#c06aff' })

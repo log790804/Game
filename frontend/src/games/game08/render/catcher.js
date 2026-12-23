@@ -1,4 +1,5 @@
 // 頂著籃子的角色：依規則狀態挑選動作格，籃子與籃內水果另外疊上去。
+import { createSway } from '@/shared/pixel/swing'
 import { GROUND, RIM, RULES, W } from '../sim'
 
 // 遊戲座標 64 = 1 公尺（畫面 40 像素）
@@ -34,11 +35,12 @@ export function createCatcher(kit, stage, sheets, art, id) {
   let swayV = 0
   let dip = 0
   let dipV = 0
+  const reel = createSway({ stiff: 260, damp: 17, max: 0.34 })
 
   function pick(cat, dt, { win, lose }) {
     if (win) return ['win', time * 9]
     if (lose) return ['lose', time * 5]
-    if (cat.stun > 0) return ['hurt', cat.stun < 0.1 ? 2 : hitT < 0.07 ? 0 : 1]
+    if (cat.stun > 0) return ['hurt', cat.stun < 0.12 ? 2 : hitT < 0.09 ? 0 : 1]
     if (cat.dash > 0) return ['dash', cat.dash > 0.12 ? 0 : cat.dash > 0.05 ? 1 : 2]
     if (cat.throwT > 0) return ['throw', cat.throwT > 0.16 ? 0 : cat.throwT > 0.07 ? 1 : 2]
     if (!cat.ground) return [cat.vy < 0 ? 'jump' : 'fall', time * 9]
@@ -54,7 +56,7 @@ export function createCatcher(kit, stage, sheets, art, id) {
     st,
     land(v) { if (v > 300) landT = 0.09; dipV -= v / 170 },
     bump(k = 1) { dipV -= 5 * k },
-    hurt() { hitT = 0; flash = 1; swayV += 9 * (Math.random() < 0.5 ? -1 : 1); dipV += 4 },
+    hurt(dir = 1, k = 0.5) { hitT = 0; flash = 1; swayV -= 9 * dir; dipV += 4; reel.push(dir * (3 + k * 4)) },
     reset() { ghosts.forEach((g) => { g.life = 0; g.show(false) }) },
     update(cat, dt, alpha, mode) {
       time += dt
@@ -65,7 +67,10 @@ export function createCatcher(kit, stage, sheets, art, id) {
       const [name, at] = pick(cat, dt, mode)
       const i = Math.floor(at)
       const u = body.u
-      body.frame(name, i).at(st.x, st.y)
+      // 中招時往受力方向歪倒再彈回
+      const lean = reel.step(dt)
+      body.frame(name, i).at(st.x + lean * 0.5, st.y)
+      u.rot.value = -lean
       u.flip.value = cat.face
       // 無敵時閃爍；冰凍時整隻泛藍；帶磁鐵時外框發紫光
       const blink = cat.safe > 0 && cat.stun <= 0 && Math.sin(time * 38) > 0.2

@@ -117,9 +117,9 @@ def frames(who):
     seq('win',*[s(pz=low+.03+.012*S(i/6*TAU),lean=-5,head=2,hF=(.74,1.26+.01*S(i/6*TAU)),hB=(-.04,.98),yaw=-40,ga=78,ca=224+10*S(i/6*TAU),cw=9,cp=i/6*TAU,tilt=-4,**d) for i in range(6)])
     return out
 if __name__=='__main__':
-    import render_sprites as rs
+    import render_sprites as rs; from tween import duel
     who=int(sys.argv[1]); out=sys.argv[2]; os.makedirs(out,exist_ok=True); part,of=[int(x) for x in (sys.argv[3] if len(sys.argv)>3 else '0/1').split('/')]; flt=sys.argv[4].split(',') if len(sys.argv)>4 else None
-    rs.setup(int(os.environ.get('TH','1'))); L=[f for f in frames(who) if not flt or f[0] in flt or f'{f[0]}_{f[1]}' in flt]
+    rs.setup(int(os.environ.get('TH','1'))); L=[f for f in duel(frames(who)) if not flt or f[0] in flt or f'{f[0]}_{f[1]}' in flt]
     for i,(n,k,ps) in enumerate(L):
         if i%of!=part: continue
         pose(who,**ps); bpy.context.scene.render.filepath=f'{out}/{n}_{k:02d}.exr'; bpy.ops.render.render(write_still=True)

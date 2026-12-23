@@ -97,7 +97,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const pips = [0, 1].map((i) => colour(quad(0.95, 0.25, 38, { fill: { value: 3 }, red: { value: 0 } }, `uniform float fill, red;
     void main(){ float x = p.x + s.x*.5, i = floor(x/12.); vec2 q = abs(vec2(mod(x, 12.) - 6., p.y)); float d = q.x + q.y; if (d > 4.9) discard;
       float f = clamp(fill - i, 0., 1.); vec3 k = d > 3.4 ? vec3(.07,.04,.14) : f >= 1. ? mix(c, vec3(1.), step(p.y, 5.)*step(.5, p.y)*.55) : p.y < f*6. - 3. ? c*.55 : vec3(.2,.15,.3); gl_FragColor = vec4(mix(k, vec3(1.,.15,.2), red), 1.); }`), ['#ffb03a', '#8ff0ff'][i]))
-  const looks = [0, 1].map(() => ({ bulges: [], mouth: 0, white: 0, empty: 0, ghosts: [], wait: 0 }))
+  const looks = [0, 1].map(() => ({ bulges: [], mouth: 0, white: 0, empty: 0, ghosts: [], wait: 0, whip: 9, lunge: 0 }))
   let map = -1
   let grown = 0 // 荊棘長出來的動畫
   let lastBorder = 0
@@ -163,6 +163,15 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const look = looks[s.id]
     const rage = s.rage > 0
     const n = dots.length
+    // 被咬或撞到時，一道甩動從頭傳到尾，幅度逐漸變小
+    if (look.whip < 0.7) {
+      for (const d of dots) {
+        const late = look.whip - d.u * 0.035
+        const w = late < 0 ? 0 : Math.sin(late * 30) * 0.26 * Math.exp(-late * 7)
+        d.x += Math.sin(d.a) * w
+        d.y += Math.cos(d.a) * w
+      }
+    }
     const blink = s.inv > 0 && s.stun <= 0 && Math.floor(stage.time * 14) % 2 ? 0.5 : 1
     const ready = s.gauge >= 100 && !rage
     const paint = (sp, i, wave = 0) => {
@@ -196,7 +205,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const h = dots[0]
     const mood = rage ? 'hr' : s.stun > 0 ? 'hd' : s.dash > 0 || look.mouth > 0 ? 'ho' : 'hc'
     const sp = layer(paint(parts[s.id].next().frame(mood, heading(h.a)).at(h.x, h.y + 0.21), 0), h.y, s.dir.y < 0 ? 0.35 : 0.5)
-    const k = s.dash > 0 && !rage ? 1.12 : 1
+    const k = 1 + look.lunge * 0.14
     sp.u.scale.value.set(k, k)
     shade(h.x + 0.06, h.y - 0.05, rage ? 1.6 : 1.1, rage ? 1 : 0.72)
     return { mood, frame: heading(h.a) }
@@ -305,6 +314,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       l.mouth = Math.max(0, l.mouth - dt)
       l.empty -= real
       l.white = l.white > 0.05 ? l.white - real * 6 : 0
+      l.whip += dt
     }
     shades = 0
     drawField(sim, dt)
@@ -313,6 +323,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const score = sim.snakes.map((s) => s.lives * 1000 + (s.alive ? lengthOf(s) : 0))
     crown.show(false)
     for (const s of sim.snakes) {
+      const l = looks[s.id]
+      l.lunge += ((s.dash > 0 && s.rage <= 0 ? 1 : l.mouth > 0.14 ? 1.4 : 0) - l.lunge) * (1 - Math.exp(-dt * 26))
       const bubble = bubbles[s.id]
       bubble.visible = pips[s.id].visible = false
       if (!s.alive) { drawGhosts(s, null, null, dt); continue }
@@ -355,12 +367,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const look = looks[e.id]
       if (e.type === 'eat') { look.bulges.push(0.4); look.mouth = 0.14 }
       if (e.type === 'lose' || e.type === 'crash' || e.type === 'rage') look.white = 1
+      if (e.type === 'lose' || e.type === 'crash') look.whip = 0
       if (e.type === 'empty') look.empty = 0.25
       if (e.type === 'bite') look.mouth = 0.3
-      if (e.type === 'bump' || e.type === 'clash') looks.forEach((l) => { l.white = 0.8 })
+      if (e.type === 'bump' || e.type === 'clash') looks.forEach((l) => { l.white = 0.8; l.whip = 0 })
     },
     reset() {
-      looks.forEach((l) => Object.assign(l, { bulges: [], mouth: 0, white: 0, ghosts: [] }))
+      looks.forEach((l) => Object.assign(l, { bulges: [], mouth: 0, white: 0, whip: 9, lunge: 0, ghosts: [] }))
       fx.update(9) // 清掉上一局的特效
       lastBorder = 0
       grown = 1

@@ -68,7 +68,7 @@ const game = {
     return {
       clock: left,
       hurry: sim.chart.bars[sim.bar]?.kind === 'finale',
-      plates: sim.players.map((p, i) => ({ value: Math.ceil(p.hp), heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : SKILL_KEYS[i] }))
+      plates: sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : SKILL_KEYS[i] }))
     }
   },
   result: (sim) => {

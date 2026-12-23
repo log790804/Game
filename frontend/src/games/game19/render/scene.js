@@ -154,6 +154,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           break
         case 'superTick': {
           m.hit(0.12)
+          m.react({ dir: e.dir, k: -0.2 })
           const by = hue(e.by)
           fx.star(e.x, e.y, fx.R(0.8, 1.2), by, { n: 9, life: 0.15 })
           fx.sparks(e.x, e.y, 9, by, { angle: e.dir > 0 ? 0 : PI, spread: 0.9, speed: 15, life: 0.3 })
@@ -200,6 +201,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'charge': fx.ring(f.x, f.y + 0.9, 0.9 + e.lv * 0.5, e.lv === 3 ? 'gold' : c, { life: 0.28 }); fx.glow(f.x, f.y + 1, 1 + e.lv * 0.7, e.lv === 3 ? 'gold' : c, { life: 0.3 }); if (e.lv === 3) fx.sparks(f.x, f.y + 0.9, 20, 'gold', { speed: 9 }); break
         case 'hit': {
           m.hit(e.k)
+          m.react({ dir: e.dir, k: e.k, high: e.source !== 'jab2' && e.source !== 'wave' })
           const last = e.source === 'super'
           impact(e, f, last ? 1.3 : e.k)
           if (e.source === 'upper') fx.sparks(e.x, e.y, 14, hue(e.by), { angle: PI / 2, spread: 0.2, speed: 22, life: 0.35, streak: 0.06 })
@@ -219,7 +221,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (e.k > 0.6) world.cheer(e.k * 0.8)
           break
         }
-        case 'guard': guardHit[e.id] = 1; fx.sparks(e.x, e.y, 12, c, { speed: 9, life: 0.25 }); fx.ring(e.x, e.y, 0.9, c, { life: 0.2 }); fx.glow(e.x, e.y, 1.6, c, { life: 0.18 }); break
+        case 'guard': guardHit[e.id] = 1; m.react({ dir: -f.facing, k: -0.1 }); m.impulse(-2); fx.sparks(e.x, e.y, 12, c, { speed: 9, life: 0.25 }); fx.ring(e.x, e.y, 0.9, c, { life: 0.2 }); fx.glow(e.x, e.y, 1.6, c, { life: 0.18 }); break
         case 'parry':
           fx.star(e.x, e.y, 2.2, 'ice', { n: 16, life: 0.32 })
           fx.ring(e.x, e.y, 3.6, 'white', { life: 0.45, thick: 6 })
