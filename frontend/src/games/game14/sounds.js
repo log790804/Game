@@ -29,6 +29,11 @@ export function play(e, { audio, sfx }) {
       if (e.item === 'ink') { hiss({ t: 0.2, v: 0.45, f: 700, to: 180 }); tone({ f: 300, to: 70, t: 0.25, v: 0.35 }) }
       if (e.item === 'ice') { hiss({ t: 0.35, v: 0.3, f: 7000, to: 2400, q: 2 }); [2093, 1568, 1318].forEach((f, i) => tone({ f, t: 0.2, type: 'triangle', v: 0.13, at: i * 0.05 })) }
       break
+    case 'bank': [0, 5].forEach((n, i) => tone({ f: note(n, 1046.5), t: 0.1, type: 'square', v: 0.08, at: 0.05 + i * 0.07 })); break
+    case 'rainbow': [0, 2, 4, 6, 8].forEach((n, i) => tone({ f: note(n, 784), t: 0.16, type: 'triangle', v: 0.13, at: i * 0.045 })); break
+    case 'quake': sfx.hit(0.9); tone({ f: 120, to: 36, t: 0.4, v: 0.5 }); hiss({ t: 0.35, v: 0.35, f: 500, to: 120 }); break
+    case 'dud': tone({ f: 170, to: 130, t: 0.08, type: 'square', v: 0.07 }); break
+    case 'save': [0, 3, 5, 7].forEach((n, i) => tone({ f: note(n), t: 0.22, type: 'square', v: 0.09, at: i * 0.07 })); break
     case 'thaw': hiss({ t: 0.12, v: 0.3, f: 5000, to: 2000 }); break
     case 'attack': tone({ f: 320, to: 980, t: 0.28, type: 'sawtooth', v: 0.06 + e.n * 0.005, at: 0.12 }); break
     case 'cancel': sfx.parry(); break

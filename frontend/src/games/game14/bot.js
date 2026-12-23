@@ -1,6 +1,6 @@
 // 電腦對手：每幾步看幾個角度，估算能消多少，再轉過去發射。
 import { noInput } from '../../shared/arcade/core.js'
-import { at, depth, floating, groupAt, neighbors, RULES, STONE, trace } from './sim.js'
+import { at, depth, eachCell, floating, groupAt, neighbors, RULES, settle, STONE, trace } from './sim.js'
 
 const N = 56
 export function createBot(id, { level = 0.55 } = {}) {
@@ -9,8 +9,9 @@ export function createBot(id, { level = 0.55 } = {}) {
   let wait = 0
   let version = ''
 
-  function value(b, cell, color) {
+  function value(b, cell, ammo) {
     const [r, c] = cell
+    const color = settle(b, r, c, ammo)
     const group = groupAt(b, r, c, color)
     const low = r * 0.35
     if (group.length < 3) {
@@ -51,6 +52,11 @@ export function createBot(id, { level = 0.55 } = {}) {
       return inp
     }
     wait -= 1 / 120
+    if (b.gauge >= RULES.quakeCost && b.gauge < 100 && depth(b) > 8) {
+      let stones = 0
+      eachCell(b, (c) => { if (c.color === STONE) stones += 1 })
+      if (stones > 5) { inp.power = inp.powerPress = true; return inp }
+    }
     if (!best) { i = 0; return inp }
     const diff = best.angle - b.angle
     if (Math.abs(diff) > 0.02) {

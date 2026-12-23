@@ -28,9 +28,13 @@ const game = {
     ['left right', '瞄準：輕點微調，按住加速'],
     ['up', '發射（攻擊鍵也可以）'],
     ['down', '交換手上和下一顆泡泡'],
-    ['power', '能量滿時噴出龍息，貫穿一整排']
+    ['power', '能量過半：震碎自己的石頭；全滿：噴出龍息']
   ],
   tips: [
+    '瞄準時，發亮的泡泡會破裂，泛金的會跟著掉落。先撞牆再消除，多送 1 顆石頭。',
+    '每連續消除三次，下一顆會變成彩虹泡泡，能接上任何顏色。',
+    '能量過半可以震地自保，留到全滿則能噴龍息進攻，只能選一種。',
+    '第二回合起場地規則會改變：搗蛋派對、寶石雨、四色連鎖或急速。',
     '打斷上方的連接點，下面懸空的泡泡會整串掉落，送出的石頭最多。',
     '中間通道堆著要砸向你的石頭，落下前先消泡泡就能抵銷。',
     '搗蛋球出現時，用泡泡把它撞向對手那一側。倒數結束時，球在誰那邊，誰就被炸。',
@@ -50,7 +54,7 @@ const game = {
       ready: i ? '龍息 /' : '龍息 G',
       pips: b.wins,
       pipsMax: RULES.wins,
-      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : ''
+      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : b.gauge >= RULES.quakeCost && b.gauge < 100 ? `震地 ${i ? '/' : 'G'}` : ''
     }))
   }),
   result: (sim) => {
@@ -64,6 +68,7 @@ const game = {
         row('抵銷石頭', 'cancelled'),
         row('擊落泡泡', 'dropped'),
         row('最長連消', 'combo'),
+        row('反彈消除', 'banks'),
         row('撞到搗蛋球', 'orbs')
       ]
     }
@@ -76,6 +81,7 @@ const game = {
       case 'pop': if (e.combo > 1) combo(e.id, e.combo, '連消'); break
       case 'rain': rumble(e.id, 0.3 + e.n * 0.1, 160); break
       case 'item': if (ITEM_TEXT[e.item]) { say(ITEM_TEXT[e.item], 'small', 800); rumble(1 - e.id, 0.5, 200) } break
+      case 'quake': rumble(e.id, 0.6, 220); break
       case 'orb': say('搗蛋球！撞向對手', 'small', 1200); break
       case 'orbBurst': rumble(0, 0.5, 200); rumble(1, 0.5, 200); break
       case 'allClear': say('全部清空！', 'hot', 1100); break
@@ -86,7 +92,7 @@ const game = {
         audio.setHot(false)
         if (!e.final) say(e.winner < 0 ? '同時爆滿，重來！' : `${sim.boards.map((b) => b.wins).join(' : ')}`, 'start', 2000)
         break
-      case 'roundStart': say(`第 ${e.n} 回合`, 'start', 1000); sfx.go(); break
+      case 'roundStart': say(e.n > 1 ? sim.mode.name : `第 ${e.n} 回合`, 'start', 1400); sfx.go(); break
       default:
     }
   }
@@ -106,6 +112,7 @@ const game = {
 .game14 :deep(.plate-name) { font-size: 2.6cqh; }
 .game14 :deep(.portrait) { width: 15cqh; height: 15cqh; }
 .game14 :deep(.gauge) { width: 100%; }
+.game14 :deep(.gauge:not(.full))::after { content: ''; position: absolute; inset: 0 auto 0 50%; width: 0.4cqh; margin-left: -0.2cqh; background: #fff; opacity: 0.7; }
 .game14 :deep(.lives i) { width: 2.8cqh; height: 2.8cqh; }
 .game14 :deep(.note) { grid-area: note; font-size: 2.3cqh; white-space: nowrap; }
 .game14 :deep(.clock) { font-size: 5cqh; --w: 1cqh; }
