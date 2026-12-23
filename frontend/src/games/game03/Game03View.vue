@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame class="tower" :game="game" />
 </template>
 
 <script setup>
@@ -107,3 +107,8 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 視窗偏矮時維持 16:9，不讓舞台變扁而切掉樓頂（84px 與共用外殼的舞台高度一致） */
+.tower :deep(.stage) { max-width: min(1500px, calc((100vh - 84px) * 16 / 9)); }
+</style>

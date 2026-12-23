@@ -101,7 +101,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let falling = []
   const cx = (id) => (id ? 1 : -1) * (halfW / 2 + 0.35)
   const sx = (id, x) => cx(id) + x + sides[id].ox
-  const sy = (id, y) => halfH - 3.2 + (y - (sides[id].beam ?? 8)) + sides[id].oy
+  // 吊臂比樓頂高 8 公尺，平常貼在計分板下方；畫面太矮時改以樓頂為準，至少留 SHOW 公尺看得到最上層
+  const REACH = RULES.drop + RULES.rope + 1.2
+  const SHOW = 2.4
+  const sy = (id, y) => max(halfH - 3.2, REACH + SHOW - halfH) + (y - (sides[id].beam ?? REACH)) + sides[id].oy
   const inner = (id) => (id ? -1 : 1)
   const contact = (sim, id) => {
     const p = sim.players[id]
