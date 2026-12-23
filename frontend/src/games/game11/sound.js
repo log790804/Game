@@ -4,6 +4,7 @@ const thump = (a, f, t, v, at = 0) => a.tone({ f, to: 34, t, v, at })
 const SOUNDS = {
   fire(a, e) {
     if (e.kind === 'charged') {
+      if (e.perfect) [1568, 2093, 3136].forEach((f, i) => a.tone({ f, t: 0.22, type: 'triangle', v: 0.14, at: i * 0.035 }))
       thump(a, 210, 0.34, 0.75)
       a.hiss({ t: 0.36, v: 0.5, f: 1500, to: 120, type: 'lowpass' })
       a.tone({ f: 900, to: 160, t: 0.2, type: 'sawtooth', v: 0.09 })
@@ -50,10 +51,16 @@ const SOUNDS = {
   brick: (a, e) => { a.hiss({ t: e.gone ? 0.2 : 0.08, v: e.gone ? 0.36 : 0.22, f: e.gone ? 900 : 1600, to: 240 }); if (e.gone) thump(a, 150, 0.1, 0.25) },
   bounce: (a) => a.tone({ f: 1850, to: 1250, t: 0.14, type: 'triangle', v: 0.13 }),
   shotClash: (a) => { a.hiss({ t: 0.12, v: 0.35, f: 4600, to: 1300 }); a.tone({ f: 1480, to: 700, t: 0.16, type: 'square', v: 0.08 }) },
-  deflect: (a) => { [1318, 1976].forEach((f, i) => a.tone({ f, t: 0.26, type: 'triangle', v: 0.2, at: i * 0.04 })); a.hiss({ t: 0.16, v: 0.4, f: 1400, to: 5200 }) },
+  // 反彈對決：每多彈一次音就高一階
+  deflect: (a, e) => { [1318, 1976].map((f) => f * 1.12 ** Math.min(6, e.n - 1)).forEach((f, i) => a.tone({ f, t: 0.26, type: 'triangle', v: 0.2, at: i * 0.04 })); a.hiss({ t: 0.16, v: 0.4, f: 1400, to: 5200 }) },
   ram: (a) => { thump(a, 190, 0.24, 0.75); a.hiss({ t: 0.16, v: 0.5, f: 1000, to: 200 }) },
   slam: (a, e) => thump(a, 140, 0.16, 0.25 + e.k * 0.3),
   shieldBreak: (a) => { a.hiss({ t: 0.26, v: 0.35, f: 6000, to: 2000 }); [2400, 1900, 1500].forEach((f, i) => a.tone({ f, t: 0.12, type: 'triangle', v: 0.1, at: i * 0.04 })) },
+  lastStand(a) {
+    a.hiss({ t: 0.8, v: 0.6, f: 300, to: 3600, q: 0.8 })
+    thump(a, 240, 0.9, 0.9)
+    ;[0, 0.22, 0.44].forEach((at) => { a.tone({ f: 740, t: 0.1, type: 'square', v: 0.1, at }); a.tone({ f: 988, t: 0.1, type: 'square', v: 0.1, at: at + 0.11 }) })
+  },
   drop: (a) => [988, 784].forEach((f, i) => a.tone({ f, t: 0.16, type: 'triangle', v: 0.12, at: i * 0.13 })),
   land: (a) => thump(a, 130, 0.12, 0.35),
   respawn: (a) => [392, 523, 784].forEach((f, i) => a.tone({ f, t: 0.12, type: 'triangle', v: 0.12, at: i * 0.06 })),
