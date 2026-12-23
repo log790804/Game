@@ -156,6 +156,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       }
       case 'hit': {
         m.hit(1)
+        m.react({ dir: e.dir, k: e.k, high: e.y - f.y > 58, move: e.move, heavy: e.heavy })
+        if (e.move === 'throw') actors[e.by].slam()
         impact(e, X, Y)
         const last = e.move === 'finish' || e.move === 'duel'
         fx.text(number(e.dmg), f.x / U + e.dir * 0.3, f.y / U + 2.3, { size: 15 + Math.round(e.k * 12), vx: e.dir * (0.8 + e.k * 1.6), vy: 3.6 + e.k * 2, g: 9, life: 0.75, top: '#fffbe0', bottom: e.counter || e.dmg >= 10 ? '#ff5a3a' : '#ffb02a' })
@@ -181,6 +183,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       }
       case 'flurry': {
         m.hit(0.7, '#ffd45a')
+        m.react({ dir: sim.fighters[e.by].face, k: 0, high: e.n % 2 === 0 })
         const a = fx.R(0, 360)
         fx.star(X, Y, fx.R(0.8, 1.2), 'fire', { n: 9, life: 0.14 })
         fx.slash(X - (sim.fighters[e.by].face) * 0.4, Y, { from: a, to: a + 190, r: fx.R(1.1, 1.8), width: 0.45, ramp: 'fire', life: 0.18, squash: fx.R(0.4, 0.9) })
@@ -191,8 +194,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         hud.hurt(e.id, 0.2)
         break
       }
-      case 'guard': guardHit[e.id] = 1; fx.sparks(X, Y, 12, team, { speed: 9, life: 0.25 }); fx.ring(X, Y, 0.9 + e.k * 0.5, team, { life: 0.2 }); stage.shake(0.06 + e.k * 0.1); break
-      case 'armor': m.glow(0.9, '#ffd45a'); fx.sparks(X, Y, 14, 'gold', { speed: 9 }); fx.ring(X, Y, 1.4, 'gold', { life: 0.25 }); fx.text(number(e.dmg), X, 2.5, { size: 15 }); break
+      case 'guard': guardHit[e.id] = 1; m.react({ dir: -f.face, k: e.k * 0.4 }); fx.sparks(X, Y, 12, team, { speed: 9, life: 0.25 }); fx.ring(X, Y, 0.9 + e.k * 0.5, team, { life: 0.2 }); stage.shake(0.06 + e.k * 0.1); break
+      case 'armor': hud.hurt(e.id, 0.2); m.react({ dir: -f.face, k: 0.1 }); m.glow(0.9, '#ffd45a'); fx.sparks(X, Y, 14, 'gold', { speed: 9 }); fx.ring(X, Y, 1.4, 'gold', { life: 0.25 }); fx.text(number(e.dmg), X, 2.5, { size: 15 }); break
       case 'parry':
         guardHit[e.id] = 1
         fx.star(X, Y, 2, 'ice', { n: 16, life: 0.32 })
@@ -226,6 +229,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         fx.star(X, Y, 1.5, 'gold', { n: 12 }); fx.sparks(X, Y, 22, 'gold', { angle: e.dir > 0 ? PI : 0, spread: 1, speed: 14 })
         for (let i = 0; i < 12; i += 1) fx.dot({ x: X, y: Y + fx.R(-1, 1.5), vx: -e.dir * fx.R(1, 7), vy: fx.R(1, 7), g: 20, life: fx.R(0.4, 0.9), size: 4, ramp: 'dust', glow: 0, ground: 0 })
         callout('撞！', X - e.dir * 1.2, Y + 1.4, '#ffb02a')
+        m.hit(0.8); hud.hurt(e.id, 0.3)
         if (e.dmg) fx.text(number(e.dmg), X - e.dir * 0.8, Y + 0.9, { size: 16 })
         stage.shake(0.45); arena.cheer(0.4)
         break

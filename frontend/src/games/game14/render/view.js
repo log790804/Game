@@ -2,6 +2,7 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
+import { createSway } from '@/shared/pixel/swing'
 import { assetUrl } from '@/utils/assetUrl'
 import { cellX, cellY, D, eachCell, RULES, STONE, trace } from '../sim'
 import { COLORS, createAtlas, STONE_RAMP } from './art'
@@ -73,6 +74,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       frost: make(18, false).frame('frost').show(false),
       dragon: kit.sprite(kit.sheet(art(`d${id + 1}`), id ? frost : ember), { z: 14 }),
       anim: 'idle', animT: 0,
+      // 小龍的彈跳、被砸時的歪斜，以及砲管後座
+      hop: createSway({ stiff: 260, damp: 15, max: 0.4 }), lean: createSway({ stiff: 220, damp: 13, max: 0.36 }), back: createSway({ stiff: 420, damp: 24, max: 0.4 }), was: 0,
       dots: Array.from({ length: 30 }, () => make(8, false).frame('dot')),
       ghost: make(8),
       splats: Array.from({ length: 5 }, (_, i) => make(30, false).frame('splat').at(cx + [-1.7, 1.5, -0.2, -1.4, 1.7][i], [5.2, 6.4, 4.2, 7.6, 3.6][i])),
@@ -140,11 +143,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           s.firing = 0.3
           s.animT = 0
           if (e.fire) s.breath = 0.75
-          s.jump = Math.max(s.jump, 0.5)
+          s.hop.push(e.fire ? 5 : 2.4)
+          s.back.push(e.fire ? 13 : 8)
           fx.sparks(e.x + Math.sin(e.angle) * 0.7, e.y + Math.cos(e.angle) * 0.7, e.fire ? 40 : 7, e.fire ? 'fire' : rampOf(e.color), { angle: Math.PI / 2 - e.angle, spread: 0.5, speed: e.fire ? 16 : 8, life: 0.25 })
           if (e.fire) { stage.shake(0.4); fx.glow(e.x, e.y, 3, 'fire', { life: 0.5, light: 1.2 }); fx.ring(e.x, e.y, 2, 'fire', { life: 0.4 }) }
           break
-        case 'swap': s.jump = Math.max(s.jump, 0.35); fx.ring(s.cx, RULES.muzzleY, 0.5, 'white', { life: 0.18, thick: 3 }); break
+        case 'swap': s.hop.push(1.8); fx.ring(s.cx, RULES.muzzleY, 0.5, 'white', { life: 0.18, thick: 3 }); break
         case 'bounce': fx.sparks(e.x, e.y, 5, 'white', { speed: 5, life: 0.2 }); break
         case 'stick':
           ripple(s, e.x, e.y, 4.2)
@@ -293,7 +297,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         s.jump = Math.max(0, s.jump - dt * 3)
         s.hurt = Math.max(0, s.hurt - dt * 2)
         s.cheer = Math.max(0, s.cheer - dt)
-        const kick = s.recoil * 0.16
+        const kick = s.back.step(dt)
+        if (s.hurt > s.was + 0.3) { s.lean.push(sgn * 5); s.hop.push(3) }
+        s.was = s.hurt
         // 發射時場內石磚跟著亮一下
         const lit = 1 + s.recoil * 0.35 + (s.breath > 0 ? 0.5 : 0)
         s.frame.u.mul.value.set(lit, lit, lit)
@@ -318,9 +324,14 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const once = want === 'fire' || want === 'hurt' || want === 'breath'
         if (want === 'idle' && (clock + id * 1.7) % 3.4 < 0.13) s.dragon.frame('blink')
         else s.dragon.frame(want, once ? Math.min(k, s.dragon.count(want) - 1) : k)
-        s.dragon.at(s.dragonX + (s.hurt > 0 ? Math.sin(clock * 50) * 0.05 * Math.min(1, s.hurt) : 0), 0.02 + Math.sin(s.jump * Math.PI) * 0.16)
+        const hop = s.hop.step(dt)
+        const lean = s.lean.step(dt)
+        s.dragon.at(s.dragonX + lean * 0.5, 0.02 + Math.max(0, hop) + Math.sin(s.jump * Math.PI) * 0.16)
+        s.dragon.u.rot.value = -lean
+        s.dragon.u.scale.value.set(1 - hop * 0.45, 1 + hop * 0.45)
         s.dragon.u.flip.value = id ? -1 : 1
-        s.dragon.flash('#ffffff', s.hurt > 0.8 && !lost ? 0.5 : 0)
+        if (s.hurt > 0.85 && !lost) s.dragon.flash('#ffffff', 0.7)
+        else s.dragon.flash('#ff4a4a', lost ? 0 : Math.min(1, s.hurt) * 0.5)
         if (b.ice > 0) s.dragon.flash('#7fd8ff', 0.45)
         if (b.gauge >= 100 && live && Math.random() < dt * 40) fx.dot({ x: s.dragonX + R(-0.7, 0.7), y: R(0, 1), vy: R(1, 3), life: R(0.3, 0.7), size: 3, ramp: 'fire', glow: 0.7 })
 

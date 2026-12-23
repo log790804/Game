@@ -3,6 +3,7 @@
 需要 Python 3.13、`bpy`、`OpenEXR`、`numpy`、`Pillow`（只有重做素材時才需要，遊戲本身不用）。
 
 1. 角色：`python render_sprites.py 0 out0`（0 騎士、1 死神）→ `python pack.py out0 p1 0` 產生圖集、法線圖與 JSON。
+   - 出招與受擊的中間格由 `tween.py` 自動補上：動作表只要寫關鍵姿勢，`render_sprites.py`、`g17_maze.py`、`g18_rig.py` 會插出蓄力、揮出、收招與受擊回復的連續格。改了格數要同步改遊戲裡挑格的程式（`shared/pixel/swing.js` 的 `swingFrame`、`reactFrame`），PNG 與 JSON 要一起換。
 2. 動作：`moves.py` 的動作表定義每一格的姿勢，`rig.py` 是角色造型。
 3. 場景：`python env.py island out/island.exr` → `python pack_env.py out 輸出資料夾`。
 4. 頭像：`python faces.py p1 p2 輸出資料夾`。

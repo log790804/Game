@@ -14,7 +14,7 @@
 | `createSim({ seed })` | 回傳模擬物件 |
 | `createBot(id, { level })` | 回傳 `(sim) => 輸入`；用於單人練習、選單示範與測試 |
 | `createView(THREE, canvas, { calm, sim })` | 回傳 `{ event(e, sim), frame(sim, dt, alpha, real), resize(w, h, ratio), dispose(), reset?(sim) }` |
-| `hud(sim)` | `{ clock, hurry, plates: [{ value, unit?, heat?, gauge?, ready?, pips?, pipsMax?, note? }, …] }` |
+| `hud(sim)` | `{ clock, hurry, plates: [{ value, unit?, heat?, gauge?, ready?, hp?, hpMax?, hpCells?, pips?, pipsMax?, note? }, …] }`；給了 `hpMax` 就會多一條血條，扣血時閃白、停住再緩降 |
 | `result(sim)` | `{ scores: [a, b], rows: [{ label, a, b }] }` |
 | `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), names, sim }`，`names` 是兩邊的顯示名稱（紅藍競賽時是隊員名字），文字裡不要寫死「玩家 1」 |
 | 選填 | `goText, overText, theme: { page, chip }, plates: 'sides', gaugeName, ownMusic, onPause` |

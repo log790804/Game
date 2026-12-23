@@ -51,7 +51,7 @@ const game = {
     clock: sim.tide ? '漲潮' : Math.max(0, Math.ceil(RULES.tideAt - sim.fightT)),
     hurry: sim.tide || sim.fightT > RULES.tideAt - 10,
     plates: sim.tanks.map((t, i) => ({
-      value: Math.ceil(t.hp), heat: (RULES.hp - t.hp) * 1.5, gauge: Math.floor(t.gauge), ready: READY[i],
+      value: Math.ceil(t.hp), hp: t.hp, hpMax: RULES.hp, heat: (RULES.hp - t.hp) * 1.5, gauge: Math.floor(t.gauge), ready: READY[i],
       pips: sim.wins[i], pipsMax: RULES.wins, note: t.ammo ? `${AMMO[t.ammo.kind].name} ×${t.ammo.n}` : ''
     }))
   }),

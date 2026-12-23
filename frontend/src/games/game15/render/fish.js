@@ -1,4 +1,5 @@
 // 魚的動作：游動、張嘴、衝刺咬、吸水、轉身。只讀模擬狀態，不影響規則。
+import { createSway } from '@/shared/pixel/swing'
 import { LEVELS } from '../sim'
 
 const TURN = [['t', 0, 0], ['t', 1, 0], ['t', 2, 0], ['t', 1, 1], ['t', 0, 1]]
@@ -27,11 +28,16 @@ export function createPlayer(kit, sheet, id) {
   let sv = 0
   let white = 0
   let whiteMax = 0
+  // 被咬或被撞時往受力方向彈開、甩一下再穩住
+  const kx = createSway({ stiff: 230, damp: 14, max: 0.7 })
+  const ky = createSway({ stiff: 230, damp: 14, max: 0.7 })
+  const reel = createSway({ stiff: 170, damp: 10, max: 0.6 })
   return {
     s,
     impulse(v) { sv += v },
     hit(k) { white = whiteMax = Math.max(white, k) },
-    reset() { squash = sv = white = tilt = 0 },
+    knock(dx, dy, k = 1) { kx.push(dx * 9 * k); ky.push(dy * 9 * k); reel.push((dx >= 0 ? -1 : 1) * 8 * k) },
+    reset() { kx.reset(); ky.reset(); reel.reset(); squash = sv = white = tilt = 0 },
     update(p, dt, clock, x, y, { held, win } = {}) {
       s.show(p.state !== 'out')
       if (p.state === 'out') return
@@ -58,12 +64,12 @@ export function createPlayer(kit, sheet, id) {
       const want = held ? Math.sin(clock * 38) * 0.35 : p.dizzy > 0 ? Math.sin(clock * 5) * 0.25 : win ? Math.sin(clock * 6) * 0.15 : Math.atan2(p.ay, Math.abs(p.ax) + 0.0001) * (p.dash > 0 || p.bite > 0 ? 0.85 : 0.5)
       tilt += (want - tilt) * (1 - Math.exp(-dt * 16))
       s.u.flip.value = flip
-      s.u.rot.value = Math.round((tilt * flip) / STEP5) * STEP5
+      s.u.rot.value = Math.round((tilt * flip + reel.step(dt)) / STEP5) * STEP5
       const big = p.r / LEVELS[L].r
       const k = Math.abs(big - 1) < 0.03 ? 1 : big
       const sq = Math.max(-0.3, Math.min(0.3, squash))
       s.u.scale.value.set(k * (1 + sq), k * (1 - sq))
-      s.at(x, y)
+      s.at(x + kx.step(dt), y + ky.step(dt))
       const blink = p.invul > 0 && p.rage <= 0 && Math.sin(clock * 34) > 0.35
       if (white > whiteMax * 0.65) s.flash('#ffffff', 0.75) // 前段閃白，後段轉紅淡出
       else if (white > 0) s.flash('#ff4a4a', 0.6 * white / whiteMax)

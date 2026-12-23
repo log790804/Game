@@ -3,6 +3,7 @@ import p1 from './p1.json'
 import p2 from './p2.json'
 import { RULES } from '../sim'
 import { assetUrl } from '@/utils/assetUrl'
+import { spread } from '@/shared/pixel/swing'
 
 export const STAND_X = 4.8
 export const LINE_Y = 1.72 // 槍口與子彈的高度
@@ -34,7 +35,7 @@ export function createDuelist(kit, stage, id) {
     const o = sim.duel[1 - id]
     if (sim.phase === 'over') return p.hp > 0 ? 'win' : 'down'
     if (sim.phase === 'hit') {
-      if (p.act === 'hit') return sim.t < 0.06 ? 'hurt' : st.y > 0.02 || sim.t < 0.15 ? 'air' : p.hp > 0 && sim.t > 1.45 ? 'getup' : 'down'
+      if (p.act === 'hit') return sim.t < 0.09 ? 'hurt' : st.y > 0.02 || sim.t < 0.15 ? 'air' : p.hp > 0 && sim.t > 1.45 ? 'getup' : 'down'
       if (o.act === 'hit') return sim.t < 0.5 ? 'aim' : sim.t < 1.05 ? 'spin' : 'win'
       return 'aim'
     }
@@ -55,19 +56,20 @@ export function createDuelist(kit, stage, id) {
     switch (name) {
       case 'idle': case 'win': return t * 7
       case 'tense': return time * 7
-      case 'tip': return t < 0.12 ? 0 : t < 0.3 ? 1 : t < 0.75 ? 2 : 3
-      case 'feint': return p.t < 0.05 ? 0 : p.t < 0.2 ? 1 : 2
+      case 'tip': return t < 0.75 ? spread(t, 0, 0.36, 0, 4) : t < 0.84 ? 5 : 6
+      case 'feint': return p.t < 0.05 ? spread(p.t, 0, 0.05, 0, 1) : p.t < 0.2 ? spread(p.t, 0.05, 0.09, 2, 3) : p.t < 0.3 ? 4 : 5
       case 'aim': return t * 6
       case 'clash': return time * 22
-      case 'dodge': return p.t < 0.02 ? 0 : 1 + Math.min(5, Math.floor((p.t / RULES.dodge) * 6))
-      case 'recover': return time * 11
-      case 'jam': return time * 12
-      case 'reload': return Math.min(3, ((RULES.reload - p.cool) / RULES.reload) * 8 % 4)
-      case 'air': return t * 15
-      case 'down': return t < 0.12 ? 0 : 1
-      case 'getup': return t < 0.2 ? 0 : 1
-      case 'walk': return time * 13
-      case 'spin': return t * 26
+      case 'dodge': return p.t < 0.02 ? 1 : p.t < 0.035 ? 2 : spread(p.t, 0.035, RULES.dodge, 3, 14)
+      case 'recover': return time * 20
+      case 'jam': return time * 22
+      case 'reload': return ((RULES.reload - p.cool) / RULES.reload) * 16 % 8
+      case 'hurt': return spread(sim.t, 0, 0.09, 0, 3)
+      case 'air': return t * 30
+      case 'down': return t < 0.05 ? 0 : t < 0.14 ? 1 : t < 0.2 ? 2 : 3
+      case 'getup': return spread(t, 0, 0.42, 0, 4)
+      case 'walk': return time * 26
+      case 'spin': return t * 52
       default: return 0
     }
   }
@@ -147,7 +149,8 @@ export function createDuelist(kit, stage, id) {
       }
 
       const firing = st.shot < 0.26 && ['aim', 'clash'].includes(name)
-      if (firing && name === 'aim') body.frame('shoot', st.shot < 0.035 ? 1 : st.shot < 0.14 ? 2 : 3)
+      // 從對峙直接開槍時先帶一格拔槍的殘影
+      if (firing && name === 'aim') st.shot < 0.018 && st.since < 0.03 ? body.frame('draw', 1) : body.frame('shoot', spread(st.shot, 0.018, 0.26, 0, 5))
       else body.frame(name, Math.floor(index(name, sim, time)))
       const push = name === 'clash' ? (sim.clash?.push ?? 0) * side * 0.35 : 0
       const shiver = name === 'tense' ? Math.sin(time * 31) * 0.012 * Math.min(1, sim.t / 2) : name === 'clash' ? (Math.floor(time * 50) % 2) * 0.05 : 0

@@ -53,7 +53,7 @@ const game = {
   hud: (sim) => ({
     clock: '',
     plates: sim.duel.map((p) => ({
-      value: p.hp, unit: '血', heat: (1 - p.hp / RULES.hp) * 150, gauge: Math.floor(p.gauge), ready: '下一槍三連發', pips: p.ammo, pipsMax: RULES.chambers, note: note(sim, p)
+      value: p.hp, unit: '血', hp: p.hp, hpMax: RULES.hp, hpCells: RULES.hp, heat: (1 - p.hp / RULES.hp) * 150, gauge: Math.floor(p.gauge), ready: '下一槍三連發', pips: p.ammo, pipsMax: RULES.chambers, note: note(sim, p)
     }))
   }),
   result: (sim) => {

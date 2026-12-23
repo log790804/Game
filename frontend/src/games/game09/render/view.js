@@ -83,7 +83,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   }
   function swing(id, hole, lift = 0.75) {
     const p = sides[id].holes[hole]
-    Object.assign(sides[id].ham, { hx: p.x, hy: p.y + lift, t: 0 })
+    const ham = sides[id].ham
+    // 記住槌子現在的位置，揮過去時才不會瞬間跳格
+    Object.assign(ham, { fx: ham.x ?? p.x, fy: ham.y ?? p.y + lift, hx: p.x, hy: p.y + lift, t: 0 })
     p.press = 0
     fx.slash(p.x + (id ? 1.3 : -1.3), p.y + lift + 0.1, id ? { from: 80, to: 185, r: 1.75, width: 0.5, ramp: 'ice', life: 0.17 } : { from: 100, to: -5, r: 1.75, width: 0.5, ramp: 'fire', life: 0.17 })
     return p
@@ -237,6 +239,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   function rise(s, p, up, name, frame) {
     const d = (1 - up) * UP
     s.frame(name, frame).at(p.x, p.y - d).show(true)
+    s.u.scale.value.set(1, 1)
     const h = Math.round(s.u.origin.value.y - (d - 0.22) * stage.ppm)
     if (h < 2) { s.show(false); return }
     s.u.rect.value.w = Math.min(s.u.rect.value.w, h)
@@ -244,6 +247,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   function smack(s, p, key, t) {
     const f = t < 0.09 ? 0 : t < 0.15 ? 1 : t < 0.27 ? 2 : 3
     rise(s, p, t < 0.28 ? 1 : 1 - ((t - 0.28) / 0.14) ** 2, `${key}hit`, f)
+    // 被槌扁後彈回
+    const q = Math.cos(t * 42) * Math.exp(-t * 13) * 0.3
+    s.u.scale.value.set(1 + q, 1 - q)
     s.flash('#ffffff', t < 0.05 ? 0.85 : 0)
   }
   function drawHole(sim, s, v, i, dt) {
@@ -316,8 +322,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const name = `ham${s.id + 1}`
     const f = h.t < 0.02 ? 2 : h.t < 0.035 ? 1 : h.t < 0.11 ? 0 : h.t < 0.17 ? 1 : h.t < 0.26 ? 2 : 3
     const bob = Math.sin(time * 3.4 + s.id) * 0.08 * back
-    const x = h.hx + (r.x - h.hx) * e
-    const y = h.hy + (r.y - h.hy) * e + Math.sin(back * Math.PI) * 0.8 + bob
+    const reach = clamp((h.t + 0.012) / 0.034)
+    const x = (h.fx ?? h.hx) + (h.hx - (h.fx ?? h.hx)) * reach + (r.x - h.hx) * e
+    const y = (h.fy ?? h.hy) + (h.hy - (h.fy ?? h.hy)) * reach + (r.y - h.hy) * e + Math.sin(back * Math.PI) * 0.8 + bob
+    h.x = x
+    h.y = y
     v.hammer.frame(s.stun > 0 ? `${name}-stun` : `${name}-swing`, s.stun > 0 ? 0 : f).at(x, y - (s.stun > 0 ? 0.5 : 0)).show(true)
     v.hammer.mesh.renderOrder = back < 0.6 ? 50 : 9 // 待命時退到地鼠後面，不擋洞口
     v.hammer.flash('#ffffff', h.t < 0.045 ? 0.6 : 0)

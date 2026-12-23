@@ -187,6 +187,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
         const my = ty + PIVOT - e.dy * 1.3
         Object.assign(S, { fire: 0, recoil: 0.6 + k * 0.5, heat: 1 })
         S.sqv -= 3 + k * 4
+        carts[e.id].rock((e.id ? 1 : -1) * -1 * (1.4 + k * 2.2))
         fx.star(mx, my, (0.75 + k * 0.6) * big, ramp, { n: 9, life: 0.13 })
         fx.glow(mx, my, (1.5 + k) * big, ramp, { life: 0.2, light: 1.3 })
         fx.sparks(mx, my, 14 + k * 14, ramp, { angle: a, spread: 0.38, speed: 13 + k * 9, life: 0.26, g: 3, size: 2 })
@@ -327,6 +328,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
   }
 
   const hp = [1, 1]
+  const live = [1, 1]
   const pos = [{ x: 0, y: 0 }, { x: 0, y: 0 }]
   arena.overlay = (x, y) => {
     // 風向指示固定在畫面上方
@@ -358,10 +360,11 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
 
     const bar = bars[i]
     const now = t.hp / RULES.hp
-    hp[i] = now > hp[i] ? now : hp[i] + (now - hp[i]) * (1 - Math.exp(-(s.hurt < 0.35 ? 0 : 6) * dt))
+    hp[i] = now > hp[i] ? now : hp[i] + (now - hp[i]) * (1 - Math.exp(-(s.hurt < 0.45 ? 0 : 5) * dt))
     bar.visible = !t.ko
     if (!t.ko) bar.at(x, y + (i ? 2.32 : 2.18))
-    bar.u.hp.value = now
+    live[i] += (now - live[i]) * (1 - Math.exp(-16 * dt))
+    bar.u.hp.value = live[i]
     bar.u.ghost.value = hp[i]
     bar.u.t.value = clock
     const ch = charge[i]
