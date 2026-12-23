@@ -45,50 +45,13 @@
 - `audio.tone({ f, to, t, type, v, at })`：頻率、結束頻率、秒數、波形、音量、延遲。
 - `audio.hiss({ t, v, f, to, q, type, at })`：濾波噪音。
 
-## 5. 手繪風畫面 `arcade2d/`（所有遊戲的美術標準）
+## 5. 美術風格：未定案
 
-| 檔案 | 用途 |
-|---|---|
-| `stage.js` | `createStage2d(THREE, canvas, { calm, view: [寬, 高], center })`：正交鏡頭、特效、`shake / focus / look / render`。固定畫面的遊戲用這個最快 |
-| `paint.js` | `createPaint(THREE)`：`layer(w, h, draw, { ox, oy, order, unit, res, add })` 把 Canvas 畫的圖變成圖層；`cel()` 畫描邊＋漸層＋暗部＋亮部，`stroke()` 畫線 |
-| `avatar.js` | `createAvatar(paint, id, { order, weapon })`：Q 版主角紙娃娃，`id` 0 粉、1 藍 |
-| `looks.js` | 主角造型圖與表情 |
-| `nature.js` | `createNature(seed)`：`foliage, tuft, flower, island, cloud, tree, mushroomHouse, mushroom, fence` |
-| `scenery.js` | `createScenery(paint, scene, nature)`：整組多層背景（透視鏡頭用），`update(time, hot)` |
-| `fx.js` | `createFx(paint, scene)`：`hit, burst, ring, circle（魔法陣）, slash（劍光）, lines, bolt, glow, trail, petals, dust, boom, ko, word（擬聲字）, number（傷害／得分數字）, confetti` |
+使用者已否決 `arcade2d/` 裡的向量手繪風（角色、自然景物、背景）。在新樣張確認之前：
 
-角色以姿勢參數驅動，不綁定任何遊戲的動作名稱：
-
-```js
-const av = createAvatar(paint, 0, { order: 100 })
-scene.add(av.root)
-av.root.position.set(x, y, 0)       // 腳底中心
-av.flip.scale.x = facing            // 1 向右，-1 向左
-av.pivot.rotation.z = 0.2           // 以腰部旋轉整個身體；正值往後仰
-av.head.rotation.z = 0
-av.face('fight')                    // idle blink fight charge hurt dizzy happy
-av.pose({ hf: [0.4, 0.1], hb: [0.2, 0], ff: [0.12, -0.52, 0], fb: [-0.11, -0.52, 0], w: 0.7 })
-// hf hb 前後手、ff fb 前後腳：相對腰部的位置（公尺），腳可加角度；w 為武器角度（弧度）
-av.flash.value.set(1, 1, 1, 0.8)    // 整隻染色：r g b 強度
-av.weapon.add(自訂圖層)              // weapon: false 時不畫預設武器，手上可掛任何道具
-```
-
-姿勢的混合與彈性請參考 `game19/render/fighter.js`。角色站立高約 1.9 公尺。
-
-### 圖層順序（`order`，沒有深度測試）
-
-0 到 49 背景、50 到 65 地面、88 到 95 角色後方特效、100 到 189 角色與物件、190 到 199 前景、200 以上特效、220 以上文字。
-
-### 美術規範
-
-1. **描邊用同色系的深色**，不用純黑：粉色物件用深莓紅、草用墨綠、木頭用深棕。
-2. **每個物件至少三層明暗**：漸層底色、裁切在形狀內的暗部、左上方的亮部。不要單色塊。
-3. **光從左上來**。葉叢、石頭、建築都一致。
-4. **背景比前景淡、對比低**，並往下方淡出成霧，角色才跳得出來。
-5. **形狀圓潤、比例 Q 版**：頭約佔身高一半，配件（蝴蝶結、護目鏡、金飾）要大而清楚。
-6. **每個動作有預備、命中、收招**，命中瞬間要同時有頓幀、閃光、碎片、數字與震動。
-7. **得分與傷害用 `fx.number`**，大事件（必殺、進球、消四行）用 `fx.circle`＋`fx.word`＋推近鏡頭。
-8. 玩家 1 一律粉色系、玩家 2 一律藍色系，中立與獎勵用金色。
-9. 角色、圖案與名稱全部原創，不描摹現有遊戲的素材。
+- 不要使用 `arcade2d/looks.js`、`avatar.js`、`nature.js`、`scenery.js`，它們會被移除或重做。
+- 畫面請獨立成一個檔案（例如 `view.js`），規則與手感先完成，之後只換畫面。
+- 平台爭霸目前使用 `arcade3d/`（`stage.js`、`kit.js`、`fx.js`）的 3D 版本。
+- `arcade2d/paint.js`、`stage.js`、`fx.js` 是與風格無關的貼圖圖層與粒子工具，可暫時使用，介面可能調整。
 
 共用底層由「平台爭霸」討論串維護，其他遊戲請不要直接修改，需要時提出需求。
