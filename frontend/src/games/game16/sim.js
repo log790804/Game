@@ -295,9 +295,15 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     sim.clash = null
     emit('clashEnd', { winner: lead > 0 ? d.id : lead < 0 ? b.id : -1, x: d.x, y: d.y + 1.9 })
     if (lead > 0) {
-      // 被壓過的一方由 finishDunk 震開
-      b.x = hoopOf(d).x - d.dir * 1.4
-      finishDunk(d)
+      // 壓過對手後從原地繼續飛向籃框，不會瞬間移動
+      stun(b, 0.9)
+      b.vx = d.dir * 3
+      b.vy = 1
+      b.ground = false
+      d.from = { x: d.x, y: d.y }
+      d.t = 0
+      d.dunkTime = 0.24
+      sim.freeze = 0.08
       return
     }
     ball.x = d.x
@@ -518,7 +524,7 @@ export function createSim({ seed = 1, seconds = RULES.seconds } = {}) {
     if (Math.abs(a.y - b.y) > 1.2 || a.invul > 0 || b.invul > 0) return
     if ([a, b].some((p) => p.state === 'dunk')) return
     const dx = b.x - a.x
-    const gap = 0.8 - Math.abs(dx)
+    const gap = 0.95 - Math.abs(dx)
     if (gap <= 0) return
     const s = Math.sign(dx) || (a.id === 0 ? 1 : -1)
     const push = Math.min(gap / 2, 6 * DT)

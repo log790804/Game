@@ -192,3 +192,16 @@ test('200 場電腦對戰都能打完，兩邊勝率接近，高等級較強', (
   const skill = series(40, [0.9, 0.3])
   assert.ok(skill[0] > 30, `${skill}`)
 })
+
+test('空中對決贏的人從原地飛向籃框，不會瞬間移動', () => {
+  const sim = setup({ x: 5, foe: 6 })
+  const d = sim.players[0]
+  const track = []
+  run(sim, 2.6, (i) => {
+    track.push([d.x, d.y])
+    return sim.clash ? { attackPress: i % 10 === 0 } : dunk(i)
+  }, (i) => ({ jump: true, jumpPress: i === 16, attackPress: i === 50 }))
+  assert.equal(d.stats.dunks, 1)
+  const far = Math.max(...track.slice(1).map(([x, y], i) => Math.hypot(x - track[i][0], y - track[i][1])))
+  assert.ok(far < 0.35, `一步移動了 ${far}`)
+})

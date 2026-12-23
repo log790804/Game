@@ -7,6 +7,7 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
+import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['必殺 F+G', '必殺 .+/']
 const SUPER = [['櫻花流星灌籃', '蒼雷天降灌籃'], ['櫻吹雪震地', '蒼雷震地']]
@@ -28,6 +29,8 @@ const cheer = (audio, k) => {
 const game = {
   id: 'game16',
   title: '投籃對決',
+  theme: { pixel: true, page: '#1c1444', chip: '#3a2c7a' },
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G16/pixel/face${i}.png`)),
   heading: '一顆球，一對一鬥牛',
   blurb: `${RULES.seconds} 秒內得分高的人獲勝，最後 ${RULES.frenzy} 秒得分加倍。玩家 1 攻右邊，玩家 2 攻左邊。`,
   goText: '搶球！',
