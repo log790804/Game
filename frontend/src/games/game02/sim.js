@@ -8,11 +8,11 @@ export const HALF = FIELD.w / 2
 export const OFFSET = HALF + FIELD.gap / 2
 // 玩家可到的最左與最右
 export const EDGE_X = HALF - 0.42
-export const RULES = { hp: 5, wins: 2, seconds: 50, speed: 5.4, invul: 1.8, sendFrom: 3, chainSend: 8, maxGen: 3 }
-export const ROLL = { time: 0.36, cool: 1.4, refund: 0.35, speed: 9.5, r: 0.82 }
+export const RULES = { hp: 4, wins: 2, seconds: 50, speed: 5.4, invul: 1.8, sendFrom: 3, chainSend: 8, meteorAt: 12, maxGen: 2 }
+export const ROLL = { time: 0.36, cool: 1.4, refund: 0.35, speed: 9.5, r: 0.82, near: 0.5, burst: 1.9 }
 export const BEAM = { cost: 50, time: 1.1, half: 0.34, dps: 46 }
 export const SHOT = { every: 0.13, speed: 16 }
-export const BLAST = { dmg: 4, life: 0.34, clear: 5 }
+export const BLAST = { dmg: 4, boss: 5, life: 0.34, clear: 5 }
 export const BOSS = { cost: 100, stay: 15, back: 0.6 }
 
 // hp、碰撞半徑、爆炸半徑、擊破能量
@@ -22,7 +22,8 @@ export const KIND = {
   heavy: { hp: 22, r: 0.36, blast: 1.55, gauge: 3 },
   comet: { hp: 2, r: 0.24, blast: 0.8, gauge: 0.7, sent: true },
   drone: { hp: 9, r: 0.3, blast: 1.15, gauge: 1.5, sent: true },
-  boss: { hp: 260, r: 0.8, blast: 3.4, gauge: 20, sent: true }
+  meteor: { hp: 16, r: 0.5, blast: 1.9, gauge: 5, sent: true },
+  boss: { hp: 150, r: 0.8, blast: 3.4, gauge: 15, sent: true }
 }
 export const ITEMS = ['power', 'missile', 'shield', 'energy']
 // 二、三級火力的彈道：[橫向位置, 橫向速度]
@@ -31,7 +32,7 @@ const STREAMS = [[], [[-0.12, 0], [0.12, 0]], [[-0.2, -0.5], [0, 0], [0.2, 0.5]]
 const createPlayer = (id) => ({
   id, x: 0, y: 1.5, px: 0, py: 1.5, vx: 0, vy: 0, hp: RULES.hp, gauge: 0, lv: 1, cool: 0, invul: 0, roll: 0, rollCool: 0, rollDir: 1, beam: 0, beamChain: null,
   shield: false, missile: 0, missileCool: 0, dead: false, firing: false,
-  stats: { kills: 0, maxChain: 0, sent: 0, back: 0, bosses: 0, items: 0 }
+  stats: { kills: 0, maxChain: 0, sent: 0, back: 0, bosses: 0, items: 0, perfect: 0 }
 })
 
 export function createSim({ seed = 1, waves = true } = {}) {
@@ -44,7 +45,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
   const R = (a, b) => a + rnd() * (b - a)
   const place = (o) => { o.px = o.x; o.py = o.y; return o }
   // 難度隨回合時間上升，0 到 1
-  sim.heat = () => Math.min(1, sim.t / 36)
+  sim.heat = () => Math.min(1, sim.t / 30)
   sim.moving = () => {
     const list = [...sim.players]
     for (const f of sim.fields) list.push(...f.foes, ...f.shots, ...f.bullets)
@@ -62,14 +63,14 @@ export function createSim({ seed = 1, waves = true } = {}) {
     return foe
   }
   sim.addFoe = addFoe
-  function addBullet(f, x, y, vx, vy, big = false) {
-    if (f.bullets.length < 160) f.bullets.push(place({ id: sim.nextId++, x, y, vx, vy, r: big ? 0.13 : 0.09, big, grazed: false, dead: false }))
+  function addBullet(f, x, y, vx, vy, big = false, src = 'foe') {
+    if (f.bullets.length < 160) f.bullets.push(place({ id: sim.nextId++, x, y, vx, vy, r: big ? 0.13 : 0.09, big, src, grazed: false, dead: false }))
   }
   sim.addBullet = addBullet
-  function aim(f, x, y, speed, spread = 0) {
+  function aim(f, x, y, speed, spread = 0, src = 'foe') {
     const p = sim.players[f.id]
     const a = Math.atan2(p.y - y, p.x - x) + spread
-    addBullet(f, x, y, Math.cos(a) * speed, Math.sin(a) * speed)
+    addBullet(f, x, y, Math.cos(a) * speed, Math.sin(a) * speed, false, src)
   }
 
   // 兩邊的編隊完全相同（右邊左右鏡射），輸贏只看操作
@@ -120,11 +121,12 @@ export function createSim({ seed = 1, waves = true } = {}) {
     const f = sim.fields[o.to]
     const y = FIELD.h + 0.3
     const heat = sim.heat()
-    if (o.kind === 'bolt') return aim(f, o.x1, FIELD.h, 4.4 + o.gen * 0.4)
+    if (o.kind === 'bolt') return aim(f, o.x1, FIELD.h, 4.4 + o.gen * 0.4, 0, 'bolt')
     if (o.kind === 'comet') {
-      const v = R(2.9, 3.7) + heat * 1.3 + o.gen * 0.7
+      const v = R(3.1, 4) + heat * 1.3 + o.gen * 0.7
       return addFoe(f, 'comet', { x: o.x1, y, v, vx: clamp((sim.players[o.to].x - o.x1) * R(0.1, 0.5), -1.4, 1.4), gen: o.gen })
     }
+    if (o.kind === 'meteor') return addFoe(f, 'meteor', { x: o.x1, y: y + 0.4, v: 1.9 + heat * 0.5 + o.gen * 0.5, vx: clamp((sim.players[o.to].x - o.x1) * 0.12, -0.4, 0.4), gen: o.gen })
     if (o.kind === 'drone') return addFoe(f, 'drone', { x: o.x1, y, path: 'hold', hold: R(5.8, 7.4), stay: 3.4, fire: 0.9, gen: o.gen })
     if (f.foes.some((e) => e.kind === 'boss' && !e.dead)) return f.bossQueue.push(o)
     const hp = KIND.boss.hp * (o.returned ? BOSS.back : 1)
@@ -133,7 +135,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
   }
 
   // ---- 連鎖爆炸 ----
-  const newChain = () => ({ id: sim.nextId++, n: 0, sent: 0 })
+  const newChain = () => ({ id: sim.nextId++, n: 0, sent: 0, back: 0 })
   function kill(f, foe, chain, { quiet = false } = {}) {
     if (foe.dead) return
     foe.dead = true
@@ -145,8 +147,10 @@ export function createSim({ seed = 1, waves = true } = {}) {
     p.stats.kills += 1
     p.stats.maxChain = Math.max(p.stats.maxChain, c.n)
     f.blasts.push({ x: foe.x, y: foe.y, r: 0, max: k.blast, t: 0, chain: c, hit: new Set() })
-    gain(sim, p, k.gauge + Math.min(1, c.n * 0.08))
+    gain(sim, p, k.gauge * 0.6 + Math.min(0.4, c.n * 0.04))
     sim.emit('boom', { id: f.id, x: foe.x, y: foe.y, kind: foe.kind, n: c.n, r: k.blast })
+    // 大連鎖：每串只送一顆巨型隕石
+    if (c.n === RULES.meteorAt) send(f.id, 'meteor', foe.x, foe.y)
     if (foe.kind === 'boss') {
       p.stats.bosses += 1
       sim.hitstop(0.1)
@@ -156,15 +160,17 @@ export function createSim({ seed = 1, waves = true } = {}) {
       if (!foe.returned) send(f.id, 'boss', foe.x, foe.y, 0, { returned: true, look: foe.look })
       return
     }
-    // 每串連鎖最多送出 8 架，彗星來回三次就燒盡，才不會越滾越多
+    // 每串連鎖最多送出 8 架，彗星來回兩次就燒盡，才不會越滾越多
     if (c.n < 2 || c.sent >= RULES.chainSend || foe.gen >= RULES.maxGen) return
     if (k.sent) {
       c.sent += 1
       p.stats.back += 1
+      c.back += 1
+      if (c.back === 3 || foe.kind === 'meteor') sim.emit('counter', { id: f.id, x: foe.x, y: foe.y })
       send(f.id, foe.kind, foe.x, foe.y, foe.gen + 1)
-    } else if (c.n >= RULES.sendFrom) {
+    } else if (c.n >= RULES.sendFrom && (c.n - RULES.sendFrom) % 2 === 0) {
       c.sent += 1
-      send(f.id, c.n % 6 === 0 ? 'drone' : 'comet', foe.x, foe.y)
+      send(f.id, c.n % 7 === 0 ? 'drone' : 'comet', foe.x, foe.y)
     }
   }
   function hurtFoe(f, foe, dmg, chain) {
@@ -177,7 +183,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
   function clearBullets(f, x, y, r) {
     for (const b of f.bullets) if (!b.dead && Math.hypot(b.x - x, b.y - y) < r) { b.dead = true; sim.emit('fizz', { id: f.id, x: b.x, y: b.y }) }
   }
-  function hurt(p) {
+  function hurt(p, src) {
     if (p.invul > 0 || p.roll > 0 || p.dead || sim.state !== 'play') return
     const f = sim.fields[p.id]
     clearBullets(f, p.x, p.y, 2.4)
@@ -192,7 +198,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
     p.beam = 0
     gain(sim, p, 14)
     sim.hitstop(0.07)
-    sim.emit('hurt', { id: p.id, x: p.x, y: p.y, hp: p.hp })
+    sim.emit('hurt', { id: p.id, x: p.x, y: p.y, hp: p.hp, src })
     if (p.hp <= 0) { p.dead = true; sim.emit('down', { id: p.id, x: p.x, y: p.y }) }
   }
   sim.hurt = hurt
@@ -210,6 +216,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
       p.rollHits = 0
       p.rollDir = Math.sign(inp.x) || p.rollDir
       sim.emit('roll', { id: p.id, x: p.x, y: p.y, dir: p.rollDir })
+      perfectRoll(p, f)
     }
     const len = Math.max(1, Math.hypot(inp.x, inp.y))
     const slow = p.beam > 0 ? 0.55 : 1
@@ -260,6 +267,24 @@ export function createSim({ seed = 1, waves = true } = {}) {
         sim.emit('missile', { id: p.id, x: p.x, y: p.y })
       }
     }
+  }
+
+  // 完美翻滾：快被打中的瞬間才翻，周圍的子彈全部消失，其中幾顆化成彗星飛向對手
+  function perfectRoll(p, f) {
+    const close = (o, r) => !o.dead && Math.hypot(o.x - p.x, o.y - p.y) < r
+    if (p.invul > 0 || !(f.bullets.some((b) => close(b, ROLL.near)) || f.foes.some((e) => e.kind !== 'boss' && close(e, e.r + ROLL.near - 0.1)))) return
+    p.stats.perfect += 1
+    p.rollCool = ROLL.time + ROLL.refund
+    let n = 0
+    for (const b of f.bullets) {
+      if (!close(b, ROLL.burst)) continue
+      b.dead = true
+      if (n++ < 3) send(p.id, 'comet', b.x, b.y, 1)
+      sim.emit('fizz', { id: f.id, x: b.x, y: b.y })
+    }
+    gain(sim, p, 6)
+    sim.hitstop(0.05)
+    sim.emit('perfect', { id: p.id, x: p.x, y: p.y })
   }
 
   // 翻滾：把碰到的子彈與彗星打回對手空域，成功反彈會縮短冷卻
@@ -325,17 +350,17 @@ export function createSim({ seed = 1, waves = true } = {}) {
       e.step = (e.step ?? 0) + 1
       const mode = Math.floor(e.t / 3.4) % 3
       if (mode === 0) {
-        for (let i = -2; i <= 2; i += 1) aim(f, e.x, e.y - 0.6, 3.3, i * 0.24)
+        for (let i = -2; i <= 2; i += 1) aim(f, e.x, e.y - 0.6, 3.3, i * 0.24, 'boss')
         e.fire = 0.95
       } else if (mode === 1) {
         for (let i = 0; i < 14; i += 1) {
           const a = (i / 14) * Math.PI * 2 + e.step * 0.22
-          addBullet(f, e.x, e.y, Math.cos(a) * 2.3, Math.sin(a) * 2.3, true)
+          addBullet(f, e.x, e.y, Math.cos(a) * 2.3, Math.sin(a) * 2.3, true, 'boss')
         }
         e.fire = 1.15
       } else {
         const a = -Math.PI / 2 + Math.sin(e.step * 0.42) * 0.95
-        for (const s of [-1, 1]) addBullet(f, e.x + s * 0.55, e.y - 0.4, Math.cos(a) * 3.1 * s, Math.sin(a) * 3.1)
+        for (const s of [-1, 1]) addBullet(f, e.x + s * 0.55, e.y - 0.4, Math.cos(a) * 3.1 * s, Math.sin(a) * 3.1, false, 'boss')
         e.fire = 0.14
       }
       if (e.returned) e.fire *= 1.25
@@ -345,7 +370,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
       for (const s of [-1, 0, 1]) aim(f, e.x, e.y - 0.3, 3 + heat * 1.3, s * 0.3)
       e.fire = 1.5 - heat * 0.5
     } else {
-      aim(f, e.x, e.y - 0.2, 3.2 + heat * 1.6)
+      aim(f, e.x, e.y - 0.2, 3.2 + heat * 1.6, 0, KIND[e.kind].sent ? e.kind : 'foe')
       e.fire = e.kind === 'drone' ? 0.7 : heat > 0.5 ? 1.6 : 0
     }
   }
@@ -440,7 +465,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
       for (const e of f.foes) {
         if (e.dead || b.hit.has(e.id) || Math.hypot(e.x - b.x, e.y - b.y) > b.r + e.r * 0.6) continue
         b.hit.add(e.id)
-        hurtFoe(f, e, e.kind === 'boss' ? 2 : BLAST.dmg, b.chain)
+        hurtFoe(f, e, e.kind === 'boss' ? BLAST.boss : BLAST.dmg, b.chain)
       }
       if (b.chain.n >= BLAST.clear) for (const s of f.bullets) if (!s.dead && Math.hypot(s.x - b.x, s.y - b.y) < b.r) { s.dead = true; gain(sim, p, 0.2); sim.emit('fizz', { id: f.id, x: s.x, y: s.y }) }
     }
@@ -453,7 +478,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
       if (p.dead) continue
       const d = Math.hypot(b.x - p.x, b.y - p.y)
       if (d < b.r + 0.12) {
-        if (p.invul <= 0 && p.roll <= 0) { b.dead = true; hurt(p) }
+        if (p.invul <= 0 && p.roll <= 0) { b.dead = true; hurt(p, b.src) }
       } else if (d < 0.45 && !b.grazed && p.invul <= 0) {
         b.grazed = true
         gain(sim, p, 1)
@@ -464,7 +489,7 @@ export function createSim({ seed = 1, waves = true } = {}) {
       for (const e of f.foes) {
         if (e.dead || Math.hypot(e.x - p.x, e.y - p.y) > e.r + 0.13 || p.invul > 0) continue
         if (e.kind !== 'boss') kill(f, e, null, { quiet: true })
-        hurt(p)
+        hurt(p, KIND[e.kind].sent ? e.kind : 'foe')
       }
     }
     f.foes = f.foes.filter((e) => !e.dead)
@@ -518,7 +543,9 @@ export function createSim({ seed = 1, waves = true } = {}) {
       sim.left = Math.max(0, sim.left - DT)
       if (sim.left === 0) {
         sim.sudden = true
-        sim.players.forEach((p) => { p.hp = 1; p.shield = false })
+        // 血量領先的人多保留一點生命，前面打得好不會白費
+        const [a, b] = sim.players.map((p) => p.hp)
+        sim.players.forEach((p, i) => { p.hp = (i ? b > a : a > b) ? 2 : 1; p.shield = false })
         sim.emit('sudden')
       }
     }
