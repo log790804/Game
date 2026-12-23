@@ -143,6 +143,7 @@ test('帶鑰匙進自己的終點得分，換新迷宮；先到目標分數獲�
   const sim = ready()
   for (let n = 1; n <= RULES.points; n += 1) {
     const before = sim.maze
+    sim.twist = null
     Object.assign(sim.key, { holder: 0, air: 0, fresh: false })
     Object.assign(sim.runners[0], spot(GOAL[0]))
     const ev = run(sim, 0.05)
@@ -164,6 +165,73 @@ test('時間到平手進入驟死戰，下一分定勝負', () => {
   Object.assign(sim.runners[1], spot(GOAL[1]))
   run(sim, 0.05)
   assert.equal(sim.winner, 1)
+})
+
+test('道具兩側對稱、撿到後按石牆鍵先用道具，再按才是石牆', () => {
+  const sim = hollow(ready())
+  const [a, b] = sim.runners
+  assert.equal(sim.drops.length, 2)
+  assert.equal(sim.drops[1].cell, mirrorCell(sim.drops[0].cell))
+  assert.equal(sim.drops[0].kind, sim.drops[1].kind)
+  Object.assign(sim.drops[0], { kind: 'swap', x: cellX(3), y: cellY(1) })
+  place(a, 3, 1, 'right')
+  place(b, 9, 5, 'left')
+  assert.ok(run(sim, 0.05).some((e) => e.type === 'pick' && e.kind === 'swap'))
+  assert.equal(a.item, 'swap')
+  run(sim, 0.3, press({ powerPress: true }))
+  assert.ok(Math.abs(a.x - cellX(9)) < 0.1 && Math.abs(b.x - cellX(3)) < 0.1, '應該互換位置')
+  assert.equal(a.walls, RULES.walls)
+  run(sim, 0.05, press({ powerPress: true }))
+  assert.equal(a.walls, RULES.walls - 1)
+})
+
+test('追蹤靈火會繞過牆追到人並打掉鑰匙', () => {
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const sim = ready(seed)
+    sim.drops.length = 0
+    const [a, b] = sim.runners
+    place(a, 3, 5, 'right')
+    place(b, 6, 1, 'left')
+    Object.assign(sim.key, { holder: 1, air: 0, fresh: false })
+    a.item = 'wisp'
+    const ev = run(sim, 4.6, press({ powerPress: true }))
+    const hit = ev.find((e) => e.type === 'hit')
+    if (hit) assert.ok(hit.kind === 'bolt' && hit.id === 1 && hit.steal, `seed ${seed}`)
+    else assert.ok(sim.maze.distances(cellId(3, 5))[cellId(6, 1)] > 15, `seed ${seed} 沒追到`)
+    assert.equal(sim.bolts.length, 0)
+  }
+})
+
+test('揮刀可以把靈火打回去', () => {
+  const sim = hollow(ready())
+  const [a, b] = sim.runners
+  place(a, 2, 3, 'right')
+  place(b, 8, 3, 'left')
+  a.item = 'wisp'
+  run(sim, 0.02, press({ powerPress: true }))
+  while (b.x - sim.bolts[0].x > 1.4) run(sim, DT)
+  const ev = run(sim, 2.5, noInput(), press({ attackPress: true }))
+  assert.ok(ev.some((e) => e.type === 'reflect' && e.id === 1))
+  assert.ok(ev.some((e) => e.type === 'hit' && e.id === 0 && e.kind === 'bolt'))
+  assert.ok(!ev.some((e) => e.type === 'hit' && e.id === 1))
+})
+
+test('第二回合起四種變化輪流出現，黃金鑰匙算兩分', () => {
+  const sim = ready()
+  assert.equal(sim.twist, null)
+  const seen = new Set()
+  for (let i = 0; i < 4; i += 1) {
+    sim.scores = [0, 0]
+    Object.assign(sim.key, { holder: 0, air: 0, fresh: false })
+    Object.assign(sim.runners[0], spot(GOAL[0]))
+    const gold = sim.twist === 'gold'
+    run(sim, 0.05)
+    assert.equal(sim.scores[0], gold ? 2 : 1)
+    run(sim, 4)
+    seen.add(sim.twist)
+    if (sim.twist === 'crack') assert.ok(sim.maze.edges.every((e) => !e.closed || e.crack))
+  }
+  assert.equal(seen.size, 4)
 })
 
 test('電腦對打 40 場：都能分出勝負、不卡牆、兩邊勝率接近', () => {

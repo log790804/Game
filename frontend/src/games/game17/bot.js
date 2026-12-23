@@ -3,6 +3,20 @@ import { noInput } from '../../shared/arcade/core.js'
 import { cellX, cellY, DIRS, colOf, rowOf } from './maze.js'
 import { cellOf, GOAL } from './sim.js'
 
+// 現在用手上的道具划不划算
+function wants(sim, id, at) {
+  const me = sim.runners[id]
+  const foe = sim.runners[1 - id]
+  const { key, maze } = sim
+  if (me.item === 'boot') return key.holder >= 0
+  if (me.item === 'wisp') return key.holder === 1 - id || (key.holder < 0 && !key.fresh)
+  const him = cellOf(foe)
+  if (key.holder === 1 - id) { const d = maze.distances(GOAL[1 - id]); return d[at] > d[him] + 3 }
+  if (key.holder === id) { const d = maze.distances(GOAL[id]); return d[at] > d[him] + 3 }
+  const d = maze.distances(cellOf(key))
+  return !key.fresh && d[at] > d[him] + 2
+}
+
 export function createBot(id, { level = 0.6 } = {}) {
   let think = 0
   let dir = null
@@ -28,6 +42,12 @@ export function createBot(id, { level = 0.6 } = {}) {
       const mine = key.holder === id
       const ghost = me.super > 0
       let goal = cellOf(key)
+      // 鑰匙還沒落下，先順路撿道具
+      if (key.fresh && key.air > 0.8 && !me.item && sim.drops.length) {
+        const my = maze.distances(at)
+        const d = [...sim.drops].sort((a, b) => my[a.cell] - my[b.cell])[0]
+        if (my[d.cell] < 6) goal = d.cell
+      }
       if (mine) goal = GOAL[id]
       else if (key.holder >= 0) {
         // 攔截：找出對手路線上自己能先到的格子
@@ -51,6 +71,7 @@ export function createBot(id, { level = 0.6 } = {}) {
         if (wall && !e.crack && e.owner < 0) continue
         let cost = dist[to] + (wall ? 1.6 : 0) + sim.rnd() * (1 - level) * 1.2
         if (maze.shards.some((s) => s.cell === to && s.wait <= 0)) cost -= key.holder < 0 || mine ? 0.3 : 0.1
+        if (!me.item && sim.drops.some((s) => s.cell === to)) cost -= 1.2
         // 帶著鑰匙時避開正面的對手
         if (mine && to === cellOf(foe)) cost += 3
         if (cost < best) { best = cost; dir = d }
@@ -70,10 +91,18 @@ export function createBot(id, { level = 0.6 } = {}) {
       cool = 60
     } else if (me.super <= 0 && ready) {
       const e = maze.edge(c, r, dir)
+      const bolt = sim.bolts.find((b) => b.by !== id && Math.hypot(b.x - me.x, b.y - me.y) < 1.5)
       const wall = e?.closed && (e.crack || e.owner >= 0)
-      if (wall && mid) { out.attackPress = true; cool = 40 }
+      if (bolt && sim.rnd() < level * 0.09) {
+        // 面向靈火把它打回去
+        const w = Math.abs(bolt.x - me.x) > Math.abs(bolt.y - me.y)
+        out.x = w ? Math.sign(bolt.x - me.x) : 0
+        out.y = w ? 0 : Math.sign(bolt.y - me.y)
+        out.attackPress = true
+        cool = 40
+      } else if (me.item && sim.rnd() < 0.03 && wants(sim, id, at)) { out.powerPress = true; cool = 50 } else if (wall && mid) { out.attackPress = true; cool = 40 }
       else if (side < 0.5 && ahead > 0 && ahead < 1.5 && foe.invul <= 0 && sim.rnd() < 0.05 + level * 0.12) { out.attackPress = true; cool = 70 - level * 30 }
-      else if (key.holder === id && side < 0.7 && ahead < -0.7 && ahead > -3.4 && me.walls > 0 && sim.rnd() < 0.03 + level * 0.05) { out.powerPress = true; cool = 90 }
+      else if (key.holder === id && !me.item && side < 0.7 && ahead < -0.7 && ahead > -3.4 && me.walls > 0 && sim.rnd() < 0.03 + level * 0.05) { out.powerPress = true; cool = 90 }
     }
     return out
   }
