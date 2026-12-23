@@ -4,7 +4,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
-import { createSim, dangerOf, RULES, SKILLS } from './sim'
+import { createSim, dangerOf, QUESTS, RULES, SKILLS } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { playSfx } from './sfx'
@@ -42,8 +42,9 @@ const game = {
   tips: [
     '一次消 2、3、4 行會送出 1、2、4 行垃圾。連續消行和連續消 4 行都會再加成。',
     '場地旁的預告條：黃色還在路上，紅色會在你下次落子沒消行時頂上來。',
-    '消行會先抵銷預告條。全部擋掉還有剩，反擊會多送 1 行。',
-    '絕招飛過來時，趕快消一行就能打回去，或用自己的絕招抵銷。',
+    '消行會先抵銷預告條，只消一行也能擋一行。全部擋掉還有剩，反擊會多送 1 行。',
+    `中央會不定時出現爭奪任務，例如「${QUESTS.lines.text}」。先完成的人送出 ${RULES.questSend} 行垃圾，還會補充能量。`,
+    '絕招飛過來時消一行就能打回去，每來回一次要多消一行，也可以用自己的絕招抵銷。',
     `五種絕招：${Object.values(SKILLS).map((s) => s.name).join('、')}。地裂清掉自己最下面 4 行，其他四種都是干擾對手。`,
     'T 方塊靠最後一下旋轉塞進縫裡再消行，攻擊力會加倍。',
     `最後 ${RULES.frenzy} 秒每次消行都多送 1 行，時間到之後地板會不斷上升。`
@@ -65,7 +66,7 @@ const game = {
       scores: [a.wins, b.wins],
       rows: [
         { label: '贏得局數', a: a.wins, b: b.wins }, row('送出垃圾行', 'sent'), row('消除行數', 'lines'), row('最長連消', 'combo'),
-        row('四行與 T 旋轉', 'big'), row('反擊', 'counters'), row('絕招', 'skills')
+        row('四行與 T 旋轉', 'big'), row('搶到任務', 'quests'), row('反擊', 'counters'), row('絕招', 'skills')
       ]
     }
   },
@@ -76,6 +77,9 @@ const game = {
       case 'lock': if (e.dropped) rumble(e.id, 0.15, 40); break
       case 'clear': rumble(e.id, 0.2 + e.rows.length * 0.15, 80 + e.rows.length * 40); break
       case 'rise': rumble(e.id, 0.6, 200); break
+      case 'quest': say(`爭奪！${e.text}`, 'small', 1100); break
+      case 'questWin': rumble(e.id, 0.4, 160); break
+      case 'danger': audio.setHot(ctx.sim.frenzy || ctx.sim.sides.some((s) => s.danger)); break
       case 'skillHit': rumble(e.id, 0.8, 260); break
       case 'frenzy': say('狂熱時間！', 'hot', 1300); audio.setHot(true); break
       case 'tide': say('地板上升！', 'hot', 1300); break

@@ -91,7 +91,7 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
     const me = sim.tanks[id]
     const foe = sim.tanks[1 - id]
     const out = noInput()
-    if (!me.alive || sim.phase !== 'fight' || sim.freeze > 0) { hold = 0; return out }
+    if (!me.alive || sim.phase !== 'fight' || sim.freeze > 0) { hold = 0; if (!me.alive && me.dead > 1.4) out.y = me.id === (Math.floor(sim.time) % 2) ? 1 : -1; return out }
     think -= DT
     shootIn -= DT
     dodge -= DT
@@ -199,7 +199,7 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
       if (v.hit === 'foe' || v.hit === 'base' || (v.bricks > 0 && v.hit !== 'own' && path && ahead)) {
         out.attack = out.attackPress = true
         shootIn = 0.42 + (1 - level) * 0.6 * rnd()
-        if (rnd() < 0.22 * level && v.hit) hold = 0.8
+        if (rnd() < 0.22 * level && v.hit) hold = 0.72 + rnd() * (0.5 - level * 0.25)
       }
     }
     return out
