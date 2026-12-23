@@ -42,6 +42,8 @@ export function createCatcher(kit, stage, sheets, art, id) {
     if (lose) return ['lose', time * 5]
     if (cat.stun > 0) return ['hurt', cat.stun < 0.12 ? 2 : hitT < 0.09 ? 0 : 1]
     if (cat.dash > 0) return ['dash', cat.dash > 0.12 ? 0 : cat.dash > 0.05 ? 1 : 2]
+    if (cat.guard > 0) return ['guard', time * 10]
+    if (cat.skid > 0 && cat.ground) return ['skid', 0]
     if (cat.throwT > 0) return ['throw', cat.throwT > 0.16 ? 0 : cat.throwT > 0.07 ? 1 : 2]
     if (!cat.ground) return [cat.vy < 0 ? 'jump' : 'fall', time * 9]
     if (Math.abs(cat.vx) > 45) {
@@ -97,6 +99,8 @@ export function createCatcher(kit, stage, sheets, art, id) {
       let rot = sway
       if (name === 'dash') { bx = -5; by -= 4; rot += 0.16 }
       else if (name === 'hurt') { bx = -7; by -= 3; rot += 0.24 }
+      else if (name === 'guard') { bx = 9; by = -29; rot = 0 }
+      else if (name === 'skid') { bx = -3; by -= 6; rot -= 0.14 * cat.face }
       else if (name === 'throw') { bx = -2; rot -= 0.06 }
       bx *= cat.face
       rot *= name === 'dash' || name === 'hurt' ? cat.face : 1

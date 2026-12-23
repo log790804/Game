@@ -12,6 +12,8 @@ export const RULES = {
   frenzyAt: 20,
   melonAt: [62, 38],
   capacity: 12,
+  orderNeed: 3,
+  orderBonus: 120,
   tiers: [[10, 3], [5, 2], [1, 1]]
 }
 
@@ -23,6 +25,7 @@ export const FRUITS = {
   peach: { value: 20, r: 25, fall: 350 },
   golden: { value: 50, r: 26, fall: 500 }
 }
+export const ORDERS = ['apple', 'orange', 'grape', 'cherry', 'peach']
 export const POWERS = ['magnet', 'freeze', 'shield']
 
 // 兩側的樹枝平台，可從下方穿過，按「下」跳下來
@@ -39,7 +42,11 @@ const GRAVITY = 2600
 const JUMP = 985
 const DASH_SPEED = 1020
 const DASH_TIME = 0.17
-const DASH_COOLDOWN = 1.15
+const DASH_COOLDOWN = 1.35
+const SKID = 0.18 // 衝撞落空後的煞車時間，是對手反擊的機會
+export const GUARD_MAX = 0.6
+const GUARD_MIN = 0.15
+const GUARD_COOLDOWN = 0.45
 
 export function multOf(n) {
   for (const [need, m] of RULES.tiers) if (n >= need) return m
@@ -61,6 +68,12 @@ function makeCat(id) {
     dash: 0,
     dashIn: 0,
     dashHit: false,
+    dashBuf: 0,
+    throwBuf: 0,
+    skid: 0,
+    guard: 0,
+    guardIn: 0,
+    guardBuf: 0,
     throwIn: 0,
     throwT: 0,
     stun: 0,
@@ -74,7 +87,7 @@ function makeCat(id) {
     frozen: 0,
     shield: false,
     score: 0,
-    stats: { caught: 0, best: 0, knocked: 0, stomps: 0, bombs: 0 }
+    stats: { caught: 0, best: 0, knocked: 0, stomps: 0, bombs: 0, guards: 0, orders: 0 }
   }
 }
 
@@ -85,6 +98,8 @@ export function createSim({ seed = 1 } = {}) {
     cats: [makeCat(0), makeCat(1)],
     items: [],
     melon: null,
+    order: null, // 兩人搶同一張點單：先送到 3 顆指定水果的人拿獎金
+    orderIn: 3,
     spawnIn: 0.2,
     powerIn: 9,
     bombIn: 7
@@ -122,8 +137,35 @@ export function createSim({ seed = 1 } = {}) {
 
   function spawnFruit() {
     const r = rnd()
-    const type = r < 0.06 ? 'golden' : r < 0.2 ? 'peach' : r < 0.38 ? 'cherry' : r < 0.56 ? 'grape' : r < 0.78 ? 'orange' : 'apple'
+    // 點單上的水果會多掉一些，兩人才有得搶
+    const type = sim.order && rnd() < 0.24 ? sim.order.type : r < 0.06 ? 'golden' : r < 0.2 ? 'peach' : r < 0.38 ? 'cherry' : r < 0.56 ? 'grape' : r < 0.78 ? 'orange' : 'apple'
     addItem('fruit', type, { x: pickX(), hang: 0.6, fall: FRUITS[type].fall * (sim.frenzy ? 1.15 : 1) })
+  }
+
+  function orders() {
+    if (sim.order) return
+    sim.orderIn -= DT
+    if (sim.orderIn > 0) return
+    const list = ORDERS.filter((t) => t !== sim.lastOrder)
+    const type = list[Math.floor(rnd() * list.length)]
+    sim.lastOrder = type
+    sim.order = { type, got: [0, 0] }
+    emit('order', { fruit: type })
+  }
+
+  function deliver(cat, type) {
+    if (sim.order?.type !== type) return
+    sim.order.got[cat.id] += 1
+    if (sim.order.got[cat.id] < RULES.orderNeed) {
+      emit('orderStep', { id: cat.id, n: sim.order.got[cat.id] })
+      return
+    }
+    const bonus = RULES.orderBonus * (sim.frenzy ? 2 : 1)
+    cat.score += bonus
+    cat.stats.orders += 1
+    sim.order = null
+    sim.orderIn = 2.5
+    emit('orderDone', { id: cat.id, bonus, fruit: type })
   }
 
   function spawns() {
@@ -166,7 +208,7 @@ export function createSim({ seed = 1 } = {}) {
   }
 
   // 回傳 true 代表真的打中（沒有被無敵或護盾擋下）
-  function hurt(cat, { by, dir, stun, lose, push = 520, up = 300, how, safe = 1.6 }) {
+  function hurt(cat, { by, dir, stun, lose, push = 520, up = 300, how, safe = 2 }) {
     if (cat.safe > 0) return false
     if (cat.shield) {
       cat.shield = false
@@ -179,6 +221,8 @@ export function createSim({ seed = 1 } = {}) {
     cat.stun = stun
     cat.safe = stun + safe
     cat.dash = 0
+    cat.guard = 0
+    cat.skid = 0
     cat.vx = dir * push
     cat.vy = -up
     cat.ground = false
@@ -252,22 +296,43 @@ export function createSim({ seed = 1 } = {}) {
   function moveCat(cat, inp) {
     const slow = cat.frozen > 0 ? 0.55 : 1
     const load = 1 - cat.basket.length * 0.024
-    for (const k of ['coyote', 'buffer', 'drop', 'dashIn', 'throwIn', 'throwT', 'safe', 'magnet', 'frozen']) cat[k] = Math.max(0, cat[k] - DT)
+    for (const k of ['coyote', 'buffer', 'drop', 'dashIn', 'throwIn', 'throwT', 'dashBuf', 'throwBuf', 'skid', 'guardIn', 'guardBuf', 'safe', 'magnet', 'frozen']) cat[k] = Math.max(0, cat[k] - DT)
+    // 冷卻或硬直快結束時先按也算數
     if (inp.jumpPress) cat.buffer = 0.11
+    if (inp.attackPress) cat.dashBuf = 0.12
+    if (inp.powerPress) cat.throwBuf = 0.12
+    if (inp.downPress) cat.guardBuf = 0.12
 
     const stunned = cat.stun > 0
     if (stunned) cat.stun = Math.max(0, cat.stun - DT)
 
-    if (!stunned) {
+    if (cat.guard > 0) {
+      cat.guard = Math.max(0, cat.guard - DT)
+      if (!cat.ground || (!inp.down && cat.guard < GUARD_MAX - GUARD_MIN)) cat.guard = 0
+      if (cat.guard <= 0) cat.guardIn = GUARD_COOLDOWN
+    }
+
+    if (!stunned && cat.guard <= 0) {
       if (Math.abs(inp.x) > 0.2 && cat.dash <= 0) cat.face = Math.sign(inp.x)
-      if (inp.attackPress && cat.dashIn <= 0) {
+      if (cat.dashBuf > 0 && cat.dashIn <= 0) {
+        cat.dashBuf = 0
+        cat.skid = 0
         cat.dash = DASH_TIME
         cat.dashIn = DASH_COOLDOWN
         cat.dashHit = false
         cat.vy = 0
         emit('dash', { id: cat.id, x: cat.x, y: cat.y, dir: cat.face })
       }
-      if (inp.powerPress && cat.throwIn <= 0 && (cat.bomb || cat.basket.length)) throwTop(cat)
+      if (cat.throwBuf > 0 && cat.throwIn <= 0 && (cat.bomb || cat.basket.length)) {
+        cat.throwBuf = 0
+        throwTop(cat)
+      }
+      // 在地面按住「下」：抱緊籃子，擋下衝撞
+      if (cat.guardBuf > 0 && cat.guardIn <= 0 && cat.ground && cat.y >= GROUND && cat.dash <= 0) {
+        cat.guard = GUARD_MAX
+        cat.guardBuf = 0
+        emit('brace', { id: cat.id, x: cat.x, y: cat.y })
+      }
       if (inp.downPress && cat.ground && cat.y < GROUND - 1) {
         cat.drop = 0.18
         cat.ground = false
@@ -286,9 +351,15 @@ export function createSim({ seed = 1 } = {}) {
       cat.dash -= DT
       cat.vx = cat.face * DASH_SPEED * (cat.frozen > 0 ? 0.7 : 1)
       cat.vy = 0
-      if (cat.dash <= 0) cat.vx = cat.face * SPEED * load
+      if (cat.dash <= 0) {
+        cat.vx = cat.face * SPEED * load
+        if (cat.ground) {
+          cat.skid = SKID
+          emit('skid', { id: cat.id, x: cat.x, y: cat.y, dir: cat.face })
+        }
+      }
     } else {
-      const want = stunned ? 0 : inp.x * SPEED * load * slow
+      const want = stunned || cat.guard > 0 ? 0 : inp.x * SPEED * load * slow * (cat.skid > 0 ? 0.3 : 1)
       const ice = cat.frozen > 0 ? 0.3 : 1
       const rate = stunned ? (cat.ground ? 1500 : 300) : (cat.ground ? 5200 : 3300) * ice
       cat.vx = approach(cat.vx, want, rate * DT)
@@ -339,6 +410,7 @@ export function createSim({ seed = 1 } = {}) {
     const gain = FRUITS[type].value * cat.bankMult * (sim.frenzy ? 2 : 1)
     cat.score += gain
     cat.bankSum += gain
+    deliver(cat, type)
     cat.bankN += 1
     cat.bankIn = 0.075
     emit('bank', { id: cat.id, fruit: type, gain, n: cat.bankN, x: cat.x, y: cat.y - RIM })
@@ -374,7 +446,21 @@ export function createSim({ seed = 1 } = {}) {
     for (const [c, foe, d] of [[a, b, dir], [b, a, -dir]]) {
       if (near && c.dash > 0 && !c.dashHit && c.face === d) {
         c.dashHit = true
-        if (hurt(foe, { by: c.id, dir: d, stun: 0.42, lose: Math.max(2, Math.ceil(foe.basket.length / 2)), how: 'dash' })) sim.hitstop(0.08)
+        if (foe.guard > 0 && foe.safe <= 0) {
+          // 擋下衝撞：換衝過來的人被彈開並掉水果，守方可以馬上反擊
+          foe.guard = 0
+          foe.guardIn = 0
+          foe.dashIn = 0
+          foe.face = -d
+          foe.stats.guards += 1
+          foe.stats.knocked += Math.min(2, c.basket.length)
+          spill(c, 2, -d)
+          Object.assign(c, { dash: 0, stun: 0.55, safe: 0, vx: -d * 560, vy: -330, ground: false })
+          sim.hitstop(0.11)
+          emit('guard', { id: foe.id, by: c.id, dir: d, x: foe.x - d * BODY, y: foe.y - 60 })
+          continue
+        }
+        if (hurt(foe, { by: c.id, dir: d, stun: 0.42, lose: Math.max(2, Math.ceil(foe.basket.length * 0.4)), how: 'dash' })) sim.hitstop(0.08)
         c.dash = 0
         c.vx = d * 120
       }
@@ -503,12 +589,12 @@ export function createSim({ seed = 1 } = {}) {
       if (it.kind === 'shot') {
         if (c.id === it.owner || Math.abs(dx) > BODY + it.r || it.y < c.y - RIM - 26 || it.y > c.y + 6) continue
         if (c.safe > 0) continue
-        hurt(c, { by: it.owner, dir: Math.sign(it.vx), stun: 0.26, lose: 2, push: 300, up: 200, how: 'shot', safe: 0.8 })
+        hurt(c, { by: it.owner, dir: Math.sign(it.vx), stun: 0.26, lose: c.guard > 0 ? 1 : 2, push: 300, up: 200, how: 'shot', safe: 0.8 })
         sim.hitstop(0.045)
         emit('splat', { x: it.x, y: it.y, fruit: it.type, hit: true })
         return false
       }
-      if (c.stun > 0) continue
+      if (c.stun > 0 || c.guard > 0) continue
       // 籃口判定：物件必須由上往下穿過籃口，左右略微放寬
       const rim = c.y - RIM
       const rel = it.vy - c.vy
@@ -560,6 +646,7 @@ export function createSim({ seed = 1 } = {}) {
     sim.sudden = true
     sim.items = []
     sim.melon = null
+    sim.order = null
     for (const c of sim.cats) {
       Object.assign(c, makeCat(c.id), { score: c.score, stats: c.stats })
     }
@@ -605,6 +692,7 @@ export function createSim({ seed = 1 } = {}) {
 
     if (sim.phase !== 'fight' || sim.sudden) return
     spawns()
+    orders()
     if (!sim.frenzy && sim.left <= RULES.frenzyAt) {
       sim.frenzy = true
       emit('frenzy')
