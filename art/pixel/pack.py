@@ -41,5 +41,5 @@ if __name__=='__main__':
     for i,(nme,k,im,nm,ox,oy) in enumerate(items):
         x,y=pos[i]; h,w_=im.shape[:2]; A[y:y+h,x:x+w_]=im; N[y:y+h,x:x+w_]=nm; J.setdefault(nme,[]).append([int(v) for v in (x,y,w_,h,ox,oy)])
     b=lambda q:(np.clip(q,0,1)*255+.5).astype('uint8')
-    Image.fromarray(b(A)).quantize(256,method=2,dither=0).save(out+'.png',optimize=True); Image.fromarray(b(N[...,:3])).quantize(256,dither=0).save(out+'-n.png',optimize=True)
+    Image.fromarray(b(A)).quantize(256,method=2,dither=0).save(out+'.png',optimize=True); Image.fromarray(b(N[...,:3])).quantize(96,dither=0).save(out+'-n.png',optimize=True)
     json.dump({'w':SW,'h':SH,'anims':J},open(out+'.json','w'),separators=(',',':')); print(out,SW,SH,len(items),[os.path.getsize(out+e)//1024 for e in ('.png','-n.png','.json')])

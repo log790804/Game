@@ -3,6 +3,7 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
+import { createSway } from '@/shared/pixel/swing'
 import { KINDS, RULES } from '../sim'
 import { createArt } from './art'
 import { createWorld } from './world'
@@ -96,7 +97,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let time = 0
   let halfW = 12.7
   let halfH = VIEW / 80
-  const fresh = () => ({ beam: null, shake: 0, squash: 0, pop: 0, ox: 0, oy: 0 })
+  const fresh = () => ({ beam: null, shake: 0, squash: 0, pop: 0, ox: 0, oy: 0, bend: createSway({ stiff: 120, damp: 7, max: 1 }), lean: 0 })
   let sides = [fresh(), fresh()]
   let falling = []
   const cx = (id) => (id ? 1 : -1) * (halfW / 2 + 0.35)
@@ -121,7 +122,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const top = p.floors.length - 1 - i
       let py = sy(id, y)
       if (py > -halfH - 4 && py < halfH + 1) {
-        let px = sx(id, f.x + sim.swayAt(p, y))
+        // 被鐵球打中時整棟樓像鞭子一樣彎過去再彈回來，越高彎越多
+        let px = sx(id, f.x + sim.swayAt(p, y)) + s.lean * max(0, 1 - top * 0.12) ** 2
         if (tug && top < tug.n) {
           const lead = tug.hits[tug.by] - tug.hits[id]
           py += 0.3 + max(0, min(0.9, 0.25 + lead * 0.12)) + (calm ? 0 : sin(time * 60) * 0.06)
@@ -348,6 +350,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         stage.shake(0.4 + e.power * 0.12)
         stage.split(2.5)
         stage.flash(0.3, '#ffd0a0')
+        s.bend.push(-inner(e.id) * (9 + e.power * 2))
         hit(0.7)
         break
       }
@@ -396,6 +399,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       s.shake = max(0, s.shake - real * 2.4)
       s.squash = max(0, s.squash - dt * 3.2)
       s.pop = max(0, s.pop - dt * 6)
+      s.lean = s.bend.step(dt)
       const k = s.shake ** 2 * 0.36
       s.ox = sin(time * 91) * k
       s.oy = sin(time * 77 + 1) * k

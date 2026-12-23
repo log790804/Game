@@ -107,7 +107,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.sudden ? '驟死' : Math.ceil(sim.mode === 'turn' ? sim.turnLeft : sim.left),
     hurry: sim.mode === 'turn' ? sim.turnLeft < 4 : sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: `必殺 ${['F+G', '.+/'][i]}`, pips: Math.ceil(p.hp / 20), pipsMax: 5 }))
+    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: `必殺 ${['F+G', '.+/'][i]}`, hp: p.hp, hpMax: RULES.hp, hpCells: 5 }))
   }),
   result(sim) {
     const [a, b] = sim.players

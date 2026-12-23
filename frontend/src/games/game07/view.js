@@ -3,6 +3,8 @@ import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { assetUrl } from '@/utils/assetUrl'
+import { createSway } from '@/shared/pixel/swing'
+import { clip } from '../game19/render/clips'
 import p1 from '../game19/render/p1.json'
 import p2 from '../game19/render/p2.json'
 import { BUMPERS, R, RINK } from './sim.js'
@@ -22,8 +24,8 @@ const { PI } = Math
 const ITEM = { multi: ['三顆球！', 'fire', '#ffb070'], big: ['巨大球桿！', 'gold', '#ffe27a'], wall: ['球門護牆！', 'leaf', '#7affc8'] }
 // 場邊鬥士的動作：[動畫, 每秒格數, 持續秒數]
 const POSE = {
-  hit: ['jab1', 18, 0.22], perfect: ['jab3', 18, 0.32], shot: ['smash', 16, 0.36], check: ['upper', 16, 0.34], catch: ['guard', 8, 0.2], super: [null, 14, 0.8],
-  hurt: ['hurt', 9, 0.4], lost: ['dizzy', 8, 1.5], cheer: ['win', 9, 1.6]
+  hit: ['jab1', 18, 0.28], perfect: ['jab3', 18, 0.38], shot: ['smash', 16, 0.42], check: ['upper', 16, 0.4], catch: ['guard', 8, 0.24], super: [null, 14, 0.8],
+  hurt: ['gut', 9, 0.46], lost: ['dizzy', 8, 1.5], cheer: ['win', 9, 1.6]
 }
 
 export function createView(THREE, canvas, { calm = false } = {}) {
@@ -91,7 +93,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     s.u.flip.value = i ? -1 : 1
     s.u.mul.value.setScalar(1.18)
     const mark = quad(1.7, 0.6, 1, 'void main(){ float d = length(p/s)*2.; if (d > 1.) discard; float k = d > .8 ? .95 : .35; gl_FragColor = vec4(c*k, k); }').color(TINT[i]).show(true)
-    return { s, mark, x: i ? 11.35 : -11.35, y: -1.7, pose: null, t: 0 }
+    return { s, mark, x: i ? 11.35 : -11.35, y: -1.7, pose: null, t: 0, sway: createSway() }
   })
   const act = (id, name) => {
     const c = champs[id]
@@ -562,10 +564,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       if (over) [name, fps, span] = sim.winner === i ? ['win', 9, Infinity] : ['dizzy', 8, Infinity]
       else if (c.t > span) { c.pose = null; [name, fps] = ['idle', 8] } else if (!c.pose && p.hold) [name, fps] = ['charge', 10 + p.holdT * 12]
       const loop = ['idle', 'win', 'dizzy', 'charge', 'cast'].includes(name)
-      const f = Math.floor((c.pose || !loop ? c.t : clock) * fps)
-      c.s.frame(name, loop ? f : Math.min(c.s.count(name) - 1, f))
-      c.s.at(c.x, c.y)
+      if (loop) c.s.frame(name, Math.floor((c.pose ? c.t : clock) * fps))
+      else c.s.frame(...clip(name, c.t, span, 0.05))
       const hurt = c.pose === 'hurt' || c.pose === 'lost'
+      if (hurt && c.t < 0.02 && dt > 0) c.sway.push(i ? 1.6 : -1.6)
+      const lean = c.sway.step(dt)
+      c.s.u.rot.value = -lean
+      c.s.at(c.x + lean * 1.2, c.y)
       c.s.flash(hurt ? '#ffffff' : LIGHT[i], hurt && c.t < 0.09 ? 0.8 : c.pose === 'super' ? 0.1 + 0.12 * (Math.floor(clock * 20) % 2) : 0)
       c.s.edge(LIGHT[i], p.gauge >= 100 ? 0.55 + 0.45 * Math.sin(clock * 12) : 0)
       c.mark.at(c.x, c.y)

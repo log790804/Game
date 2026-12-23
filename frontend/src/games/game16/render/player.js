@@ -1,6 +1,7 @@
 // 依模擬狀態挑選球員的動作格，並回報手的位置讓球貼上去。
 import p1 from './p1.json'
 import p2 from './p2.json'
+import { createSway } from '@/shared/pixel/swing'
 import { BALL_R } from '../sim'
 import { art } from './world'
 
@@ -28,6 +29,8 @@ export function createPlayer(kit, stage, id) {
   let joy = 0
   let gloom = 0
   let sat = false
+  let struck = false
+  const sway = createSway({ stiff: 260, damp: 16, max: 0.3 })
 
   function choose(p, sim, time) {
     const held = sim.ball.holder === id
@@ -65,7 +68,7 @@ export function createPlayer(kit, stage, id) {
 
   const api = {
     body, x: 0, y: 0,
-    hit() { flash = 1; squashV -= 5 },
+    hit() { flash = 1; squashV -= 5; struck = true },
     impulse(v) { squashV += v },
     land() { landT = 0.14 },
     slam() { slamT = 0 },
@@ -122,10 +125,14 @@ export function createPlayer(kit, stage, id) {
       const [name, i] = choose(p, sim, time)
       body.frame(name, i)
       body.u.flip.value = p.face
+      // 被抄截、火鍋或撞倒時往後仰再彈回
+      if (struck) { sway.push(-p.face * 5.5); struck = false }
+      const lean = sway.step(dt)
+      body.u.rot.value = -lean
 
       const shaky = sim.clash && (p.state === 'dunk' || p.state === 'block') ? 0.05 : frozen && p.state === 'stun' ? 0.08 : 0
       const jitter = shaky ? (floor(time * 60) % 2 ? shaky : -shaky) : 0
-      api.x = p.px + (p.x - p.px) * alpha + jitter
+      api.x = p.px + (p.x - p.px) * alpha + jitter + lean * 0.5
       api.y = p.py + (p.y - p.py) * alpha
       if (name === 'win') api.y += abs(sin(time * 7)) * 0.14
       body.at(api.x, api.y)

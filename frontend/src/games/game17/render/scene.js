@@ -75,7 +75,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         case 'hit': {
           const by = e.by >= 0 ? hue(e.by) : 'violet'
           const a = Math.atan2(e.dy, e.dx)
-          heroes[e.id].hit()
+          heroes[e.id].hit(e.dx)
           fx.star(e.x, y, e.steal ? 1.7 : 1.3, by, { n: 13, life: 0.24 })
           fx.ring(e.x, y, 1.7, by, { thick: 5, life: 0.32 })
           fx.glow(e.x, y, 2.6, by, { life: 0.3, power: 0.9 })

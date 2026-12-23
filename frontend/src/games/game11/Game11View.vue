@@ -51,6 +51,8 @@ const game = {
     hurry: sim.frenzy,
     plates: sim.tanks.map((t, i) => ({
       value: sim.bases[i].hp,
+      hp: sim.bases[i].hp,
+      hpMax: 100,
       heat: (100 - sim.bases[i].hp) * 1.4,
       gauge: Math.floor(t.gauge),
       ready: READY[i],

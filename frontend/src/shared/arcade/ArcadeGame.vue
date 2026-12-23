@@ -21,9 +21,10 @@
             {{ p === 2 && vsBot ? '電腦' : `玩家 ${p}` }}
             <span v-if="streak[p - 1] > 1" class="streak">{{ streak[p - 1] }} 連勝</span>
           </div>
-          <div :key="hud.plates[p - 1].value" class="pct jolt" :style="{ color: heatColor(hud.plates[p - 1].heat) }">
-            {{ hud.plates[p - 1].value }}<small v-if="hud.plates[p - 1].unit">{{ hud.plates[p - 1].unit }}</small>
+          <div class="pct" :class="shown[p - 1].jolt" :style="{ color: heatColor(hud.plates[p - 1].heat) }">
+            {{ shown[p - 1].text }}<small v-if="hud.plates[p - 1].unit">{{ hud.plates[p - 1].unit }}</small>
           </div>
+          <HpBar v-if="hud.plates[p - 1].hpMax" :value="hud.plates[p - 1].hp" :max="hud.plates[p - 1].hpMax" :cells="hud.plates[p - 1].hpCells" :flip="p === 2" />
           <div v-if="hud.plates[p - 1].gauge != null" class="gauge" :class="{ full: hud.plates[p - 1].gauge >= 100 && hud.plates[p - 1].ready }" role="meter" :aria-label="game.gaugeName ?? '必殺技能量'" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="hud.plates[p - 1].gauge">
             <i :style="{ transform: `scaleX(${hud.plates[p - 1].gauge / 100})` }" />
             <span v-if="hud.plates[p - 1].gauge >= 100 && hud.plates[p - 1].ready">{{ hud.plates[p - 1].ready }}</span>
@@ -113,6 +114,7 @@ import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
 import { loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
+import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
 
@@ -150,6 +152,9 @@ const newSeed = () => Math.floor(Math.random() * 1e9)
 const demoBots = () => [0, 1].map((i) => game.createBot?.(i, { level: 0.6 }) ?? null)
 let sim = game.createSim({ seed: newSeed() })
 const hud = reactive({ clock: '', hurry: false, ...game.hud(sim) })
+// 畫面上的大數字：往實際數值平滑跑動，變化時彈一下
+const shown = reactive([0, 1].map((i) => ({ text: hud.plates[i].value, jolt: '' })))
+const roll = [0, 1].map((i) => ({ v: hud.plates[i].value, to: hud.plates[i].value, t: 0 }))
 let bots = demoBots()
 let view = null
 let input = null
@@ -303,7 +308,20 @@ function frame(dt, alpha, real) {
   const next = game.hud(sim)
   hud.clock = next.clock ?? ''
   hud.hurry = !!next.hurry
-  next.plates.forEach((p, i) => Object.assign(hud.plates[i], p))
+  next.plates.forEach((p, i) => { Object.assign(hud.plates[i], p); rollTo(i, p.value, real) })
+}
+
+function rollTo(i, to, real) {
+  const r = roll[i]
+  r.t -= real
+  if (to !== r.to) {
+    // 連續變動時不重播，免得數字一直抖
+    if (r.t <= 0) { shown[i].jolt = shown[i].jolt === 'jolt' ? 'jolt again' : 'jolt'; r.t = 0.2 }
+    r.to = to
+  }
+  const smooth = typeof to === 'number' && typeof r.v === 'number' && Math.abs(to - r.v) > 0.5
+  r.v = smooth ? r.v + (to - r.v) * (1 - Math.exp(-real * 16)) : to
+  shown[i].text = smooth && Number.isInteger(to) ? Math.round(r.v) : to
 }
 
 function heatColor(d = 0) {
@@ -437,6 +455,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .pct { font-size: 14cqh; letter-spacing: -0.03em; font-style: italic; font-variant-numeric: tabular-nums; --w: 2.2cqh; }
 .pct small { font-size: 0.45em; margin-left: 0.08em; }
 .pct.jolt { animation: jolt 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.pct.again { animation-name: jolt-again; }
 .gauge { position: relative; width: 25cqh; height: 2.6cqh; border: 0.6cqh solid var(--ink); border-radius: 2cqh; background: #6d5a80; overflow: hidden; }
 .gauge i { position: absolute; inset: 0; background: var(--c); transform-origin: left; transition: transform 0.15s; }
 .plate-2 .gauge i { transform-origin: right; }
@@ -473,6 +492,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .pixel .plate-2 { right: 2.4cqh; grid-template: 'pct name face' auto 'pct gauge face' auto 'pct lives face' auto / auto minmax(0, 1fr) 12cqh; justify-items: end; }
 .portrait { grid-area: face; width: 12cqh; height: 12cqh; object-fit: cover; image-rendering: pixelated; }
 .pixel .portrait { background: linear-gradient(var(--c), var(--ink)); border: 0.5cqh solid var(--ink); }
+.pixel .plate:has(.hp) { grid-template-areas: 'face name pct' 'face hp pct' 'face gauge pct' 'face lives pct'; }
+.pixel .plate-2:has(.hp) { grid-template-areas: 'pct name face' 'pct hp face' 'pct gauge face' 'pct lives face'; }
+.pixel .hp { grid-area: hp; width: 100%; }
 .pixel .plate-name { grid-area: name; font-size: 2.7cqh; white-space: nowrap; }
 .pixel .pct { grid-area: pct; font-size: 9.4cqh; --w: 1.4cqh; min-width: 2.1em; text-align: right; font-style: normal; font-family: 'Arial Black', 'Noto Sans TC', sans-serif; }
 .pixel .plate-2 .pct { text-align: left; }
@@ -547,7 +569,8 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .below time { text-align: right; opacity: 0.8; }
 .rec-head { display: flex; justify-content: space-between; align-items: start; }
 
-@keyframes jolt { 0% { transform: scale(1.55) rotate(-7deg); } 40% { transform: scale(0.94) rotate(3deg); } }
+@keyframes jolt { 0% { transform: scale(1.32) rotate(-4deg); } 45% { transform: scale(0.96) rotate(2deg); } }
+@keyframes jolt-again { 0% { transform: scale(1.32) rotate(-4deg); } 45% { transform: scale(0.96) rotate(2deg); } }
 @keyframes slam { 0% { transform: scale(2.4); opacity: 0; } }
 @keyframes ready { to { filter: brightness(1.25); } }
 @keyframes cutin { 0% { transform: translateX(var(--from)) rotate(-4deg); } 25%, 80% { transform: rotate(-4deg); opacity: 1; } 100% { transform: rotate(-4deg) scaleY(0.2); opacity: 0; } }
