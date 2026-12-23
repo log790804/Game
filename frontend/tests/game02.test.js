@@ -45,13 +45,13 @@ test('60、120、144、240Hz 螢幕的飛行距離與射擊數相同', () => {
   }
 })
 
-test('連鎖第三架起，每多一架送一顆彗星給對手', () => {
+test('連鎖第三架起，每兩架送一顆彗星給對手', () => {
   const sim = ready()
   for (let i = 0; i < 5; i += 1) foe(sim, 0, 'grunt', -1.2 + i * 0.6, 5)
   sim.players[0].x = -1.2
   const ev = run(sim, 1.2, press({ attack: true }))
   assert.equal(Math.max(...ev.filter((e) => e.type === 'boom').map((e) => e.n)), 5)
-  assert.equal(ev.filter((e) => e.type === 'send' && e.id === 0).length, 3)
+  assert.equal(ev.filter((e) => e.type === 'send' && e.id === 0).length, 2)
   assert.ok(sim.fields[1].foes.some((e) => e.kind === 'comet') || sim.transit.length > 0)
   assert.equal(sim.players[1].stats.sent, 0)
 })
@@ -84,6 +84,44 @@ test('翻滾時無敵並把子彈彈回對手空域，成功後冷卻縮短', ()
   assert.ok(p.rollCool < ROLL.cool / 2)
   run(sim, 0.4)
   assert.equal(sim.fields[1].bullets.length, 1)
+})
+
+test('大連鎖只送出一顆巨型隕石，打碎它會送回去', () => {
+  const sim = ready()
+  for (let i = 0; i < 16; i += 1) foe(sim, 0, 'grunt', -2.1 + (i % 8) * 0.6, 5 + Math.floor(i / 8) * 0.6)
+  sim.players[0].x = -2.1
+  const ev = run(sim, 1.6, press({ attack: true }))
+  assert.equal(ev.filter((e) => e.type === 'send' && e.kind === 'meteor').length, 1)
+  const again = ready()
+  foe(again, 1, 'grunt', 0, 5)
+  again.addFoe(again.fields[1], 'meteor', { x: 0.7, y: 5, v: 0, hp: 3 })
+  const back = run(again, 0.8, none(), press({ attack: true }))
+  assert.ok(back.some((e) => e.type === 'send' && e.id === 1 && e.kind === 'meteor' && e.gen === 1))
+})
+
+test('快被打中才翻滾是完美翻滾，太早翻滾不算', () => {
+  for (const [gap, n] of [[0.4, 1], [0.75, 0]]) {
+    const sim = ready()
+    const p = sim.players[0]
+    p.invul = 0
+    sim.addBullet(sim.fields[0], p.x, p.y + gap, 0, -3)
+    sim.addBullet(sim.fields[0], p.x + 1.5, p.y, 0, 0)
+    const ev = run(sim, 0.2, press({ skillPress: true }))
+    assert.equal(ev.filter((e) => e.type === 'perfect').length, n)
+    assert.equal(p.stats.perfect, n)
+    assert.equal(ev.filter((e) => e.type === 'send' && e.kind === 'comet').length, n * 2)
+    assert.equal(p.hp, RULES.hp)
+  }
+})
+
+test('進入驟死時，血量領先的人多一點生命', () => {
+  for (const [hp, want] of [[[4, 1], [2, 1]], [[1, 3], [1, 2]], [[3, 3], [1, 1]]]) {
+    const sim = ready()
+    sim.players.forEach((p, i) => { p.hp = hp[i] })
+    sim.left = DT / 2
+    run(sim, DT)
+    assert.deepEqual(sim.players.map((p) => p.hp), want)
+  }
 })
 
 test('中彈只扣一點，之後短暫無敵', () => {
