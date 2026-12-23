@@ -24,6 +24,12 @@ export function play(e, { audio, sfx }) {
     case 'fuse': tone({ f: e.hot ? 1500 : 1100, t: 0.035, type: 'square', v: e.hot ? 0.1 : 0.06 }); break
     case 'hurt': sfx.hit(e.how === 'boom' ? 0.6 : e.how === 'dash' ? 0.55 : 0.25); tone({ f: 640, to: 210, t: 0.24, type: 'triangle', v: 0.14, at: 0.04 }); break
     case 'clash': sfx.clash(); break
+    case 'skid': hiss({ t: 0.13, v: 0.16, f: 1300, to: 420, q: 1.6 }); break
+    case 'brace': tone({ f: 180, to: 260, t: 0.07, type: 'triangle', v: 0.2 }); break
+    case 'guard': sfx.parry(); tone({ f: 150, to: 60, t: 0.16, v: 0.5 }); break
+    case 'order': [0, 5].forEach((k, i) => tone({ f: 1175 * 2 ** (k / 12), t: 0.3, type: 'triangle', v: 0.14, at: i * 0.12 })); break
+    case 'orderStep': tone({ f: 880 * 2 ** ((e.n * 4) / 12), t: 0.2, type: 'square', v: 0.09, at: 0.05 }); break
+    case 'orderDone': [0, 4, 7, 12, 16].forEach((k, i) => tone({ f: 880 * 2 ** (k / 12), t: 0.24, type: 'triangle', v: 0.2, at: i * 0.055 })); break
     case 'stomp': tone({ f: 170, to: 620, t: 0.16, type: 'triangle', v: 0.32 }); if (e.n) sfx.item(); break
     case 'block': sfx.parry(); break
     case 'power': sfx.item(); if (e.power === 'freeze') { hiss({ t: 0.4, v: 0.25, f: 6500, to: 2200, q: 2 }); tone({ f: 2200, to: 1100, t: 0.35, v: 0.1 }) } break

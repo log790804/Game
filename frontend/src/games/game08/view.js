@@ -7,7 +7,7 @@ import { createCatcher, RAMP, RIM_M, TEAM, X, Y } from './render/catcher'
 import itemData from './render/items.json'
 import p1 from './render/p1.json'
 import p2 from './render/p2.json'
-import { CENTER, createWorld, JAR, STALL } from './render/world'
+import { CENTER, createWorld, JAR, SIGN_Y, STALL } from './render/world'
 import { GROUND, PLATFORMS } from './sim'
 
 const art = (n) => assetUrl(`/assets/G08/pixel/${n}.png`)
@@ -37,7 +37,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   const fx = createPixelFx(stage)
   const { R, pick } = fx
   const items = { ...itemData, map: stage.texture(art('items')), normal: null }
-  const world = createWorld(kit, stage, fx, art)
+  const world = createWorld(kit, stage, fx, art, items)
   const catchers = [p1, p2].map((data, i) => createCatcher(kit, stage, { items, body: kit.sheet(art(`p${i + 1}`), data) }, art, i))
 
   const many = (n, make) => Array.from({ length: n }, () => make().show(false))
@@ -55,7 +55,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   const free = []
   const live = new Map()
   const grab = () => free.pop() ?? kit.sprite(items, { z: 12 })
-  const drop = (s) => { s.show(false).flash('#ffffff', 0); s.u.alpha.value = 1; free.push(s) }
+  const drop = (s) => { s.show(false).flash('#ffffff', 0).edge('#ffffff', 0); s.u.alpha.value = 1; free.push(s) }
   const flyers = []
   let time = 0
   let aspect = 16 / 9
@@ -98,6 +98,47 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         fx.ring(x - e.dir * 0.3, y + 0.9, 1, RAMP[e.id], { life: 0.25, thick: 3 })
         fx.sparks(x, y + 0.8, 9, 'white', { angle: e.dir > 0 ? Math.PI : 0, spread: 0.35, speed: 12, g: 0, streak: 0.06, size: 1 })
         break
+      case 'skid':
+        fx.dust(x + e.dir * 0.3, y, 6, 0.7)
+        fx.sparks(x + e.dir * 0.3, y + 0.05, 5, 'dust', { angle: e.dir > 0 ? 0.4 : Math.PI - 0.4, spread: 0.3, speed: 6 })
+        break
+      case 'brace':
+        who.bump(0.6)
+        fx.ring(x, y + 0.9, 1.1, RAMP[e.id], { life: 0.2, thick: 3 })
+        fx.dust(x, y, 3, 0.5)
+        break
+      case 'guard': {
+        const by = catchers[e.by]
+        by.hurt(-e.dir, 0.8)
+        fx.star(x, y, 1.5, 'white', { n: 8, life: 0.24 })
+        fx.ring(x, y, 2.4, RAMP[e.id], { life: 0.35, thick: 6 })
+        fx.glow(x, y, 2.4, RAMP[e.id], { life: 0.3, light: 1.4 })
+        fx.sparks(x, y, 26, 'gold', { angle: e.dir > 0 ? Math.PI - 0.5 : 0.5, spread: 0.7, speed: 15 })
+        stage.shake(0.55)
+        stage.split(3)
+        word('擋下！', TINT[e.id], x + e.dir * 0.8, y + 1.7, 22)
+        break
+      }
+      case 'order': world.ringSign(1); break
+      case 'orderStep': {
+        const px = e.id ? 0.68 : -0.68
+        world.ringSign(e.id ? -0.7 : 0.7)
+        fx.star(px, SIGN_Y + 0.66 - e.n * 0.3, 0.45, RAMP[e.id], { life: 0.2 })
+        fx.sparks(px, SIGN_Y + 0.66 - e.n * 0.3, 8, RAMP[e.id], { speed: 5 })
+        break
+      }
+      case 'orderDone': {
+        fx.star(0, SIGN_Y + 0.2, 1.6, 'gold')
+        fx.ring(0, SIGN_Y + 0.2, 2.8, RAMP[e.id], { life: 0.45, thick: 7 })
+        fx.glow(0, SIGN_Y + 0.2, 2.8, 'gold', { life: 0.45 })
+        for (let i = 0; i < 26; i += 1) fx.dot({ x: 0, y: SIGN_Y, vx: R(-6, 6), vy: R(1, 7), g: 15, drag: 0.8, size: pick([2, 3, 4]), life: R(0.6, 1.1), ramp: pick(['gold', RAMP[e.id]]), glow: 0.2, ground: 0.02 })
+        // 獎金從木牌一路閃到自己的攤位
+        fx.bolt(0, SIGN_Y, STALL[e.id], JAR.mouth, e.id ? '#8fe9ff' : '#ffc07a', { w: 3, life: 0.24 })
+        world.splash(e.id, 3)
+        word(`點單 +${e.bonus}`, GOLD, e.id ? 1.8 : -1.8, SIGN_Y - 1.3, 26, { life: 1.2, vy: 1.6 })
+        stage.shake(0.25)
+        break
+      }
       case 'catch': {
         const gold = e.fruit === 'golden'
         who.bump(gold ? 1.8 : 1)
@@ -270,6 +311,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       if (it.kind === 'power') { turn = 0; y += Math.sin(time * 6 + it.id) * 0.06 }
       s.frame(name, turn).at(x, y)
       s.flash('#ffffff', 0)
+      // 點單指定的水果會帶亮邊，一眼就能認出來
+      const wanted = sim.order?.type === it.type && it.kind === 'fruit'
+      s.edge('#fff0a0', wanted && Math.sin(time * 8) > -0.2 ? 1 : 0)
       const glowing = it.type === 'golden' || it.kind === 'power'
       if (glowing) {
         const ramp = JUICE[it.type]

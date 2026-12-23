@@ -38,12 +38,13 @@ const game = {
   controls: [
     ['left right', '左右轉彎'],
     ['up down', '上下轉彎'],
-    ['bite', '衝刺：碰到對手就咬斷'],
+    ['bite', '衝刺：咬斷對手，撞自己就收網'],
     ['guard', '硬化：把咬過來的人彈暈'],
     ['bite guard', '能量滿時同時按：變身狂龍']
   ],
   tips: [
     '沒有衝刺就碰到對手的身體，暈的是自己。繞到對手前面擋路，也能讓他撞上來。',
+    '收網：夠長時繞一圈，往自己的身體衝刺，圈裡的東西全歸你；把對手圍住就能重傷他。地上亮起來就代表可以收。',
     '咬得越靠近頭，咬掉的越多。掉下來的鱗晶誰都能吃，要吃回來得快。',
     '衝刺和硬化都會用掉一格體力（頭下方的三顆菱形）。體力會慢慢恢復，吃水果恢復得更快。',
     '用頭去頂炸彈，它就會往前滾，碰到東西就爆炸。小心別把自己也炸了。',
@@ -75,6 +76,7 @@ const game = {
         { label: '最後長度', a: lengthIfAlive(sim.snakes[0]), b: lengthIfAlive(sim.snakes[1]) },
         row('咬掉節數', 'cut'),
         row('吃到食物', 'fruit'),
+        row('收網', 'nets'),
         row('完美防禦', 'parries'),
         row('變身', 'supers')
       ]
@@ -85,12 +87,20 @@ const game = {
     const s = sfx
     switch (e.type) {
       case 'eat':
+        if (e.net) break // 收網時一次吃很多，由收網的音效代表
         if (e.kind === 'gold') { s.gold(); break }
         chain[e.id] = sim.time - lastEat[e.id] < 1.6 && sim.time >= lastEat[e.id] ? chain[e.id] + 1 : 0
         lastEat[e.id] = sim.time
         s.eat(chain[e.id])
         break
+      case 'drop': s.drop(); break
       case 'gold': s.goldIn(); break
+      case 'net':
+        s.net(e.caught || e.n > 2)
+        slowMo(e.caught ? 0.08 : 0.25, e.caught ? 0.2 : 0.12)
+        rumble(e.id, 0.5, 150)
+        if (e.caught) rumble(1 - e.id, 1, 300)
+        break
       case 'dash': s.dash(); break
       case 'bite': {
         const big = e.neck || e.rage

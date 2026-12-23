@@ -6,7 +6,7 @@ export const RULES = {
   seconds: 100, lives: 3, start: 7, min: 3, frenzyAt: 30, respawn: 1.5,
   speed: 6.5, frenzySpeed: 7.8, dashSpeed: 19, dashCells: 5,
   pips: 3, pipSeconds: 2.6, guard: 0.45, biteMax: 5, rageSeconds: 4.5,
-  bombSpeed: 13, scrapSeconds: 8
+  bombSpeed: 13, scrapSeconds: 8, dropSeconds: 2.5, netMin: 7, buffer: 0.2
 }
 export const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }
 const ALL = Object.values(DIRS)
@@ -30,8 +30,8 @@ function makeSnake(id) {
   return {
     id, cells, dir, tail: { ...cells[cells.length - 1] }, queue: [], t: 1, brink: 0, grow: 0,
     alive: true, lives: RULES.lives, respawn: 0, stun: 0, inv: 0, ghost: 0, dash: 0, dashWait: 0, guard: 0, sinceBite: 9, sinceGuard: 9,
-    pips: RULES.pips, gauge: 0, rage: 0, magnet: 0, shield: false,
-    stats: { kos: 0, fruit: 0, cut: 0, parries: 0, best: RULES.start, supers: 0 }
+    pips: RULES.pips, gauge: 0, rage: 0, magnet: 0, shield: false, buf: '', bufFor: 0,
+    stats: { nets: 0, kos: 0, fruit: 0, cut: 0, parries: 0, best: RULES.start, supers: 0 }
   }
 }
 
@@ -56,7 +56,7 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
   const sim = {
     map, events: [], phase: 'ready', ready: 3, left: RULES.seconds, time: 0, frenzy: false, sudden: false,
     winner: -1, reason: '', border: 0, warn: 0, snakes: [makeSnake(0), makeSnake(1)],
-    food: [], items: [], bombs: [], storms: [], foodIn: 0, goldIn: 9, itemIn: 5,
+    food: [], items: [], bombs: [], storms: [], drop: null, foodIn: 0, goldIn: 9, itemIn: 5,
     outside, solid, speedOf, portalAt: (x, y) => portals.get(x + y * W), step
   }
   let uid = 1
@@ -161,6 +161,83 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
       return true
     }
     return false
+  }
+
+  // 頭尾相接的一圈身體圍住了哪些格子。身體中途穿過傳送門就不算一圈
+  function enclosed(ring) {
+    for (let i = 0; i < ring.length; i += 1) {
+      const a = ring[i]
+      const b = ring[(i + 1) % ring.length]
+      if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1) return []
+    }
+    const seen = new Set(ring.map((c) => c.x + 1 + (c.y + 1) * (W + 2)))
+    const queue = [[0, 0]]
+    seen.add(0)
+    while (queue.length) {
+      const [x, y] = queue.pop()
+      for (const d of ALL) {
+        const nx = x + d.x
+        const ny = y + d.y
+        const k = nx + ny * (W + 2)
+        if (nx < 0 || ny < 0 || nx > W + 1 || ny > H + 1 || seen.has(k)) continue
+        seen.add(k)
+        queue.push([nx, ny])
+      }
+    }
+    const inside = []
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) if (!seen.has(x + 1 + (y + 1) * (W + 2))) inside.push({ x, y })
+    return inside
+  }
+
+  // 現在按衝刺，直直往前會不會圍成一圈。畫面拿來預告，電腦玩家拿來判斷
+  function loopAhead(s) {
+    if (!s.alive || s.stun > 0 || s.ghost > 0 || (s.dash <= 0 && s.rage <= 0 && s.pips < 1)) return null
+    const path = []
+    let c = s.cells[0]
+    for (let k = 1; k <= RULES.dashCells; k += 1) {
+      const next = { x: c.x + s.dir.x, y: c.y + s.dir.y }
+      if (solid(next.x, next.y) || portals.has(next.x + next.y * W) || sim.snakes[1 - s.id].cells.some((o) => same(o, next))) return null
+      const i = s.cells.findIndex((o) => same(o, next))
+      if (i >= 0) {
+        // 等頭衝到那裡，尾巴已經又往前收了
+        if (i + k - 1 < RULES.netMin || i >= s.cells.length - Math.max(1, k - s.grow)) return null
+        const inside = enclosed([...path.reverse(), ...s.cells.slice(0, i + 1)])
+        return inside.length ? { inside, x: next.x, y: next.y } : null
+      }
+      path.push(next)
+      c = next
+    }
+    return null
+  }
+
+  // 收網：衝刺撞上自己的身體圍成一圈，圈裡的東西全部拿走，對手被困在裡面就重傷
+  function closeNet(s, o, i) {
+    const inside = enclosed(s.cells.slice(0, i + 1))
+    if (!inside.length) return false
+    const within = (c) => inside.some((q) => same(q, c))
+    const caught = o.alive && o.inv <= 0 && o.rage <= 0 && within(o.cells[0])
+    const mid = inside.reduce((m, c) => ({ x: m.x + c.x / inside.length, y: m.y + c.y / inside.length }), { x: 0, y: 0 })
+    s.ghost = 0.6
+    s.stats.nets += 1
+    emit('net', { id: s.id, inside, ...mid, caught, n: sim.food.filter(within).length })
+    gain(s, 5)
+    if (caught) {
+      const guarded = o.guard > 0
+      if (blocked(o, 'net')) {
+        if (guarded) {
+          stun(s, 0.9)
+          emit('bounce', { id: s.id, x: s.cells[0].x, y: s.cells[0].y })
+          if (s.rage <= 0) lose(s, 3, o.id, 'parry')
+          return true
+        }
+      } else {
+        stun(o, 0.6)
+        if (!lose(o, Math.max(RULES.biteMax, Math.round(lengthOf(o) * 0.5)), s.id, 'net')) o.inv = 0.9
+      }
+    }
+    sim.food = sim.food.filter((f) => { if (!within(f)) return true; eat(s, f, true); return false })
+    sim.items = sim.items.filter((f) => (within(f) ? (pickup(s, f), false) : true))
+    return true
   }
 
   function crash(s, how, other) {
@@ -278,11 +355,12 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
       for (let i = 0; i < last; i += 1) if (same(o.cells[i], next)) { hit = i; break }
     }
     let self = false
+    const own = s.ghost > 0 ? -1 : s.cells.findIndex((c, i) => i >= RULES.netMin && i < s.cells.length - (s.grow ? 0 : 1) && same(c, next))
     if (s.rage <= 0 && s.ghost <= 0) {
       const last = s.grow ? s.cells.length : s.cells.length - 1
       for (let i = 1; i < last; i += 1) if (same(s.cells[i], next)) self = true
     } else if (s.cells[1] && same(s.cells[1], next)) self = true
-    return { next, wall: false, hit, self }
+    return { next, wall: false, hit, self, own }
   }
   const toCentre = (c) => Math.max(Math.abs(c.x - (W - 1) / 2) - W / 2, Math.abs(c.y - (H - 1) / 2) - H / 2)
   const isFree = (a) => !a.wall && !a.self && a.hit < 0
@@ -313,7 +391,9 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
     const attacking = s.dash > 0 || s.rage > 0
     if (a.hit === 0) { headOn(s, o, a.next); return false }
     if (a.hit > 0 && attacking) { attackBody(s, o, a.hit, a.next); return s.alive && s.stun <= 0 }
-    if (a.wall || a.self || a.hit > 0) {
+    const netted = a.own > 0 && attacking && closeNet(s, o, a.own)
+    if (netted && s.stun > 0) return false
+    if (a.wall || (a.self && !netted) || a.hit > 0) {
       // 撞上前留一點點時間，讓最後一刻的轉彎來得及
       s.brink += DT
       if (s.brink > (s.dash > 0 ? 0.06 : 0.1)) crash(s, a.wall ? 'wall' : a.self ? 'self' : 'body', o)
@@ -348,14 +428,14 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
     return true
   }
 
-  function eat(s, f) {
+  function eat(s, f, net = false) {
     const v = f.kind === 'gold' ? 3 : 1
     s.grow += v
     s.stats.fruit += 1
     s.pips = Math.min(RULES.pips, s.pips + 0.34)
     gain(s, f.kind === 'gold' ? 8 : f.kind === 'scrap' ? 1 : 3)
     s.stats.best = Math.max(s.stats.best, lengthOf(s))
-    emit('eat', { id: s.id, kind: f.kind, owner: f.owner, look: f.look, n: v, x: f.x, y: f.y })
+    emit('eat', { id: s.id, kind: f.kind, owner: f.owner, look: f.look, net, n: v, x: f.x, y: f.y })
   }
 
   function pickup(s, it) {
@@ -399,22 +479,27 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
       emit('rage', { id: s.id, x: s.cells[0].x, y: s.cells[0].y })
       return
     }
-    if (s.stun > 0) return
-    if (inp.bite && s.dash <= 0 && s.dashWait <= 0) {
+    // 暈眩剛好結束前、上一次衝刺剛收尾時按的鍵先記住，不會落空
+    if (inp.bite || inp.guard) { s.buf = inp.bite ? 'bite' : 'guard'; s.bufFor = RULES.buffer }
+    if (!s.buf) return
+    s.bufFor -= DT
+    const act = s.buf
+    if (s.bufFor <= 0) s.buf = ''
+    if (s.stun > 0 || (act === 'bite' ? s.dash > 0 || s.dashWait > 0 : s.guard > 0)) return
+    s.buf = ''
+    if (act === 'bite') {
       if (s.pips >= 1) {
         s.pips -= 1
         s.dash = RULES.dashCells
         s.guard = 0
         emit('dash', { id: s.id, x: s.cells[0].x, y: s.cells[0].y })
       } else emit('empty', { id: s.id })
-    } else if (inp.guard && s.guard <= 0) {
-      if (s.pips >= 1) {
-        s.pips -= 1
-        s.guard = RULES.guard
-        s.dash = 0
-        emit('guard', { id: s.id })
-      } else emit('empty', { id: s.id })
-    }
+    } else if (s.pips >= 1) {
+      s.pips -= 1
+      s.guard = RULES.guard
+      s.dash = 0
+      emit('guard', { id: s.id })
+    } else emit('empty', { id: s.id })
   }
 
   function timers(s) {
@@ -454,10 +539,15 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
       sim.foodIn = sim.frenzy ? 0.8 : 1.4
     }
     sim.goldIn -= DT
+    // 金果落地前先預告位置，兩人才有時間去搶
+    if (!sim.drop && sim.goldIn <= RULES.dropSeconds) {
+      const c = freeCell(true)
+      if (c) { sim.drop = c; emit('drop', c) }
+    }
     if (sim.goldIn <= 0) {
       sim.goldIn = 13
-      const c = freeCell(true)
-      if (c) { sim.food.push({ id: uid++, ...c, kind: 'gold' }); emit('gold', c) }
+      if (sim.drop && !outside(sim.drop.x, sim.drop.y)) { sim.food.push({ id: uid++, ...sim.drop, kind: 'gold' }); emit('gold', sim.drop) }
+      sim.drop = null
     }
     sim.itemIn -= DT
     if (sim.itemIn <= 0) {
@@ -537,7 +627,7 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
       }
     }
     if (!best) { s.respawn = 0.2; return }
-    Object.assign(s, { cells: best.cells, tail: { ...best.cells[2] }, dir: best.dir, grow: RULES.start - 3, alive: true, inv: 2, ghost: 1, t: 1, brink: 0, stun: 0, dashWait: 0 })
+    Object.assign(s, { cells: best.cells, tail: { ...best.cells[2] }, dir: best.dir, grow: RULES.start - 3, alive: true, buf: '', inv: 2, ghost: 1, t: 1, brink: 0, stun: 0, dashWait: 0 })
     s.pips = RULES.pips
     emit('respawn', { id: s.id, x: best.cells[0].x, y: best.cells[0].y })
   }
@@ -571,6 +661,7 @@ export function createSim({ seed = 1, map = seed % MAPS.length } = {}) {
     }
   }
 
+  sim.loopAhead = (id) => loopAhead(sim.snakes[id])
   sim.isFree = (id, dir) => isFree(ahead(sim.snakes[id], dir))
   sim.ahead = (id, dir) => ahead(sim.snakes[id], dir)
   return sim
