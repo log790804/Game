@@ -288,17 +288,19 @@ function finish() {
   const finished = sim
   // 輸給電腦或平手時不放煙火
   const party = w >= 0 && !(w === 1 && vsBot.value)
+  const showResult = () => {
+    if (sim !== finished) return
+    screen.value = 'result'
+    nextTick(() => againRef.value?.focus({ preventScroll: true }))
+  }
   later(() => {
     audio.stopMusic()
+    // 從橫幅出現才開始計時，畫面卡頓時結算表也不會蓋到橫幅
+    later(showResult, party ? 2350 : 1700)
     if (!party) { audio.sfx.win(); return }
     burst.value = true
     playFanfare(audio)
   }, 900)
-  later(() => {
-    if (sim !== finished) return
-    screen.value = 'result'
-    nextTick(() => againRef.value?.focus({ preventScroll: true }))
-  }, party ? 3200 : 2600)
   // 練習不列入大廳比分與戰績
   if (!vsBot.value) save(w, scores)
 }

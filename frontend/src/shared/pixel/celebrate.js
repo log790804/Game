@@ -240,7 +240,9 @@ export function createCelebration(canvas, { winner = -1, podium = false, calm = 
     const since = t - impact
     const name = calm || since > 0.22 ? 'win' : since > 0 && o.anims.land ? 'land' : 'fall'
     const list = o.anims[name]
-    const f = list[calm ? list.length - 1 : Math.floor(Math.max(0, name === 'win' ? since - 0.22 : t) * 9) % list.length]
+    // 著地動作剛好在 0.22 秒內播完一次，其他動作循環
+    const n = calm ? list.length - 1 : name === 'land' ? Math.floor((since / 0.22) * list.length) : Math.floor((name === 'win' ? since - 0.22 : t) * 9)
+    const f = list[n % list.length]
     const dir = heroes.length > 1 && i ? -1 : 1
     const x = Math.round(w / 2 + (heroes.length > 1 ? (i ? 30 : -30) : 0))
     const y = Math.round(top - (1 - fall * fall) * (h + 40))
