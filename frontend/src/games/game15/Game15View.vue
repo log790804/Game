@@ -35,10 +35,13 @@ const game = {
     '有顏色描邊的魚，只有那個顏色的玩家吃得下。',
     '被叼住時快速連按攻擊就能掙脫，叼人的一方也可以連按來更快吞下。',
     '從後面衝刺咬對手的尾巴會咬下大量肉塊，體型小也能把大魚咬瘦。',
+    '對手咬過來的瞬間往旁邊衝刺，就能完美閃避，對手會撲空發暈，正好反擊。',
+    '珍珠出現時含住就會一直得分，被咬或被困住會掉出來，搶回來就好。',
     '泡泡砲困住對手時，同一階也能把他吞掉。',
     '粉紅海葵叢只有一、二階的小魚鑽得進去，被追時可以躲進去。',
     '紅色警告帶代表巨鯊要衝過來。避開牠的嘴巴，衝刺咬尾巴可以拿到高分。',
-    '最後 20 秒分數加倍。明顯落後的一方會長得比較快。'
+    '落後時吞掉領先的對手，可以搶走更多分數。',
+    '最後 20 秒分數加倍。落後的一方會長得比較快。'
   ],
   createSim,
   createBot,
@@ -53,7 +56,7 @@ const game = {
     const row = (label, k) => ({ label, a: a.stats[k], b: b.stats[k] })
     return {
       scores: [a.score, b.score],
-      rows: [{ label: '分數', a: a.score, b: b.score }, row('吃掉的魚', 'eaten'), row('吞掉對手', 'swallows'), row('咬中對手', 'bites'), row('成功掙脫', 'escapes'), row('最長連吃', 'chain')]
+      rows: [{ label: '分數', a: a.score, b: b.score }, row('吃掉的魚', 'eaten'), row('吞掉對手', 'swallows'), row('咬中對手', 'bites'), row('完美閃避', 'dodges'), row('成功掙脫', 'escapes'), row('最長連吃', 'chain')]
     }
   },
   onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio }) {
@@ -75,6 +78,12 @@ const game = {
       case 'clash': snd.clash(); rumble(0, 0.7, 160); rumble(1, 0.7, 160); break
       case 'grab': snd.grab(); rumble(e.id, 1, 300); slowMo(0.35, 0.3); break
       case 'struggle': snd.struggle(); break
+      case 'dodge': snd.dodge(); rumble(e.id, 0.4, 120); slowMo(0.3, 0.28); break
+      case 'pearl': snd.pearl(); say('珍珠爭奪！', 'hot', 1400); break
+      case 'pearlGet': snd.pearlGet(); break
+      case 'pearlTick': snd.pearlTick(); break
+      case 'pearlDrop': snd.pearlDrop(); break
+      case 'pearlEnd': e.id >= 0 ? snd.pearl() : snd.pop(); break
       case 'escape': snd.escape(); rumble(e.by, 0.7, 250); break
       case 'swallow': snd.swallow(); rumble(e.id, 1, 500); slowMo(0.35, 0.5); break
       case 'level': e.up ? snd.level(e.level) : snd.shrink(); break

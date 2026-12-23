@@ -2,7 +2,7 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
-import { canEat, MOVE, RULES, SHARK, SUPER, REEFS } from '../sim'
+import { canEat, canSwallow, MOVE, PEARL, RULES, SHARK, SUPER, REEFS } from '../sim'
 import { createWorld, bubbles, FOAM } from './world'
 import { createNpc, createPlayer } from './fish'
 import { art } from './art'
@@ -48,6 +48,12 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
   // 肉塊：被咬掉的體重，誰都可以搶
   const orbs = Array.from({ length: 70 }, () => quad(0.3, 0.3, 12, {}, 'void main(){ vec2 q = floor(p) + .5; float d = length(q); if (d > 5.6) discard; vec3 k = d > 4.4 ? vec3(.22,.03,.16) : (q.x < -.6 && q.y > .6 && d < 3.4) ? vec3(1.,.94,.92) : q.y < -1.6 ? c*.72 : c; gl_FragColor = vec4(k, 1.); }'))
+  // 珍珠：帶粉紫光澤的圓珠與轉動的光芒，外圈顯示剩餘時間
+  const pearl = quad(1.5, 1.5, 24, { left: { value: 1 } }, `
+    void main(){ vec2 q = floor(p) + .5; float d = length(q); float R = ${(PEARL.r * 40).toFixed(1)}; float g = atan(q.x, q.y)/6.2832 + .5;
+      if (d < R) { vec2 n = q/R; float l = dot(vec3(n, sqrt(max(0., 1. - dot(n, n)))), normalize(vec3(-.5, .65, .6))); vec3 k = l > .93 ? vec3(1.) : l > .62 ? vec3(1.,.90,.95) : l > .28 ? vec3(.96,.74,.90) : l > -.05 ? vec3(.70,.55,.86) : vec3(.44,.40,.76); if (n.y < -.35 && l < .3 && d < R - 2.) k += vec3(.10,.22,.22); gl_FragColor = vec4(d > R - 1.3 ? vec3(.24,.10,.34) : k, 1.); return; }
+      if (d > R + 4. && d < R + 7.) { gl_FragColor = g < left ? vec4(c, 1.) : vec4(.05,.03,.13,.8); return; }
+      float ray = step(.82, abs(sin(atan(q.y, q.x)*4. + t*1.4)))*smoothstep(30., R, d)*.5; ray = ditherStep(ray, 4.); if (ray <= 0.) discard; gl_FragColor = vec4(vec3(1.,.86,.62)*ray, 0.); }`)
   // 吸水漩渦：流向嘴巴的水紋
   const cones = [0, 1].map((i) => {
     const m = quad(MOVE.suck.range, 4.4, 17, {}, `
@@ -87,6 +93,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let tick = 0
   let cineLeft = 0
   let cineId = 0
+  const danger = [0, 0] // 正被對手盯上、可能被吞的時間
+  let ghosts = []
   let quiet = 0 // 吞噬大字顯示期間不疊其他字
   const text = (s, x, y, o) => fx.text(s, Math.max(stage.cam.x - stage.vw / 80 + 1.6, Math.min(stage.cam.x + stage.vw / 80 - 1.6, x)), Math.min(stage.cam.y + stage.vh / 80 - 2.2, y), o)
 
@@ -99,6 +107,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       live.clear()
       players.forEach((v) => v.reset())
       cineLeft = 0
+      ghosts = []
+      danger.fill(0)
     },
     event(e, sim) {
       const c = RAMP[e.id]
@@ -188,6 +198,23 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           stage.split(2)
           break
         case 'struggle': bubbles(fx, e.x, e.y, 3, 1.2); fx.sparks(e.x, e.y, 3, c, { speed: 7, life: 0.2, g: 0 }); stage.shake(0.04); break
+        case 'dodge': {
+          const q = sim.players[e.id]
+          fx.ring(e.x, e.y, 1.9, c, { life: 0.32, thick: 3 })
+          fx.sparks(q.x, q.y, 16, c, { angle: Math.atan2(-q.ay, -q.ax), spread: 0.5, speed: 13, life: 0.3, g: 0, streak: 0.07 })
+          bubbles(fx, e.x, e.y, 16, 1.8)
+          text('完美閃避！', q.x, q.y + 1.2, { size: 22, vy: 2, g: 2, top: '#ffffff', bottom: LIGHT[e.id] })
+          me.impulse(7)
+          ghosts.push({ x: q.x, y: q.y, dx: q.ax, dy: q.ay, t: 0.3, id: e.id })
+          stage.flash(0.12, LIGHT[e.id])
+          stage.split(1.8)
+          break
+        }
+        case 'pearl': fx.glow(e.x, e.y, 3, 'gold', { life: 0.5, light: 1 }); fx.ring(e.x, e.y, 2.6, 'gold', { life: 0.5, thick: 3 }); fx.sparks(e.x, e.y, 24, 'gold', { speed: 8, life: 0.7, g: 1 }); break
+        case 'pearlGet': fx.ring(e.x, e.y, 1.6, c, { life: 0.35, thick: 3 }); fx.sparks(e.x, e.y, 16, 'gold', { speed: 8, life: 0.4, g: 0 }); me.impulse(-5); text('搶到珍珠！', e.x, e.y + 0.9, { size: 18, vy: 2, g: 2, top: '#ffffff', bottom: LIGHT[e.id] }); break
+        case 'pearlTick': text(`+${e.n}`, e.x + 0.5, e.y + 0.3, { size: 13, vy: 2.4, g: 3, life: 0.45, top: '#ffffff', bottom: '#ffb8e0' }); fx.sparks(e.x, e.y, 4, 'gold', { speed: 4, life: 0.3, g: 0 }); break
+        case 'pearlDrop': fx.star(e.x, e.y, 1, 'gold', { n: 10, life: 0.2 }); bubbles(fx, e.x, e.y, 10, 1.4); break
+        case 'pearlEnd': fx.sparks(e.x, e.y, 30, 'gold', { speed: 11, life: 0.6, g: 2 }); fx.ring(e.x, e.y, 2, 'gold', { life: 0.4, thick: 3 }); if (e.id >= 0) text(`守住珍珠！+${e.n}`, e.x, e.y + 1, { size: 22, vy: 2, g: 2, top: '#ffffff', bottom: '#ffb02a' }); break
         case 'escape':
           fx.star(e.x, e.y, 2.2, c, { n: 16, life: 0.3 })
           fx.ring(e.x, e.y, 2.8, c, { life: 0.4, thick: 6 })
@@ -206,7 +233,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           fx.glow(e.x, e.y, 4, by, { life: 0.35, power: 0.45, light: 0.4 })
           bubbles(fx, e.x, e.y, 34, 3)
           quiet = clock + 0.8
-          text(`吞噬！+${e.n}`, e.x, e.y + 2, { size: 30, vy: 2, g: 1.6, life: 1.2, top: '#ffffff', bottom: '#ff5a3a' })
+          text(`${e.upset ? '逆轉吞噬' : '吞噬'}！+${e.n}`, e.x, e.y + 2, { size: 30, vy: 2, g: 1.6, life: 1.2, top: '#ffffff', bottom: '#ff5a3a' })
           players[e.by].impulse(-12)
           stage.focus(e.x, e.y, 0.5, 0.72)
           stage.flash(0.25, LIGHT[e.by])
@@ -262,7 +289,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'sharkBite':
           fx.star(e.x, e.y, 2.2, 'gold', { n: 16, life: 0.3 })
           fx.sparks(e.x, e.y, 40, 'gold', { speed: 15, life: 0.6, g: 3 })
-          text('咬到鯊魚！+150', e.x, e.y + 1.2, { size: 22, vy: 2, g: 2 })
+          text(`咬到鯊魚！+${e.n}`, e.x, e.y + 1.2, { size: 22, vy: 2, g: 2 })
           stage.shake(0.4)
           break
         case 'devoured':
@@ -291,7 +318,15 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         players[i].update(p, frozen ? dt * 0.35 : dt, clock, x, y, { held, win: over && sim.winner === i })
         const shown = p.state !== 'out'
         marks[i].visible = shown && !held
-        marks[i].position.set(stage.snap(x), stage.snap(y + p.r * 1.15 + 0.5 + Math.round(Math.sin(clock * 5) * 1.4) / 40), 0)
+        marks[i].position.set(stage.snap(x), stage.snap(y + p.r * 1.15 + (sim.pearl?.by === i ? 1.25 : 0.5) + Math.round(Math.sin(clock * 5) * 1.4) / 40), 0)
+        // 對手已經大到吞得下自己：記號變成閃爍的紅色警示
+        const q = sim.players[1 - i]
+        const risk = shown && !held && !over && q.state === 'free' && p.invul <= 0 && canSwallow(q, p) && Math.hypot(q.x - p.x, q.y - p.y) < 7
+        if (risk && danger[i] <= 0) text('會被吞！', x, y + p.r + 1.1, { size: 17, vy: 1.2, g: 1, life: 0.7, top: '#ffffff', bottom: '#ff2a4a' })
+        danger[i] = risk ? 5 : Math.max(0, danger[i] - dt)
+        const blink = risk && Math.sin(clock * 20) > 0
+        colour(marks[i], blink ? '#fff04a' : TINT[i])
+        marks[i].scale.set(risk ? 0.51 : 0.34, risk ? 0.375 : 0.25, 1)
         const pip = pips[i]
         pip.visible = shown && !held && p.stamina < MOVE.stamina && !over
         pip.material.uniforms.v.value = p.stamina
@@ -350,6 +385,17 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         colour(m, o.by >= 0 ? '#ff7a96' : '#ffb06a')
       })
 
+      const o = sim.pearl
+      pearl.visible = !!o && (o.left > 3 || Math.sin(clock * 22) > -0.5)
+      if (o) {
+        const [x, y] = at(o)
+        pearl.position.set(stage.snap(x), stage.snap(y + (o.by < 0 ? Math.sin(clock * 3) * 0.1 : 0)), 0)
+        pearl.material.uniforms.t.value = clock
+        pearl.material.uniforms.left.value = o.left / PEARL.time
+        colour(pearl, o.by < 0 ? '#ffd45a' : TINT[o.by])
+        stage.light(x, y, '#ffd0ea', 2.6, 0.7)
+      }
+
       // 巨鯊
       const s = sim.shark
       lane.visible = !!s && s.warn > 0
@@ -395,6 +441,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (p.gauge >= 100 && tick % 3 === 0) fx.dot({ x: p.x + fx.R(-1, 1) * p.r, y: p.y - p.r * 0.5, vy: fx.R(2, 4), life: 0.4, size: 2, ramp: 'gold' })
           if (p.dizzy > 0 && tick % 8 === 0) fx.dot({ x: p.x + Math.cos(clock * 6) * 0.6, y: p.y + p.r + 0.2, vy: 0.4, life: 0.4, size: 4, ramp: 'gold' })
         }
+        // 完美閃避留下的殘影水流
+        for (const g of ghosts) { g.t -= 1 / 60; for (let k = 0; k < 3; k += 1) fx.dot({ x: g.x + fx.R(-0.6, 0.6), y: g.y + fx.R(-0.5, 0.5), vx: g.dx * 5, vy: g.dy * 5, life: 0.35, size: 3, streak: 0.1, ramp: RAMP[g.id] }) }
+        ghosts = ghosts.filter((g) => g.t > 0)
+        if (sim.pearl && tick % 3 === 0) fx.dot({ x: sim.pearl.x + fx.R(-0.4, 0.4), y: sim.pearl.y + fx.R(-0.4, 0.4), vy: 0.6, life: 0.5, size: 2, ramp: 'gold' })
         for (const f of sim.fish) if (f.kind === 'gold' && tick % 2 === 0) fx.dot({ x: f.x + fx.R(-0.3, 0.3), y: f.y + fx.R(-0.3, 0.3), vy: 0.5, life: 0.5, size: 2, ramp: 'gold' })
         if (s && s.warn <= 0) bubbles(fx, s.x - s.dir * fx.R(-3, 3.6), s.y + fx.R(-1, 1), 2, 1.6)
         if (over && sim.winner >= 0 && Math.random() < 0.5) bubbles(fx, sim.players[sim.winner].x, sim.players[sim.winner].y, 2, 3)
