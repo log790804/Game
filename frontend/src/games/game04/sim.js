@@ -152,7 +152,9 @@ function drive(sim, k, inp) {
 
   // 賽道位置與進度
   const before = k.s
+  const y = k.y
   locate(t, k.x, k.z, k.i, k)
+  k.y = y // locate 會寫入地面高度，空中的車要保留自己的高度
   k.i = Math.floor(k.s / t.step) % t.n
   const ground = locY(t, k)
   k.total += gapS(t, before, k.s)

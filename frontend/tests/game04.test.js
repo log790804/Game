@@ -192,6 +192,7 @@ test('衝上斷崖一定飛得到對岸，再慢也不會掉下去', () => {
         const up = events.findIndex((e) => e.type === 'ramp' && e.big && e.id === 0)
         assert.ok(up >= 0, `${course} 沒起飛`)
         const land = events.slice(up).find((e) => e.type === 'land' && e.id === 0)
+        assert.equal(events.slice(0, events.indexOf(land)).filter((e) => e.type === 'ramp' && e.id === 0).length, 1, `${course} v${v} 中途掉下去`)
         assert.ok(land && !inGap(sim.track, k.s) && k.total > jump.end, `${course} v${v}`)
       }
     })
@@ -239,4 +240,17 @@ test('分隔島不能穿過去，直直撞上也會滑向一側', () => {
     if (w > 0.1 && !k.air) assert.ok(Math.abs(k.d) > w + 0.7, `${k.d} ${w}`)
   }
   assert.ok(sim.karts[0].total > o.s + 20)
+})
+
+test('跳台與斷崖真的會騰空：車子離地好幾公尺', () => {
+  const peak = (s0) => {
+    const sim = ready()
+    const k = put(sim, 0, s0, 0, 29)
+    let top = 0
+    for (let i = 0; i < 300; i += 1) { sim.step([none(), none()]); top = Math.max(top, k.y - place(sim.track, k.s).y) }
+    return top
+  }
+  const t = buildTrack(0)
+  assert.ok(peak(t.jumps[0].s - 6) > 5.5)
+  assert.ok(peak(t.ramps[0].s - 6) > 2.5)
 })

@@ -6,7 +6,7 @@ export function createAtlas(THREE, texture, atlas) {
   const uniforms = { map: { value: texture }, size: { value: new THREE.Vector2(atlas.w, atlas.h) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 40 }, fogFar: { value: 200 } }
   const material = new THREE.ShaderMaterial({
     uniforms, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 iPos; attribute vec4 iRect, iOff, iCol, iMisc; uniform vec2 size; varying vec2 v; varying vec4 c; varying float dist;
+    vertexShader: `attribute vec3 iPos; attribute vec4 iRect, iOff, iCol, iMisc; uniform vec2 size; uniform float fogFar; varying vec2 v; varying vec4 c; varying float dist;
       void main(){
         vec2 p = vec2(iOff.x + position.x*iRect.z, iOff.y + position.y*iRect.w)*iOff.zw;
         p.x *= iMisc.x; float mid = iMisc.w > .5 ? 0. : iMisc.w < -.5 ? 0. : .8; p.y -= mid; float s = sin(iMisc.y), k = cos(iMisc.y); p = vec2(p.x*k - p.y*s, p.x*s + p.y*k); p.y += mid;
@@ -17,7 +17,7 @@ export function createAtlas(THREE, texture, atlas) {
         gl_Position = projectionMatrix*m;
         // 深度往鏡頭拉近一點，車輪才不會被地面切掉
         float z = m.z + iMisc.z; gl_Position.z = (projectionMatrix[2][2]*z + projectionMatrix[3][2])/max(-z, .01)*gl_Position.w;
-        if (-z < .5) gl_Position = vec4(0., 0., -9., 1.);
+        if (-z < .5 || dist > fogFar*1.2) gl_Position = vec4(0., 0., -9., 1.);
       }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec2 v; varying vec4 c; varying float dist;
       void main(){ vec4 t = texture2D(map, v); if (t.a < .5) discard;

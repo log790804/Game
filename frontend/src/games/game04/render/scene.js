@@ -412,7 +412,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     const f = (r) => 1 - Math.exp(-real * r)
     if (over) c.yaw += real * 0.5
     else c.yaw += wrapA(v.a + (k.v < -1 ? 0 : k.slip * -0.12) - c.yaw) * f(k.spin > 0 ? 2 : 7.5)
-    c.y += (v.y - c.y) * f(k.air ? 5 : 11)
+    c.y += (v.y - c.y) * f(k.air ? 7.5 : 11)
     const rush = k.dash > 0 ? 1 : k.boost > 0 ? 0.6 : 0
     c.fov += ((calm ? 62 : 60 + Math.min(1, k.v / 27) * 4 + rush * 14 + c.lift * 10 + c.kick * 8) - c.fov) * f(6)
     c.shake = Math.max(0, c.shake - real * 2.4)

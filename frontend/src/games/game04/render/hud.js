@@ -121,11 +121,11 @@ export function createHud() {
   return {
     canvas: cv,
     resize(w, h) { W = w; H = h; cv.width = w * TEXT_SCALE; cv.height = h * TEXT_SCALE; g.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, 0, 0); g.imageSmoothingEnabled = false },
-    // 浮動文字：只出現在該玩家的半邊，新的在下、舊的往上推，最多三行
+    // 浮動文字：只出現在該玩家的半邊，新的在下、舊的往上推，最多兩行
     say(i, t, color, { size = 18, ms = 900, mark = '' } = {}) {
       if (i > 1) return
       const mine = floats.filter((f) => f.i === i)
-      if (mine.length > 2) floats.splice(floats.indexOf(mine[0]), 1)
+      if (mine.length > 1) floats.splice(floats.indexOf(mine[0]), 1)
       mine.forEach((f) => { f.row += 1 })
       floats.push({ i, t, color, size, mark, row: 0, life: ms / 1000, max: ms / 1000 })
     },
@@ -149,7 +149,7 @@ export function createHud() {
         f.life -= dt
         if (f.life <= 0) { floats.splice(j, 1); continue }
         const pop = Math.max(0, f.life - f.max + 0.12) * 60
-        const y = H * 0.47 - f.row * 28 + pop
+        const y = H * 0.4 - f.row * 28 + pop
         const w = text(f.t, hw * (f.i + 0.5) + (f.mark ? 17 : 0), y, f.color, f.size)
         if (f.mark) g.drawImage(icon(f.mark), Math.round(hw * (f.i + 0.5) - w / 2 - 17), Math.round(y - 17), 32, 32)
       }

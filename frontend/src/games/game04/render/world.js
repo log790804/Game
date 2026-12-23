@@ -120,7 +120,32 @@ export function createWorld(THREE, { tex, atlas, color }, track) {
   // 坡面朝向月光的一側較亮
   for (let i = 0; i < pos.count; i += 1) { const k = 0.75 + 0.6 * Math.max(-0.4, geo.attributes.normal.getX(i) * 0.9 + geo.attributes.normal.getZ(i) * 0.5) + 0.25; for (let c = 0; c < 3; c += 1) col[i * 3 + c] *= k }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  mesh(geo, basic({ map: tex[th.grass], vertexColors: true }))
+  // 切成小塊，鏡頭外的地形就不用畫
+  const landMat = basic({ map: tex[th.grass], vertexColors: true })
+  keep(geo)
+  const CH = 16
+  for (let z0 = 0; z0 < cz; z0 += CH) {
+    for (let x0 = 0; x0 < cx; x0 += CH) {
+      const idx = []
+      const box = new THREE.Box3()
+      const p = new THREE.Vector3()
+      for (let z = z0; z < Math.min(cz, z0 + CH); z += 1) {
+        for (let x = x0; x < Math.min(cx, x0 + CH); x += 1) {
+          const a = z * (cx + 1) + x
+          const b = a + cx + 1
+          idx.push(a, b, a + 1, b, b + 1, a + 1)
+          for (const q of [a, b + 1]) box.expandByPoint(p.fromBufferAttribute(pos, q))
+        }
+      }
+      const g = new THREE.BufferGeometry()
+      for (const name of ['position', 'uv', 'color']) g.setAttribute(name, geo.attributes[name])
+      g.setIndex(idx)
+      box.min.y -= 6
+      box.max.y += 6
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
+      mesh(g, landMat)
+    }
+  }
 
   // ---- 沿賽道的條帶 ----
   function strip(lanes, y, map, us, vLen, tint, o = {}) {
