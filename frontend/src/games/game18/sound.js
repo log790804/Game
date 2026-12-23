@@ -25,6 +25,9 @@ export const createSounds = ({ tone, hiss }) => ({
   bell: () => { [1046, 1568, 2093].forEach((f) => tone({ f, t: 0.6, type: 'triangle', v: 0.2 })); tone({ f: 220, to: 70, t: 0.3, v: 0.5 }) },
   // 假招牌是「波」一聲，和真正的鐘聲不同，靠聽的也能分辨
   pop: () => { tone({ f: 300, to: 620, t: 0.09, type: 'square', v: 0.12 }); hiss({ t: 0.05, v: 0.2, f: 800 }) },
+  // 致命子彈逼近：時間像被拉長的低頻與一記心跳
+  brink: () => { tone({ f: 420, to: 52, t: 0.55, type: 'triangle', v: 0.3 }); hiss({ t: 0.5, v: 0.16, f: 2600, to: 200, q: 2 }); tone({ f: 70, to: 38, t: 0.2, v: 0.7, at: 0.08 }) },
+  final: () => { [220, 277, 330].forEach((f, i) => tone({ f, t: 0.9, type: 'sawtooth', v: 0.06, at: i * 0.14 })); tone({ f: 82, to: 41, t: 0.7, v: 0.6 }) },
   caw: () => [0, 0.2].forEach((at) => { tone({ f: 620, to: 380, t: 0.15, type: 'sawtooth', v: 0.09, at }); hiss({ t: 0.13, v: 0.1, f: 1300, at }) }),
   roll: () => hiss({ t: 0.9, v: 0.12, f: 400, to: 1400, q: 1.4 }),
   shot: (big) => {

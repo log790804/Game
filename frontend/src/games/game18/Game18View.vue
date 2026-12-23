@@ -11,12 +11,15 @@ import { createView } from './view'
 import { createSounds, playBeat } from './sound'
 
 const SUPER_NAMES = ['薔薇三連星', '蒼星三連星']
+const WHY = { early: '太早閃，落地時中彈', late: '太晚閃，再早一點點', slow: '慢了一步' }
 let sounds = null
 
 const sec = (v) => (v ? `${v.toFixed(3)} 秒` : '–')
 // 血量下方的一行提示，跟著情況告訴玩家現在能做什麼
 function note(sim, p) {
+  if (p.why && (sim.phase === 'hit' || sim.phase === 'over')) return WHY[p.why]
   if (sim.phase === 'hit' || sim.phase === 'over') return p.last ? `拔槍 ${sec(p.last)}` : ''
+  if (sim.twist === 'code' && ['intro', 'stand'].includes(sim.phase)) return `暗號「${sim.code}」才開槍`
   if (sim.phase === 'stand') return p.feints ? `別開槍！假動作 ${p.feints} 次` : '別開槍！'
   if (sim.phase === 'clash') return '狂按開槍！'
   if (p.jam > 0) return '卡彈！快閃！'
@@ -45,7 +48,7 @@ const game = {
     '子彈快打到時才閃是「完美閃避」，接著的反擊是兩滴血的黃金子彈。太早閃會站不穩。',
     '兩人幾乎同時開槍，子彈會在中間相撞，這時狂按開槍把子彈推向對手。',
     '用假動作騙到對手偷跑，會得到大量神射能量。能量滿時，下一槍自動變成三連發。',
-    '從第 2 回合起，可能遇到黑夜、沙塵暴或雙倍懸賞。看不清楚時，用聽的：真訊號是鐘聲。'
+    '從第 2 回合起，會隨機遇到特別回合。「暗號對決」換成別的字才是真訊號；「一發入魂」只有一顆子彈，中了扣兩滴血。看不清楚時，用聽的：真訊號是鐘聲。'
   ],
   createSim,
   createBot,
@@ -70,13 +73,17 @@ const game = {
       ]
     }
   },
-  onEvent(e, { say, cutin, sfx, audio, slowMo, rumble, sim }) {
+  onEvent(e, { say, cutin, combo, sfx, audio, slowMo, rumble, sim }) {
     sounds ??= createSounds(audio)
     const s = sounds
     switch (e.type) {
       case 'beat': playBeat(audio, e, sim.duel.some((p) => p.hp <= 2)); break
       case 'round':
-        if (!e.replay) { say(e.twist ? TWISTS[e.twist] : `第 ${e.n} 回合`, e.twist ? 'hot' : '', 1000); s.round() }
+        if (!e.replay) {
+          say(e.twist ? TWISTS[e.twist] : e.final ? '決勝時刻！' : `第 ${e.n} 回合`, e.twist || e.final ? 'hot' : '', 1000)
+          if (e.final) s.final()
+          else s.round()
+        }
         break
       case 'decoy': if (e.kind === 'sign') s.pop(); else if (e.kind === 'crow') s.caw(); else s.roll(); break
       case 'draw': s.bell(); rumble(0, 0.4, 90); rumble(1, 0.4, 90); break
@@ -85,10 +92,11 @@ const game = {
       case 'bothFoul': sfx.guardBreak(); say('都偷跑，重來！', 'small', 1000); break
       case 'fire': s.shot(e.super || e.gold); rumble(e.id, 0.5, 90); break
       case 'super': sfx.superStart(); cutin(e.id, SUPER_NAMES[e.id]); break
+      case 'brink': s.brink(); slowMo(0.32, 0.5); rumble(e.id, 0.6, 400); break
       case 'volley': s.shot(false); break
       case 'click': s.click(); break
       case 'duck': s.whoosh(); break
-      case 'dodge': s.ricochet(); if (e.perfect) { sfx.parry(); slowMo(0.3, 0.32) } break
+      case 'dodge': s.ricochet(); if (e.perfect || e.clutch) { sfx.parry(); slowMo(0.3, e.clutch ? 0.5 : 0.32) } break
       case 'clash': sfx.clash(); sfx.boom(); say('狂按開槍！', 'small', 1100); rumble(0, 0.8, 300); rumble(1, 0.8, 300); break
       case 'mash': s.mash(Math.min(1, Math.abs(e.push))); break
       case 'clashDraw': sfx.boom(); say('不分上下！', 'small', 800); break
@@ -96,6 +104,7 @@ const game = {
       case 'hit':
         sfx.hit(e.dmg > 1 ? 1 : 0.7)
         s.thud()
+        if (e.streak > 1 && !e.ko) combo(e.by, e.streak, '連中')
         rumble(e.id, 1, 300)
         if (e.ko) { sfx.ko(); slowMo(0.16, 1.1) } else slowMo(0.06, 0.13)
         break

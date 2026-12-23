@@ -196,3 +196,70 @@ test('電腦對打：場場分出勝負、兩邊機會相當、長度合理', ()
   assert.ok(Math.abs(wins[0] - wins[1]) < games * 0.2)
   assert.ok(secs / games > 30 && secs / games < 150)
 })
+
+test('閃避途中先按開槍會記住，閃過子彈的瞬間立刻反擊', () => {
+  const sim = live()
+  const arrive = 0.25 + RULES.firstFlight
+  const ev = run(sim, 0.9, { 0.25: [FIRE, N()], [arrive - 0.08]: [N(), DODGE], [arrive - 0.04]: [N(), FIRE] })
+  const shots = ev.filter((e) => e.type === 'fire')
+  assert.equal(shots.length, 2)
+  assert.equal(shots[1].gold, true)
+})
+
+test('按得太早的開槍不會留太久', () => {
+  const sim = live()
+  const ev = run(sim, 1.2, { 0.2: [FIRE, N()], 0.3: [FIRE, DODGE] })
+  assert.equal(ev.filter((e) => e.type === 'fire').length, 1)
+})
+
+test('中彈後說明原因：太早閃、太晚閃', () => {
+  const a = run(live(), 0.9, { 0.25: [FIRE, N()], 0.35: [N(), DODGE] })
+  assert.equal(has(a, 'hit').why, 'early')
+  assert.ok(has(a, 'hit').early > 0 && has(a, 'hit').early < 0.1)
+  const arrive = 0.25 + RULES.firstFlight
+  const b = run(live(), 1, { 0.25: [FIRE, N()], [arrive + 0.08]: [N(), DODGE] })
+  assert.equal(has(b, 'regret').why, 'late')
+})
+
+test('致命子彈逼近時進入生死瞬間，每人每場只有一次，此時才閃仍來得及', () => {
+  const sim = live()
+  sim.duel[1].hp = 1
+  const arrive = 0.25 + RULES.firstFlight
+  const ev = run(sim, 0.9, { 0.25: [FIRE, N()], [arrive - 0.05]: [N(), DODGE] })
+  assert.equal(has(ev, 'brink').id, 1)
+  assert.equal(has(ev, 'dodge').clutch, true)
+  assert.ok(!has(run(sim, 1, { 0.3: [FIRE, N()] }), 'brink'))
+  assert.equal(sim.duel[1].hp, 0)
+})
+
+test('暗號對決：開場先亮暗號，真訊號就是暗號，其他招牌都不是', () => {
+  let found = 0
+  for (let seed = 1; seed < 200 && found < 10; seed += 1) {
+    const sim = createSim({ seed })
+    for (let i = 0; i < 9000 && sim.round < 2; i += 1) sim.step([sim.phase === 'live' && sim.t > 0.3 ? FIRE : N(), N()])
+    if (sim.twist !== 'code') continue
+    found += 1
+    assert.ok(sim.code !== '開槍！')
+    assert.ok(sim.cues.every((c) => c.text !== sim.code || c.kind !== 'sign'))
+    sim.step([N(), N()])
+    assert.equal(sim.sign.text, sim.code)
+    while (sim.phase !== 'live') sim.step([N(), N()])
+    assert.equal(sim.sign.text, sim.code)
+    assert.equal(sim.sign.real, true)
+  }
+  assert.ok(found > 3)
+})
+
+test('一發入魂：打空後要換彈，中了扣兩滴血', () => {
+  let sim
+  for (let seed = 1; sim?.twist !== 'lone'; seed += 1) {
+    sim = createSim({ seed })
+    for (let i = 0; i < 9000 && sim.round < 2; i += 1) sim.step([sim.phase === 'live' && sim.t > 0.3 ? FIRE : N(), N()])
+  }
+  assert.equal(sim.duel[0].ammo, 1)
+  while (sim.phase !== 'live') sim.step([N(), N()])
+  const hp = sim.duel[1].hp
+  const ev = run(sim, 0.9, { 0.25: [FIRE, N()] })
+  assert.ok(has(ev, 'reload'))
+  assert.equal(sim.duel[1].hp, hp - 2)
+})

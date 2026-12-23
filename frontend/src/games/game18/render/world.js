@@ -52,7 +52,7 @@ export function createWorld(kit, stage, fx) {
   const storm = quad(34, 20, 34, { power: 0, cam: new THREE.Vector2() }, `void main(){ vec2 q = floor(p + cam); float n = fbm(vec2(q.x*.008 - time*2.2, q.y*.022 + vnoise(vec2(q.x*.01 - time, 3.))*1.4)); float s = step(.80, vnoise(vec2(q.x*.02 - time*13., q.y*.55)));
     float a = ditherStep(clamp((n*1.55 - .42) + s*.25, 0., .9)*power, 6.); if (a <= 0.) discard; vec3 c = n > .62 ? vec3(.93,.66,.52) : n > .48 ? vec3(.78,.50,.50) : vec3(.58,.36,.48); gl_FragColor = vec4(c*a, a); }`)
 
-  const twist = { night: 0, dust: 0, bounty: 0 }
+  const twist = { night: 0, dust: 0, bounty: 0, final: 0 }
   let spin = 0
   let next = 0
   let shot = 0
@@ -76,16 +76,17 @@ export function createWorld(kit, stage, fx) {
     ring() { bell = 1 },
     decoy(kind) { if (kind === 'weed') go.weed = -11; if (kind === 'crow') go.crow = 11 },
     rain(x, y, n) { coins.slice(0, n).forEach((c) => { Object.assign(c, { x, y, vx: fx.R(-6, 6), vy: fx.R(5, 12), t: 0 }); c.s.show(true) }) },
-    reset() { go.weed = go.crow = 99; Object.assign(twist, { night: 0, dust: 0, bounty: 0 }); for (const c of coins) { c.t = 9; c.s.show(false) } },
+    reset() { go.weed = go.crow = 99; Object.assign(twist, { night: 0, dust: 0, bounty: 0, final: 0 }); for (const c of coins) { c.t = 9; c.s.show(false) } },
     update(sim, dt, time, real) {
-      for (const k in twist) twist[k] += ((sim.twist === k && sim.phase !== 'over' ? 1 : 0) - twist[k]) * (1 - Math.exp(-4 * real))
+      for (const k in twist) twist[k] += (((k === 'final' ? sim.final : sim.twist === k) && sim.phase !== 'over' ? 1 : 0) - twist[k]) * (1 - Math.exp(-4 * real))
       shot = Math.max(0, shot - dt * 7)
       bell = Math.max(0, bell - dt * 1.2)
       const n = twist.night
       const d = twist.dust
-      stage.uniforms.ambient.value.setRGB(1 - n * 0.6 + shot * n * 0.3, 1 - n * 0.6 + shot * n * 0.25, 1 - n * 0.32)
+      const f = twist.final * (1 - n)
+      stage.uniforms.ambient.value.setRGB(1 - n * 0.6 + shot * n * 0.3 + f * 0.06, 1 - n * 0.6 + shot * n * 0.25 - f * 0.26, 1 - n * 0.32 - f * 0.2)
       // 背景壓低亮度與彩度，讓槍手與子彈跳出來
-      sky.u.mul.value.set(0.74 - n * 0.5, 0.62 - n * 0.36, 0.84 - n * 0.3)
+      sky.u.mul.value.set(0.74 - n * 0.5 + f * 0.3, 0.62 - n * 0.36 - f * 0.28, 0.84 - n * 0.3 - f * 0.42)
       mid.u.mul.value.set(0.62 - n * 0.42, 0.56 - n * 0.32, 0.80 - n * 0.36)
       town.u.mul.value.set(0.66, 0.66, 0.90)
       blades.u.mul.value.copy(town.u.mul.value)
