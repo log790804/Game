@@ -5,6 +5,8 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { assetUrl } from '@/utils/assetUrl'
 import { cellX, cellY, D, eachCell, RULES, STONE, trace } from '../sim'
 import { COLORS, createAtlas, STONE_RAMP } from './art'
+import ember from './d1.json'
+import frost from './d2.json'
 
 const TEAM = ['fire', 'ice']
 const LIGHT = ['#ff9a70', '#7fd8ff']
@@ -12,7 +14,10 @@ const LEFT = (id) => (id ? RULES.wall : -RULES.wall - RULES.cols * D)
 const rampOf = (c) => COLORS[c]?.ramp ?? STONE_RAMP
 const nameOf = (c) => (c === STONE ? 'stone' : `b${c}`)
 const DANGER_Y = RULES.top - RULES.danger * RULES.rowH - 0.08
-const meterX = (id) => (id ? 1 : -1) * 0.4
+const meterX = (id) => (id ? 1 : -1) * 0.28
+const art = (n) => assetUrl(`/assets/G14/pixel/${n}.png`)
+// 小龍動作的播放速度（格／秒）
+const FPS = { idle: 7, fire: 14, cheer: 10, hurt: 8, panic: 10, breath: 9, lose: 3 }
 
 export function createView(THREE, canvas, { calm = false } = {}) {
   const stage = createPixelStage(THREE, canvas, { calm, bloom: 0.34 })
@@ -61,11 +66,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       frame: make(-10, false).frame('frame').at(cx, RULES.top + 0.15),
       glow: block(RULES.cols * D, 9.3, 5, 'void main(){ float e = max(abs(v.x - .5)*2., 1. - v.y); float g = ditherStep(pow(e, 3.)*a, 6.); gl_FragColor = vec4(vec3(1.,.12,.2)*g, g*.4); }'),
       line: block(RULES.cols * D, 0.1, 6, 'void main(){ if (fract(v.x*16. - t) > .55 && k <= 0.) discard; vec3 c = v.x < k ? vec3(1.,.95,.6) : vec3(1.,.25,.35); gl_FragColor = vec4(c*a, a); }'),
-      base: make(12, false).frame('base').at(cx, 0.32),
-      cannon: make(13, false).frame('cannon'),
+      pillars: kit.image(art('frame'), 248, 408, { z: 19, normal: true }).at(cx, 5),
+      base: kit.image(art('base'), 100, 64, { z: 12, normal: true }).at(cx, 0.52),
+      cannon: kit.image(art('cannon'), 56, 84, { z: 13, normal: true }),
       current: make(15), next: make(15),
       frost: make(18, false).frame('frost').show(false),
-      dragon: kit.image(assetUrl(`/assets/G14/dragon-p${id + 1}.png`), 128, 120, { z: 14 }),
+      dragon: kit.sprite(kit.sheet(art(`d${id + 1}`), id ? frost : ember), { z: 14 }),
+      anim: 'idle', animT: 0,
       dots: Array.from({ length: 30 }, () => make(8, false).frame('dot')),
       ghost: make(8),
       splats: Array.from({ length: 5 }, (_, i) => make(30, false).frame('splat').at(cx + [-1.7, 1.5, -0.2, -1.4, 1.7][i], [5.2, 6.4, 4.2, 7.6, 3.6][i])),
@@ -74,11 +81,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     }
     s.glow.position.set(cx, 4.95, 0)
     s.line.position.set(cx, DANGER_Y, 0)
-    s.dragonX = cx + sgn * 1.75
-    s.dragon.u.scale.value.set(0.5, 0.5)
+    s.dragonX = cx + sgn * 1.85
     return s
   })
-  const orb = make(17).frame('orb')
+  const orb = kit.image(art('orb'), 64, 64, { z: 21, normal: true })
   let ghosts = [] // 等待破裂或正在掉落的泡泡
   let flying = [] // 飛向對手的攻擊
   let clock = 0
@@ -131,6 +137,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       switch (e.type) {
         case 'shoot':
           s.recoil = 1
+          s.firing = 0.3
+          s.animT = 0
+          if (e.fire) s.breath = 0.75
           s.jump = Math.max(s.jump, 0.5)
           fx.sparks(e.x + Math.sin(e.angle) * 0.7, e.y + Math.cos(e.angle) * 0.7, e.fire ? 40 : 7, e.fire ? 'fire' : rampOf(e.color), { angle: Math.PI / 2 - e.angle, spread: 0.5, speed: e.fire ? 16 : 8, life: 0.25 })
           if (e.fire) { stage.shake(0.4); fx.glow(e.x, e.y, 3, 'fire', { life: 0.5, light: 1.2 }); fx.ring(e.x, e.y, 2, 'fire', { life: 0.4 }) }
@@ -148,7 +157,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           ripple(s, e.x, e.y, 3 + Math.min(8, n))
           fx.glow(e.x, e.y, 1.4 + Math.min(2.4, n * 0.2), rampOf(e.cells[0].color), { life: 0.3, light: 1 })
           if (n >= 5) { stage.shake(Math.min(0.4, n * 0.035)); s.jump = 1 }
-          if (n >= 4 || e.combo > 1) fx.text(String(n), e.x, e.y + 0.3, { size: Math.min(26, 13 + n), top: rampOf(e.cells[0].color)[0], bottom: rampOf(e.cells[0].color)[1] })
+          if (n >= 4 || e.combo > 1) fx.text(String(n), e.x, e.y + 0.3, { size: Math.min(28, 18 + n), top: rampOf(e.cells[0].color)[0], bottom: rampOf(e.cells[0].color)[1] })
           break
         }
         case 'drop':
@@ -287,7 +296,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const kick = s.recoil * 0.16
         const mx = s.cx - Math.sin(b.angle) * kick
         const my = RULES.muzzleY - Math.cos(b.angle) * kick
-        s.cannon.at(mx - Math.sin(b.angle) * 0.35, my - Math.cos(b.angle) * 0.35)
+        s.cannon.at(mx + Math.sin(b.angle) * 0.12, my + Math.cos(b.angle) * 0.12)
         s.cannon.u.rot.value = -b.angle
         const grow = b.shots.length || b.reload <= 0 ? 1 : 1 - (b.reload / RULES.reload) * 0.7
         s.current.frame(nameOf(b.current)).at(mx, my)
@@ -295,13 +304,21 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         s.next.frame(nameOf(b.next)).at(s.cx - sgn * 1.25, 0.42)
         s.next.u.scale.value.set(0.75, 0.75)
         s.frost.show(b.ice > 0).at(s.cx + (b.ice > 0 ? R(-0.02, 0.02) : 0), 0.95)
-        const happy = s.cheer > 0 ? Math.abs(Math.sin(clock * 11)) * 0.35 : 0
-        const breathe = Math.sin(clock * 3 + id * 2) * 0.012
-        const squash = 1 + s.recoil * 0.1 - s.jump * 0.06 + breathe
-        s.dragon.at(s.dragonX + (s.hurt > 0 ? Math.sin(clock * 50) * 0.05 * Math.min(1, s.hurt) : 0), 0.66 + Math.sin(s.jump * Math.PI) * 0.22 + happy)
-        s.dragon.u.scale.value.set(0.5 * squash, 0.5 / squash)
+        const lost = b.dead
+        const won = !lost && (sim.between > 0 || sim.phase === 'over')
+        const want = lost ? 'lose' : won ? 'cheer' : s.breath > 0 ? 'breath' : s.hurt > 0.2 || b.ice > 0 ? 'hurt' : s.recoil > 0 || s.firing > 0 ? 'fire' : b.over > 0 ? 'panic' : s.cheer > 0 ? 'cheer' : 'idle'
+        s.breath = Math.max(0, (s.breath ?? 0) - dt)
+        s.firing = Math.max(0, (s.firing ?? 0) - dt)
+        if (want !== s.anim) { s.anim = want; s.animT = 0 }
+        s.animT += dt
+        const k = Math.floor(s.animT * FPS[want])
+        const once = want === 'fire' || want === 'hurt' || want === 'breath'
+        if (want === 'idle' && (clock + id * 1.7) % 3.4 < 0.13) s.dragon.frame('blink')
+        else s.dragon.frame(want, once ? Math.min(k, s.dragon.count(want) - 1) : k)
+        s.dragon.at(s.dragonX + (s.hurt > 0 ? Math.sin(clock * 50) * 0.05 * Math.min(1, s.hurt) : 0), 0.02 + Math.sin(s.jump * Math.PI) * 0.16)
         s.dragon.u.flip.value = id ? -1 : 1
-        s.dragon.flash('#ff3050', Math.min(0.55, s.hurt * 0.4))
+        s.dragon.flash('#ffffff', s.hurt > 0.8 && !lost ? 0.5 : 0)
+        if (b.ice > 0) s.dragon.flash('#7fd8ff', 0.45)
         if (b.gauge >= 100 && live && Math.random() < dt * 40) fx.dot({ x: s.dragonX + R(-0.7, 0.7), y: R(0, 1), vy: R(1, 3), life: R(0.3, 0.7), size: 3, ramp: 'fire', glow: 0.7 })
 
         // ---- 來襲的石頭：越接近落下閃得越快 ----
@@ -311,13 +328,13 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         s.stones.forEach((m, i) => {
           m.show(i < count)
           if (i >= count) return
-          m.at(meterX(id) + ((i % 2) - 0.5) * 0.36, 0.3 + Math.floor(i / 2) * 0.36 + s.meter * 0.08)
+          m.at(meterX(id) + ((i % 2) - 0.5) * 0.3, 0.3 + Math.floor(i / 2) * 0.36 + s.meter * 0.08)
           m.flash('#ff4050', soon < 1.2 ? (Math.sin(clock * 30) > 0 ? 0.75 : 0) : 0)
         })
 
         // ---- 危險提示 ----
-        const danger = b.over > 0 ? 1 : 0
-        s.glow.material.uniforms.a.value = danger * (0.7 + Math.sin(clock * 14) * 0.3)
+        const danger = live && b.over > 0 ? 1 : 0
+        s.glow.material.uniforms.a.value = danger * (0.45 + Math.sin(clock * 14) * 0.2)
         Object.assign(s.line.material.uniforms.t, { value: clock * 2 })
         s.line.material.uniforms.a.value = danger ? 1 : 0.55
         s.line.material.uniforms.k.value = danger ? 1 - b.over / RULES.grace : 0

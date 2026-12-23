@@ -4,6 +4,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
 import { createSim, RULES } from './sim'
 import { play } from './sounds'
@@ -17,6 +18,7 @@ const game = {
   title: '泡泡龍對戰',
   theme: { pixel: true, page: '#1c1438', chip: '#3d2a6e' },
   plates: 'sides',
+  portraits: [1, 2].map((i) => assetUrl(`/assets/G14/pixel/face${i}.png`)),
   heading: '消得越漂亮，對手越慘',
   blurb: `三顆同色就會破裂。一次消越多、掉越多，就有越多石頭砸向對手。先贏 ${RULES.wins} 回合獲勝。`,
   goText: '開打！',
@@ -95,19 +97,20 @@ const game = {
 /* 計分牌放在場地外側的窄欄，不擋住泡泡 */
 .game14 :deep(.plate) {
   top: 46%; bottom: auto; width: 23cqh; padding: 1.4cqh 1cqh; justify-items: center; gap: 1cqh;
-  grid-template: 'name' auto 'pct' auto 'gauge' auto 'lives' auto 'note' auto / 1fr;
+  grid-template: 'name' auto 'face' auto 'pct' auto 'gauge' auto 'lives' auto 'note' auto / 1fr;
 }
 .game14 :deep(.plate-1) { left: 1cqh; }
 .game14 :deep(.plate-2) { right: 1cqh; }
 .game14 :deep(.pct) { text-align: center; font-size: 8.4cqh; min-width: 0; }
 .game14 :deep(.pct small) { display: block; margin: 0.4cqh 0 0; font-size: 2.4cqh; letter-spacing: 0.2em; }
 .game14 :deep(.plate-name) { font-size: 2.6cqh; }
+.game14 :deep(.portrait) { width: 15cqh; height: 15cqh; }
 .game14 :deep(.gauge) { width: 100%; }
 .game14 :deep(.lives i) { width: 2.8cqh; height: 2.8cqh; }
 .game14 :deep(.note) { grid-area: note; font-size: 2.3cqh; white-space: nowrap; }
 .game14 :deep(.clock) { font-size: 5cqh; --w: 1cqh; }
 .game14 :deep(:is(.callout.small, .callout.lost)) { font-size: 6cqh; --w: 1.2cqh; }
-.game14 :deep(.combo) { top: 18cqh; font-size: 5cqh; }
+.game14 :deep(.combo) { top: 12cqh; font-size: 5cqh; }
 .game14 :deep(.combo-1) { left: 1.5%; }
 .game14 :deep(.combo-2) { right: 1.5%; }
 </style>

@@ -1,6 +1,6 @@
-// 暫代美術：全部在執行時畫成像素圖集。之後要換正式素材，只要提供同名的影格即可。
-// 影格：b0~b4 泡泡、stone 石頭、orb 搗蛋球、mini 小石頭、dot 輔助點、cannon 砲管、base 底座、
-//       bolt/bomb/ink/ice 道具標記、splat 墨漬、frost 冰塊、frame 場地
+// 泡泡、石頭、道具標記與小圖示：執行時畫成像素圖集（含球面法線）。
+// 小龍、砲台、石框與搗蛋球是 Blender 算好的圖，產生方式見 art/pixel/g14_*.py。
+// 影格：b0~b4 泡泡、stone 石頭、mini 小石頭、dot 輔助點、bolt/bomb/ink/ice 道具標記、splat 墨漬、frost 冰塊、frame 底板
 export const COLORS = [
   { hex: '#ff4562', ramp: ['#fff0f0', '#ff97a4', '#ff4562', '#a01c50'] },
   { hex: '#ffc21a', ramp: ['#fffbe0', '#ffe676', '#ffb81a', '#b8601e'] },
@@ -86,11 +86,6 @@ export function createAtlas(stage) {
   const crack = (x, y) => (Math.abs(x - 14 - Math.sin(y * 0.9) * 2.4) < 0.8 && y > 8 && y < 23) || (y > 13 && y < 20 && Math.abs(x - y - 1) < 0.8)
   add('stone', 28, 28, ball(28, STONE_RAMP, (x, y) => (crack(x, y) ? hex(STONE_RAMP[3]) : null)))
   add('mini', 14, 14, ball(14, STONE_RAMP))
-  add('orb', 46, 46, ball(46, ['#ffe8f8', '#ff7ac0', '#e02a80', '#6a1458'], (x, y) => {
-    const eye = (ex, tilt) => { const a = x - ex; const b = y - 21; return Math.abs(a) < 5 && b > -5 + tilt * a * 0.6 && b < 4 ? (Math.abs(a - tilt * -1.5) < 2 && b > -1 ? INK : [255, 255, 255]) : null }
-    const mouth = y > 28 && y < 35 && Math.abs(x - 22.5) < 9 - (y - 28) * 0.8
-    return eye(15, 1) ?? eye(30, -1) ?? (mouth ? (y < 31 && x % 4 < 3 ? [255, 255, 255] : INK) : null)
-  }))
   for (const k of ['bolt', 'bomb', 'ink', 'ice']) {
     add(k, 20, 20, (x, y) => {
       const d = Math.hypot(x - 9.5, y - 9.5)
@@ -100,20 +95,6 @@ export function createAtlas(stage) {
     })
   }
   add('dot', 4, 4, () => [255, 255, 255])
-  add('cannon', 26, 50, (x, y) => {
-    const half = y < 14 ? 13 - Math.abs(y - 8) * 0.2 : 8 + (y - 14) * 0.1
-    const u = (x - 12.5) / half
-    if (Math.abs(u) > 1) return null
-    if (Math.abs(u) > 1 - 1.6 / half || y < 2 || y === 14) return INK
-    const t = u < -0.3 ? [255, 236, 170] : u < 0.35 ? [240, 168, 60] : [168, 88, 52]
-    return y < 14 ? t : t.map((c, i) => c * [0.62, 0.6, 0.95][i])
-  }, 44)
-  add('base', 76, 26, (x, y) => {
-    const d = Math.hypot((x - 37.5) / 38, (y - 26) / 26)
-    if (d > 1) return null
-    if (d > 0.94) return INK
-    return y < 12 + bayer(x, y) * 4 ? [130, 104, 190] : y < 19 ? [88, 66, 148] : [58, 40, 108]
-  })
   add('splat', 60, 60, (x, y) => {
     const a = Math.atan2(y - 30, x - 30)
     const r = 17 + Math.sin(a * 5) * 5 + Math.sin(a * 9 + 1) * 4
@@ -127,15 +108,12 @@ export function createAtlas(stage) {
     if ((x + y) % 23 < 3) return [240, 255, 255]
     return (x + y) % 2 ? null : [120, 206, 250]
   })
-  const bw = 236
-  const bh = 400
-  add('frame', bw, bh, (x, y) => {
-    const e = Math.min(x, bw - 1 - x)
-    if (e < 6 || y < 6) { const k = Math.min(e, y); return k === 0 || k === 5 ? INK : k < 3 ? [150, 122, 214] : [96, 72, 160] }
-    const g = 1 - y / bh
-    const line2 = Math.floor((x - 6) / 28) % 2 ? 5 : 0
-    const n = bayer(x, y) * 7
-    return [22 + g * 14 + line2 + n, 16 + g * 12 + line2 + n, 48 + g * 34 + line2 + n]
+  // 場地內側的深色底板；石框是另一張圖
+  add('frame', 226, 400, (x, y) => {
+    const g = 1 - y / 400
+    const band = Math.floor((x - 1) / 28) % 2 ? 5 : 0
+    const n = bayer(x, y) * 7 + band
+    return [22 + g * 14 + n, 16 + g * 12 + n, 48 + g * 34 + n]
   }, 0)
 
   const tex = (data) => {
