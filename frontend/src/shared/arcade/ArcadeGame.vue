@@ -1,5 +1,5 @@
 <template>
-  <main ref="rootRef" class="brawl" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
+  <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
     <header class="bar">
       <RouterLink to="/" class="chip">返回遊戲廳</RouterLink>
       <h1>{{ game.title }}</h1>
@@ -16,6 +16,7 @@
         <div v-show="screen !== 'result' && hud.clock !== ''" class="clock" :class="{ hurry: hud.hurry }">{{ hud.clock }}</div>
 
         <div v-for="p in 2" v-show="screen !== 'result'" :key="p" class="plate" :class="`plate-${p}`">
+          <img v-if="game.portraits" class="portrait" :src="game.portraits[p - 1]" alt="">
           <div class="plate-name">
             {{ p === 2 && vsBot ? '電腦' : `玩家 ${p}` }}
             <span v-if="streak[p - 1] > 1" class="streak">{{ streak[p - 1] }} 連勝</span>
@@ -346,6 +347,9 @@ onMounted(async () => {
     const THREE = game.three === false ? null : await loadThree()
     if (!alive) return
     view = game.createView(THREE, canvasRef.value, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
+    // 有圖檔的畫面等載入完再開放開始
+    await view.ready
+    if (!alive) return
   } catch (err) {
     console.error(err)
     error.value = '請確認瀏覽器已開啟 WebGL（硬體加速），再重新整理頁面。'
@@ -457,6 +461,45 @@ canvas { display: block; width: 100%; height: 100%; }
 .callout.lost, .callout.small { font-size: 9cqh; }
 .callout.hot { color: #ff8a3c; }
 
+/* 像素主題：方角、實色描邊的格鬥遊戲 HUD，血條與頭像放在上方兩角 */
+.pixel { --ink: #120a24; --paper: #fff4e0; --p1: #ff5a5a; --p2: #4aa8ff; --gold: #ffc83a; }
+.pixel :is(.chip, .go, .panel, .stage, .keys section, kbd, .gauge) { border-radius: 0; }
+.pixel .stage { border-width: 3px; box-shadow: 0 0 0 3px #6a4ab0, 0 0 0 6px var(--ink); }
+.pixel .plate {
+  bottom: auto; top: 2.4cqh; min-width: 0; width: 58cqh; padding: 1.2cqh 1.4cqh; grid-template: 'face name pct' auto 'face gauge pct' auto 'face lives pct' auto / 12cqh 1fr auto; gap: 0.7cqh 1.4cqh; align-items: center; justify-items: start;
+  background: rgb(18 10 36 / 0.78); border: 0.5cqh solid var(--ink); box-shadow: inset 0 0 0 0.35cqh var(--c);
+}
+.pixel .plate-1 { left: 2.4cqh; }
+.pixel .plate-2 { right: 2.4cqh; grid-template: 'pct name face' auto 'pct gauge face' auto 'pct lives face' auto / auto 1fr 12cqh; justify-items: end; }
+.portrait { grid-area: face; width: 12cqh; height: 12cqh; object-fit: cover; image-rendering: pixelated; }
+.pixel .portrait { background: linear-gradient(var(--c), var(--ink)); border: 0.5cqh solid var(--ink); }
+.pixel .plate-name { grid-area: name; font-size: 2.7cqh; white-space: nowrap; }
+.pixel .pct { grid-area: pct; font-size: 9.4cqh; --w: 1.4cqh; min-width: 2.1em; text-align: right; font-style: normal; font-family: 'Arial Black', 'Noto Sans TC', sans-serif; }
+.pixel .plate-2 .pct { text-align: left; }
+.pixel .gauge { grid-area: gauge; width: 100%; height: 2.6cqh; border-width: 0.5cqh; background: #3a2a5a; }
+.pixel .gauge i { background: linear-gradient(#fff 0 22%, var(--c) 22% 70%, color-mix(in srgb, var(--c), #000 35%) 70%); transition: none; }
+.pixel .gauge.full { height: 3.4cqh; }
+.pixel .gauge.full i { background: linear-gradient(#fff6c8 0 22%, var(--gold) 22% 70%, #d8842a 70%); }
+.pixel .gauge span { font-size: 2.2cqh; line-height: 2.4cqh; white-space: nowrap; }
+.pixel .lives { grid-area: lives; gap: 0.8cqh; }
+.pixel .lives i { width: 2.2cqh; height: 2.2cqh; border-radius: 0; transform: rotate(45deg) scale(0.86); border-width: 0.4cqh; }
+.pixel .lives i.gone { background: #3a2a5a; transform: rotate(45deg) scale(0.6); }
+.pixel :is(.callout, .cutin, .combo, .clock) { font-family: 'Arial Black', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; }
+.pixel .callout { font-size: 14cqh; letter-spacing: 0.06em; text-shadow: 0 1cqh 0 var(--ink); }
+.pixel .callout.count { font-size: 22cqh; }
+.pixel :is(.callout.lost, .callout.small) { font-size: 8cqh; }
+.pixel .combo { top: 25cqh; }
+.pixel .cutin { top: auto; bottom: 8%; font-size: 11cqh; -webkit-text-stroke-width: 1.6cqh; }
+.pixel .panel { color: var(--paper); background: #1e1238; border-color: #6a4ab0; box-shadow: 0 0 0 4px var(--ink), 0 10px 0 4px var(--ink); }
+.pixel .panel h2 { color: var(--gold); }
+.pixel .keys-1 { background: #4a1a34; }
+.pixel .keys-2 { background: #16305e; }
+.pixel kbd { color: var(--ink); background: #ffe9c0; }
+.pixel .go { border-radius: 0; }
+.pixel .go.second { color: var(--paper); background: #4a3a86; }
+.pixel .win-1 h2 { color: #ff7a6a; }
+.pixel .win-2 h2 { color: #7ac0ff; }
+
 .panel {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(780px, 92%); max-height: 96%; overflow: auto;
   padding: 24px 28px; text-align: center; color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 22px; box-shadow: 0 8px 0 var(--ink);
@@ -470,7 +513,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .keys-2 { background: #d3e8ff; }
 .keys h3 { margin: 0 0 8px; font-size: 17px; font-weight: 900; }
 .keys dl { margin: 0; display: grid; gap: 4px; }
-.keys dl div { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 8px; }
+.keys dl div { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; }
 .keys dt { display: flex; gap: 3px; }
 .keys dd { margin: 0; font-size: 14px; }
 kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inherit; font-weight: 700; font-size: 13px; line-height: 1.2; background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 7px; }

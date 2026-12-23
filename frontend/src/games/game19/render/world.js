@@ -1,212 +1,99 @@
-// 場景：黃昏的浮空玩具島、雲海、遠島與會歡呼的觀眾。
-import { COLORS as C } from '@/shared/arcade3d/kit'
+// 場景：月夜浮空遺跡。遠山、傳送門、主島與三座移動平台，分層捲動。
+import { GLSL } from '@/shared/pixel/stage'
+import { assetUrl } from '@/utils/assetUrl'
 
-export function createWorld(kit, scene) {
-  const { THREE, part, toon, flat, roundedBox } = kit
-  let seed = 11
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  const sphere = new THREE.SphereGeometry(1, 18, 14)
+const art = (n) => assetUrl(`/assets/G19/pixel/${n}.png`)
 
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { hot: { value: 0 }, time: { value: 0 } },
-    vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 p; uniform float hot; uniform float time;
-      void main(){ vec3 d = normalize(p); float h = d.y*2.6+.42;
-        vec3 top = mix(vec3(.20,.17,.44), vec3(.26,.06,.26), hot);
-        vec3 mid = mix(vec3(.50,.36,.68), vec3(.72,.16,.30), hot);
-        vec3 low = mix(vec3(1.,.67,.60), vec3(1.,.55,.25), hot);
-        vec3 c = mix(low, mid, smoothstep(.0,.55,h)); c = mix(c, top, smoothstep(.45,1.15,h));
-        vec2 s = d.xy - vec2(.17,-.015); float r = length(s);
-        float ray = step(.5, fract(atan(s.y,s.x)*14./6.2831 + time*.012));
-        c += ray*.045*smoothstep(1.,.12,r);
-        c = mix(c, vec3(1.,.86,.62), smoothstep(.108,.105,r));
-        gl_FragColor = vec4(pow(c, vec3(2.2)),1.);
-        #include <colorspace_fragment>
-      }`
+export function createWorld(kit, stage, fx) {
+  const { THREE, scene, ppm } = stage
+  const layers = []
+  const sky = kit.image(art('sky'), 1000, 620, { z: -50 })
+  const mid = kit.image(art('mid'), 1200, 620, { z: -40 })
+  const gate = kit.image(art('gate'), 640, 440, { z: -20, normal: true })
+  layers.push([sky, 0.04, -0.9, -0.9], [mid, 0.16, 0, 2.4], [gate, 0.72, 0, 1.75])
+  gate.u.mul.value.set(0.92, 0.92, 1.02)
+
+  const shaderQuad = (w, h, z, uniforms, body) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { time: { value: 0 }, hot: { value: 0 }, cam: { value: new THREE.Vector2() }, ...uniforms },
+      vertexShader: 'varying vec2 p, v; void main(){ p = position.xy*' + ppm.toFixed(1) + '; v = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 p, v; uniform float time, hot; uniform vec2 cam; ${GLSL} ${body}`
+    }))
+    m.frustumCulled = false
+    m.renderOrder = z
+    scene.add(m)
+    return m
+  }
+  // 傳送門裡旋轉的星雲
+  const portal = shaderQuad(5.4, 5.4, -21, {}, `void main(){ vec2 q = floor(p)/106.; float r = length(q); if (r > 1.) discard;
+    float a = atan(q.y, q.x) + time*.25 + (1. - r)*3.4; vec2 s = vec2(cos(a), sin(a))*r; float n = fbm(s*3.2 + time*.12) ; float m = fbm(s*6. - time*.2 + n*2.);
+    float k = ditherStep(n*.75 + m*.55 - r*.12 - .08 + smoothstep(.35, 0., r)*.35, 7.);
+    vec3 A = mix(vec3(.05,.06,.26), vec3(.22,.03,.12), hot), B = mix(vec3(.10,.30,.78), vec3(.80,.20,.16), hot), C = mix(vec3(.30,.90,.95), vec3(1.,.78,.35), hot);
+    vec3 c = k < .5 ? mix(A, B, k*2.) : mix(B, C, k*2. - 1.); c += step(.985, hash(floor(p/2.) + floor(time*3.)*.01))*.6*(1. - r); gl_FragColor = vec4(c, 1.); }`)
+  // 遠方雲海，三層不同速度
+  const clouds = [[-45, 0.1, -1.2, 0.5, [0.86, 0.55, 0.78], 0.6], [-30, 0.3, -3.4, 0.9, [0.62, 0.40, 0.80], 0.8], [-10, 0.86, -5.4, 1.7, [0.36, 0.26, 0.62], 1]].map(([z, par, y, sp, c, al]) => {
+    const m = shaderQuad(30, 7, z, { tint: { value: new THREE.Vector3(...c) }, sp: { value: sp }, par: { value: par }, al: { value: al } }, '')
+    m.material.fragmentShader = m.material.fragmentShader.replace('uniform vec2 cam;', 'uniform vec2 cam; uniform vec3 tint; uniform float sp, par, al;') + `
+      void main(){ vec2 q = floor(p + vec2(cam.x*(1. - par), 0.)); q.x += floor(time*sp*9.); float h = fbm(vec2(q.x*.012, sp*9. + time*.03)) + .35*vnoise(vec2(q.x*.05, time*.1 + sp));
+        float d = q.y/140. - h*1.15 + .85; if (d > .36) discard; float k = ditherStep(clamp(1. - d*1.5, 0., 1.), 5.);
+        vec3 c = mix(tint*1.28 + .08, tint*.55, k); c = mix(c, vec3(c.r*1.25, c.g*.75, c.b*.7), hot); float a = al*(d > .30 ? step(bayer(gl_FragCoord.xy), .0) : 1.); gl_FragColor = vec4(c*a, a); }`
+    return { m, par, y }
   })
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 20), skyMat)
-  scene.add(sky)
 
-  // 浮島：草皮＋由大到小堆疊的圓石，邊緣有垂下的草
-  function island(half, depth, { big = false } = {}) {
-    const g = new THREE.Group()
-    const w = half * 2
-    const top = part(roundedBox(w + 0.3, big ? 0.62 : 0.42, depth, big ? 0.28 : 0.2, 6), C.grass, { pos: [0, big ? -0.31 : -0.21, 0], ink: 0.06 })
-    g.add(top)
-    const dirtMat = toon(C.dirt)
-    const darkMat = toon(C.dirtDark)
-    const layers = big ? [[1, 1.0, -0.95], [0.8, 0.95, -1.75], [0.55, 0.9, -2.5], [0.28, 0.9, -3.2]] : [[0.84, 0.45, -0.5], [0.5, 0.42, -0.85], [0.22, 0.36, -1.15]]
-    layers.forEach(([s, h, y], i) => {
-      g.add(part(roundedBox(w * s, h, depth * (0.55 + s * 0.35), Math.min(h, w * s) * 0.42, 5), i % 2 ? darkMat : dirtMat, { pos: [(rnd() - 0.5) * 0.3, y, 0], ink: 0.06 }))
-    })
-    const dropMat = toon(C.grassDark)
-    const n = Math.round(w * 1.15)
-    for (let i = 0; i < n; i += 1) {
-      const s = 0.2 + rnd() * 0.16
-      g.add(part(sphere, dropMat, { pos: [-half + 0.3 + (i + 0.5) * ((w - 0.6) / n), big ? -0.55 : -0.36, depth * 0.46], scale: [s * 1.15, s * (1 + rnd() * 0.5), 0.12], ink: 0 }))
-    }
-    if (big) {
-      for (let i = 0; i < 9; i += 1) {
-        g.add(part(sphere, C.stone, { pos: [-6 + i * 1.5 + rnd() * 0.5, -1.1 - rnd() * 1.1, depth * 0.42], scale: [0.2 + rnd() * 0.2, 0.15 + rnd() * 0.13, 0.12], ink: 0 }))
-      }
-    }
-    scene.add(g)
-    return g
-  }
+  const island = kit.image(art('island'), 720, 300, { z: 0, normal: true })
+  const plats = [kit.image(art('platA'), 190, 110, { z: 1, normal: true }), kit.image(art('platA'), 190, 110, { z: 1, normal: true }), kit.image(art('platB'), 206, 120, { z: 1, normal: true })]
+  plats[1].u.flip.value = -1
 
-  const platforms = [island(7.5, 4.4, { big: true }), island(1.75, 2.4), island(1.75, 2.4), island(1.9, 2.4)]
+  // 火把：島上兩座
+  const torches = [-3, 3].map((x) => {
+    const m = shaderQuad(1.2, 1.7, 0.5, { seed: { value: x } }, '')
+    m.material.fragmentShader = m.material.fragmentShader.replace('uniform vec2 cam;', 'uniform vec2 cam; uniform float seed;') + `
+      void main(){ vec2 q = floor(p); q.y += 30.; float u = q.y/52.; float n = vnoise(vec2(q.x*.13 + seed, q.y*.09 - time*7.)) - .5; float w = 9.*(1. - u)*smoothstep(0., .16, u) + 1.; float d = abs(q.x + n*10.*u)/max(w*(1. + n*.8), .5);
+        if (d > 1. || u < 0. || u > .75 + n) discard; vec3 c = d < .35 && u < .45 ? vec3(1.,.97,.78) : d < .65 ? vec3(1.,.78,.32) : vec3(1.,.42,.14); gl_FragColor = vec4(c, .85); }`
+    m.position.set(x, 2.5, 0)
+    return { m, x }
+  })
 
-  // 主島裝飾都放在戰鬥平面後方
-  const deco = platforms[0]
-  function tree(x, z, s, color) {
-    const g = new THREE.Group()
-    g.add(part(new THREE.CylinderGeometry(0.12, 0.18, 0.9, 10), C.dirtDark, { pos: [0, 0.4, 0] }))
-    const leaf = toon(color)
-    for (const [lx, ly, lz, r] of [[0, 1.45, 0, 0.72], [-0.5, 1.1, 0.1, 0.45], [0.5, 1.15, -0.05, 0.48]]) g.add(part(sphere, leaf, { pos: [lx, ly, lz], scale: [r, r * 0.9, r], ink: 0.08 }))
-    g.position.set(x, 0, z)
-    g.scale.setScalar(s)
-    deco.add(g)
-    return g
-  }
-  const trees = [tree(-6.4, -1.55, 1.05, '#f79ab5'), tree(6.5, -1.6, 0.95, '#8fc4f5'), tree(-4.9, -1.75, 0.6, '#ffc2d2')]
-  for (const [x, z, s] of [[5.1, -1.5, 0.8], [5.6, -1.2, 0.5], [-3.4, -1.5, 0.6]]) {
-    const m = new THREE.Group()
-    m.add(part(new THREE.CylinderGeometry(0.12, 0.16, 0.4, 12), C.white, { pos: [0, 0.18, 0] }))
-    m.add(part(new THREE.SphereGeometry(0.38, 18, 10, 0, 6.3, 0, 1.6), '#ff7a6b', { pos: [0, 0.32, 0] }))
-    m.position.set(x, 0, z)
-    m.scale.setScalar(s)
-    deco.add(m)
-  }
-
-  // 平台的影子不要把背景樹木壓暗
-  for (const t of trees) t.traverse((o) => { o.receiveShadow = false })
-
-  // 草皮細節：草叢、小花與中央的擂台圓環
-  const blade = new THREE.ConeGeometry(0.05, 0.26, 5)
-  const tuftMat = toon(C.grassDark)
-  for (let i = 0; i < 34; i += 1) {
-    const g = new THREE.Group()
-    const front = i % 2
-    g.position.set(-7 + rnd() * 14, 0.08, front ? 1 + rnd() * 0.85 : -0.9 - rnd() * 0.8)
-    for (const r of [-0.45, 0, 0.45]) g.add(part(blade, tuftMat, { rot: [0, 0, r], pos: [-r * 0.16, 0, 0], ink: 0, shadow: false }))
-    if (i % 4 === 0) {
-      g.add(part(sphere, ['#fff3e6', '#ffd24a', '#ff9dbd'][(i / 4) % 3 | 0], { pos: [0.14, 0.1, 0.05], scale: [0.1, 0.07, 0.1], ink: 0.12, shadow: false }))
-    }
-    deco.add(g)
-  }
-  for (const [r0, r1] of [[1.75, 1.9], [0.5, 0.62]]) {
-    const ringMark = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 64), toon('#a4ebc6'))
-    ringMark.rotation.x = -Math.PI / 2
-    ringMark.position.y = 0.012
-    ringMark.receiveShadow = true
-    deco.add(ringMark)
-  }
-
-  // 中央旗串
-  const flags = []
-  const triGeo = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.2, 0), new THREE.Vector2(0.2, 0), new THREE.Vector2(0, -0.42)]))
-  for (const px of [-3, 3]) deco.add(part(new THREE.CylinderGeometry(0.06, 0.08, 2.5, 8), C.white, { pos: [px, 1.2, -1.8] }))
-  for (let i = 0; i < 11; i += 1) {
-    const u = (i + 0.5) / 11
-    const f = new THREE.Mesh(triGeo, flat([C.p1, C.gold, C.p2][i % 3], { side: THREE.DoubleSide }))
-    f.position.set(-3 + u * 6, 2.4 - Math.sin(u * Math.PI) * 0.7, -1.8)
-    deco.add(f)
-    flags.push(f)
-  }
-
-  // 觀眾：沿用舊版的膠囊小人
-  const crowd = []
-  const bean = new THREE.CapsuleGeometry(0.32, 0.36, 8, 18)
-  const beanMats = ['#8fded0', '#ffb3c6', '#ffd98a', '#b9a2ef', '#9cc8ff'].map((c) => toon(c))
-  function stand(x, y, z, count, s) {
-    const g = new THREE.Group()
-    g.add(part(roundedBox(count * 0.95 + 0.8, 0.5, 2.2, 0.22), C.grass, { pos: [0, -0.28, 0], shadow: false }))
-    g.add(part(roundedBox(count * 0.7, 0.8, 1.6, 0.34), C.dirt, { pos: [0, -0.8, 0], shadow: false }))
-    g.add(part(roundedBox(count * 0.35, 0.8, 1, 0.34), C.dirtDark, { pos: [0, -1.4, 0], shadow: false }))
-    for (let i = 0; i < count; i += 1) {
-      const b = new THREE.Group()
-      b.add(part(bean, beanMats[Math.floor(rnd() * 5)], { pos: [0, 0.5, 0], shadow: false }))
-      for (const e of [-0.11, 0.11]) {
-        const eye = new THREE.Mesh(sphere, flat('#33204a'))
-        eye.scale.set(0.05, 0.08, 0.04)
-        eye.position.set(e, 0.68, 0.3)
-        b.add(eye)
-      }
-      b.position.set((i - (count - 1) / 2) * 0.95, 0, (rnd() - 0.5) * 0.8)
-      b.userData = { off: rnd() * 6, rate: 0.8 + rnd() * 0.5 }
-      g.add(b)
-      crowd.push(b)
-    }
-    g.position.set(x, y, z)
-    g.scale.setScalar(s)
-    g.userData = { y, off: rnd() * 6 }
-    scene.add(g)
-    return g
-  }
-  const stands = [stand(-12.5, 0.8, -9, 5, 1.25), stand(12.5, 1.4, -9.5, 5, 1.25), stand(-7.5, 7.8, -15, 4, 1.35), stand(9, 8.4, -16, 4, 1.35)]
-
-  // 遠島剪影
-  const far = new THREE.Group()
-  for (const [x, y, z, s] of [[-34, 2, -52, 5.5], [30, -3, -58, 7], [48, 9, -70, 6], [-54, 11, -72, 7], [2, -9, -48, 5]]) {
-    const g = new THREE.Group()
-    const a = new THREE.Mesh(roundedBox(2.6, 0.5, 1.6, 0.24), toon('#a58fd0'))
-    const b = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.9, 10), toon('#8a72bd'))
-    b.rotation.x = Math.PI
-    b.position.y = -1.05
-    const t = new THREE.Mesh(sphere, toon('#c39ad4'))
-    t.scale.set(0.5, 0.6, 0.5)
-    t.position.set(-0.5, 0.6, 0)
-    g.add(a, b, t)
-    g.position.set(x, y, z)
-    g.scale.setScalar(s)
-    far.add(g)
-  }
-  scene.add(far)
-
-  // 雲：同一個 InstancedMesh
-  const puffs = []
-  function cloud(x, y, z, s, speed) {
-    const n = 5
-    for (let i = 0; i < n; i += 1) {
-      const u = i / (n - 1) - 0.5
-      puffs.push({ x, y, z, speed, ox: u * 3.6 * s, oy: (rnd() - 0.3) * 0.5 * s, oz: (rnd() - 0.5) * s, r: (1.25 - Math.abs(u) * 1.3 + rnd() * 0.25) * s })
-    }
-  }
-  for (let i = 0; i < 30; i += 1) cloud(-50 + rnd() * 100, -11.5 - rnd() * 3.5, -30 + rnd() * 26, 2.6 + rnd() * 2, 0.35)
-  for (let i = 0; i < 9; i += 1) cloud(-50 + rnd() * 100, 4 + rnd() * 14, -30 - rnd() * 16, 1.2 + rnd() * 1, 0.8 + rnd() * 0.5)
-  const cloudMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), toon('#ffe3dc', { emissive: '#5a3a5c' }), puffs.length)
-  cloudMesh.frustumCulled = false
-  scene.add(cloudMesh)
-  const mtx = new THREE.Matrix4()
-
-  let cheer = 0
   let hot = 0
+  let next = 0
+  let cheer = 0
+  stage.onCamera = (x, y) => {
+    for (const [s, par, ox, oy] of layers) s.at(stage.snap(x * (1 - par) + ox), stage.snap(y * (1 - par) + oy))
+    const [, par] = layers[2]
+    portal.position.set(stage.snap(x * (1 - par)), stage.snap(y * (1 - par) + 1.75 - 0.02), 0)
+    for (const c of clouds) {
+      c.m.position.set(stage.snap(x), stage.snap(y * (1 - c.par) + c.y), 0)
+      c.m.material.uniforms.cam.value.set(-stage.snap(x) * ppm * 0 + x * ppm * 0, 0)
+      c.m.material.uniforms.cam.value.x = Math.floor(x * ppm)
+    }
+  }
+  const quads = [portal, ...clouds.map((c) => c.m), ...torches.map((t) => t.m)]
   return {
-    platforms,
-    cheer(v) { cheer = Math.max(cheer, v) },
+    cheer(k) { cheer = Math.min(2, cheer + k) },
     update(sim, dt, time, alpha) {
-      sim.platforms.forEach((p, i) => { platforms[i].position.set(p.x + p.dx * (alpha - 1), p.y + p.dy * (alpha - 1), 0) })
-      hot += ((sim.frenzy ? 1 : 0) - hot) * Math.min(1, dt * 1.5)
-      skyMat.uniforms.hot.value = hot
-      skyMat.uniforms.time.value = time
-      cheer = Math.max(hot * 0.35, cheer - dt * 0.45)
-      for (const b of crowd) {
-        const { off, rate } = b.userData
-        const hop = Math.abs(Math.sin(time * (3 + cheer * 6) * rate + off))
-        b.position.y = hop * (0.05 + Math.min(1, cheer) * 0.75)
-        b.scale.y = 1 + (hop - 0.5) * 0.12 * (1 + cheer)
+      hot += ((sim.frenzy ? 1 : 0) - hot) * (1 - Math.exp(-dt * 1.2))
+      cheer = Math.max(0, cheer - dt)
+      for (const m of quads) { m.material.uniforms.time.value = time; m.material.uniforms.hot.value = hot }
+      stage.uniforms.ambient.value.setRGB(1 + hot * 0.12, 1 - hot * 0.1, 1 - hot * 0.14)
+      sky.u.mul.value.set(1 + hot * 0.3, 1 - hot * 0.3, 1 - hot * 0.35)
+      mid.u.mul.value.set(1 + hot * 0.2, 1 - hot * 0.25, 1 - hot * 0.25)
+      island.at(0, -2.2 - 0.0)
+      plats.forEach((s, i) => { const p = sim.platforms[i + 1]; s.at(p.x - p.dx * (1 - alpha), p.y - p.dy * (1 - alpha) - (i === 2 ? 0.6 : 0.55)) })
+      const f = 0.55 + Math.sin(time * 11) * 0.06 + Math.sin(time * 17.3) * 0.05
+      for (const t of torches) stage.light(t.x, 2.3, '#ff9a4a', 3.6, f)
+      stage.light(0, 3, hot > 0.5 ? '#ff6a4a' : '#3fd0ff', 7, 0.28 + cheer * 0.2 + Math.sin(time * 1.4) * 0.05)
+      // 飄浮的光點、餘燼與落葉
+      next -= dt
+      while (next < 0) {
+        next += 0.07
+        const x = stage.cam.x + fx.R(-12, 12)
+        const y = stage.cam.y + fx.R(-5, 6)
+        const k = Math.random()
+        if (k < 0.5 + hot * 0.4) fx.dot({ x, y, vx: fx.R(-0.4, 0.4), vy: fx.R(0.3, 1.2) * (1 + hot * 2), sway: 2, life: fx.R(1.5, 3.5), size: 1.6, ramp: hot > 0.4 || k < 0.2 ? 'fire' : 'ice', glow: 0.7 })
+        else fx.dot({ x, y: stage.cam.y + 6, vx: fx.R(-1.6, -0.5), vy: fx.R(-1.2, -0.6), sway: 4, life: 4, size: 2, ramp: ['#ffc8e0', '#ff9ac8', '#e070b0', '#a04a90'], glow: 0 })
       }
-      for (const s of stands) s.position.y = s.userData.y + Math.sin(time * 0.6 + s.userData.off) * 0.25
-      flags.forEach((f, i) => { f.rotation.x = Math.sin(time * 3 + i * 0.7) * 0.35 })
-      trees.forEach((t, i) => { t.rotation.z = Math.sin(time * 1.4 + i * 2) * 0.025 })
-      puffs.forEach((p, i) => {
-        const x = ((p.x + time * p.speed + 60) % 120) - 60
-        mtx.makeScale(p.r, p.r * 0.72, p.r)
-        mtx.setPosition(x + p.ox, p.y + p.oy, p.z + p.oz)
-        cloudMesh.setMatrixAt(i, mtx)
-      })
-      cloudMesh.instanceMatrix.needsUpdate = true
+      for (const t of torches) if (Math.random() < dt * 9) fx.dot({ x: t.x + fx.R(-0.15, 0.15), y: 2.5, vx: fx.R(-0.4, 0.4), vy: fx.R(1, 2.4), sway: 5, life: fx.R(0.4, 0.9), size: 1.5, ramp: 'fire', glow: 0.6 })
     }
   }
 }
