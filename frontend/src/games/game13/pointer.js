@@ -2,7 +2,8 @@
 import { createInput } from '@/shared/arcade/input'
 import { cellAt, TRAY } from './layout'
 
-export const pointer = { turn: 0, cell: -1, aim: -1, press: false, pick: null }
+// turn：滑鼠現在代表哪位玩家；free：點哪裡都算按落子鍵（彈光彈、搶先手）
+export const pointer = { turn: 0, free: false, cell: -1, aim: -1, press: false, pick: null }
 
 export function bindPointer(canvas, stage) {
   const where = (e) => {
@@ -17,6 +18,7 @@ export function bindPointer(canvas, stage) {
   }
   function down(e) {
     if (e.button) return
+    if (pointer.free) { pointer.press = true; return }
     const [x, y] = where(e)
     const side = x < 0 ? 0 : 1
     const k = Math.round((Math.abs(x) - TRAY.x) / TRAY.gap) + 1

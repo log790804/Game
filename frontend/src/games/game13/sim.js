@@ -1,5 +1,5 @@
 // 五子棋「靈石對弈」的規則。輪流落子、五連得一局，先拿兩局的人獲勝。
-// 等待的一方也有事做：預判對手的落點、催促對手的時間。
+// 等待的一方也有事做：彈開飛來的光彈、預判對手的落點、催促對手的時間。
 import { createCore, clamp, gain, DT } from '../../shared/arcade/core.js'
 import { N, at, fiveAt, shapesAt, winningCells } from './board.js'
 
@@ -7,30 +7,33 @@ export const RULES = {
   wins: 2, turn: 20, lockPlies: 3, undo: 1, draws: 3,
   rushCost: 30, rushKeep: 0.4, rushFloor: 5,
   markReady: 0.6, markSteal: 20,
-  quick: 5
+  quick: 5,
+  slow: [4, 7], parry: 12, parryEarly: 0.13, parryLate: 0.07, fly: 0.5, feint: 0.6
 }
 export const SKILLS = [
   { id: 'seal', name: '封印', cost: 50 },
+  { id: 'push', name: '推石', cost: 70 },
   { id: 'smash', name: '破石', cost: 100 }
 ]
 const GAIN = { place: 3, quick: 3, three: 10, four: 13, open4: 13, double: 10, block3: 8, block4: 11, timeout: 12, second: 20 }
 const REPEAT = [0.2, 0.06] // 按住方向鍵：先等一下，再連續移動
-const T = { settle: 0.3, strike: 1.5, clear: 3.3, next: 4.1, end: 2.6 }
+const T = { settle: 0.3, launch: 0.26, guard: 0.3, tossEnd: 0.4, tossShow: 1.1, strike: 1.5, clear: 3.3, next: 4.1, end: 2.6 }
 
 const newPlayer = (id) => ({
-  id, x: id ? 1 : -1, y: 0, r: 7, c: id ? 8 : 6, gauge: 0, wins: 0, skill: -1, mark: -1, markAge: 0, rushed: false, undo: RULES.undo,
-  hold: [0, 0], stats: { threes: 0, fours: 0, blocks: 0, reads: 0, skills: 0, stones: 0 }
+  id, x: id ? 1 : -1, y: 0, r: 7, c: id ? 8 : 6, gauge: 0, wins: 0, skill: -1, mark: -1, markAge: 0, rushed: false, undo: RULES.undo, slow: 0,
+  hold: [0, 0], stats: { threes: 0, fours: 0, blocks: 0, reads: 0, skills: 0, stones: 0, parries: 0 }
 })
 
-export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
+export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = true } = {}) {
   const sim = createCore({ seed, ready }, {
     board: new Array(N * N).fill(0), order: new Array(N * N).fill(0), locks: new Map(),
     players: [newPlayer(0), newPlayer(1)],
-    round: 1, first: 0, turn: 0, mode: 'turn', t: 0, left: turn, used: 0, ply: 0, draws: 0,
+    round: 1, first: 0, turn: 0, mode: 'turn', t: 0, left: turn, used: 0, guard: 0, volley: null, toss: null, ply: 0, draws: 0,
     last: -1, line: null, roundWinner: -1, danger: [[], []], beat: 0, beatT: 0, undoable: null
   })
   const P = sim.players
-  P[1].gauge = GAIN.second // 後手的補償
+  if (duel) openToss()
+  else P[1].gauge = GAIN.second // 後手的補償
 
   const other = (p) => P[1 - p.id]
   const open = (i) => !sim.board[i] && !sim.locks.has(i)
@@ -40,10 +43,72 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
     sim.turn = id
     sim.mode = 'turn'
     sim.t = 0
-    sim.left = turn
+    sim.left = turn - P[id].slow
     sim.used = 0
+    // 剛擋完光彈時，慢半拍的按鍵不能變成落子
+    sim.guard = sim.volley ? T.guard : 0
+    sim.volley = null
+    P[id].slow = 0
     for (const p of P) { p.skill = -1; p.mark = -1; p.markAge = 0; p.rushed = false }
     sim.emit('turn', { id })
+  }
+
+  // 搶先手：棋子拋到半空，看誰按得最接近它落到棋盤的瞬間
+  function openToss() {
+    sim.mode = 'toss'
+    sim.t = 0
+    sim.toss = { at: 1.5 + sim.rnd() * 0.9, err: [null, null], winner: -1, end: 0 }
+  }
+
+  function updateToss(inputs) {
+    const o = sim.toss
+    if (o.winner >= 0) {
+      if (sim.t < o.end) return
+      sim.toss = null
+      sim.first = o.winner
+      gain(sim, P[1 - o.winner], GAIN.second)
+      beginTurn(o.winner)
+      return
+    }
+    for (const p of P) if (inputs[p.id].attackPress && o.err[p.id] === null && sim.t > 0.35) {
+      o.err[p.id] = sim.t - o.at
+      sim.emit('tossPress', { id: p.id, err: o.err[p.id] })
+    }
+    const [a, b] = o.err.map((e) => (e === null ? 9 : Math.abs(e)))
+    if (sim.t < o.at || (sim.t < o.at + T.tossEnd && (a === 9 || b === 9))) return
+    o.winner = a === b ? (a === 9 ? sim.first : sim.rnd() < 0.5 ? 0 : 1) : a < b ? 0 : 1
+    o.end = sim.t + T.tossShow
+    sim.turn = o.winner
+    sim.emit('toss', { id: o.winner, err: [...o.err] })
+  }
+
+  // 光彈：連成三、四時射向對手。按住落子鍵可以晚一點放，騙對手太早出手
+  function updateVolley(inputs) {
+    const v = sim.volley
+    const foe = P[1 - v.by]
+    if (v.at < 0) {
+      if (sim.t >= T.launch && (!inputs[v.by].attack || sim.t >= T.launch + RULES.feint)) { v.at = sim.t; sim.emit('launch', { id: v.by, i: v.i }) }
+    }
+    const left = v.at < 0 ? 9 : v.at + RULES.fly - sim.t
+    let done = ''
+    if (inputs[foe.id].attackPress && !v.tried && sim.t > 0.15) {
+      if (left <= RULES.parryEarly) done = 'parry'
+      else { v.tried = true; sim.emit('early', { id: foe.id }) }
+    }
+    if (!done && left < -RULES.parryLate) done = 'hit'
+    if (!done) return
+    v.done = done
+    if (done === 'parry') {
+      foe.stats.parries += 1
+      gain(sim, foe, RULES.parry)
+      sim.hitstop(0.09)
+    } else {
+      foe.slow = RULES.slow[v.big ? 1 : 0]
+      sim.hitstop(v.big ? 0.13 : 0.07)
+    }
+    sim.emit(done, { id: foe.id, big: v.big, slow: foe.slow })
+    sim.mode = 'settle'
+    sim.t = 0
   }
 
   // 每下一手，封印與坑洞的倒數減一；歸零時先輪到「不是施術者」的一方
@@ -64,7 +129,7 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
     const i = at(p.r, p.c)
     const who = p.id + 1
     const foe = other(p)
-    if (!open(i)) { sim.emit('deny', { id: p.id, i }); return }
+    if (!open(i)) { sim.emit('deny', { id: p.id, i, why: sim.locks.has(i) ? '封住了' : '' }); return }
     const snap = snapshot(p)
 
     // 先看這一手擋掉了對手什麼
@@ -120,7 +185,8 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
     if (stop) sim.emit('block', { id: p.id, i, strong: stop === 'block4' })
     refresh()
     sim.undoable = snap
-    sim.mode = 'settle'
+    sim.volley = shapes.length ? { by: p.id, i, big: shapes.length > 1 || shapes[0].kind === 'open4', at: -1, tried: false, done: '' } : null
+    sim.mode = sim.volley ? 'volley' : 'settle'
     sim.t = 0
     if (sim.board.every(Boolean)) { sim.mode = 'draw'; sim.roundWinner = -1; sim.draws += 1; sim.emit('drawRound') }
   }
@@ -128,18 +194,35 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
   function cast(p) {
     const s = SKILLS[p.skill]
     const i = at(p.r, p.c)
-    const ok = p.gauge >= s.cost && (s.id === 'seal' ? open(i) : sim.board[i] === 2 - p.id)
-    if (!ok) { sim.emit('deny', { id: p.id, i }); return }
+    const to = s.id === 'push' ? pushTo(p, i) : -1
+    const why = p.gauge < s.cost ? '靈力不足' : s.id === 'seal' ? (open(i) ? '' : '選空的點') : sim.board[i] !== 2 - p.id ? '選對手的棋' : s.id === 'push' && to < 0 ? '推不動' : ''
+    if (why) { sim.emit('deny', { id: p.id, i, why }); return }
     p.gauge -= s.cost
     p.skill = -1
     p.stats.skills += 1
-    if (s.id === 'smash') { sim.board[i] = 0; sim.order[i] = 0; if (sim.last === i) sim.last = -1 }
+    if (s.id !== 'seal') {
+      if (to >= 0) { sim.board[to] = sim.board[i]; sim.order[to] = sim.order[i] }
+      sim.board[i] = 0
+      sim.order[i] = 0
+      if (sim.last === i) sim.last = to
+    }
     // 封住的點雙方都不能下；解開時輪到對手先選
-    sim.locks.set(i, { kind: s.id, by: p.id, left: RULES.lockPlies })
+    if (s.id !== 'push') sim.locks.set(i, { kind: s.id, by: p.id, left: RULES.lockPlies })
     sim.undoable = null
     refresh()
-    sim.emit(s.id, { id: p.id, i })
-    sim.hitstop(s.id === 'smash' ? 0.16 : 0.08)
+    sim.emit(s.id, { id: p.id, i, to })
+    sim.hitstop({ seal: 0.08, push: 0.1, smash: 0.16 }[s.id])
+  }
+
+  // 推石的落點：往對手那一側一格。被擋住或會幫對手連成五時不能推
+  function pushTo(p, i) {
+    const c = (i % N) + (p.id ? -1 : 1)
+    const to = i + (p.id ? -1 : 1)
+    if (c < 0 || c >= N || !open(to)) return -1
+    const b = [...sim.board]
+    b[to] = b[i]
+    b[i] = 0
+    return fiveAt(b, to, b[to]) ? -1 : to
   }
 
   function undo(p) {
@@ -171,10 +254,14 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
     sim.round += 1
     sim.first = loser
     sim.undoable = null
-    P.forEach((p) => { p.r = 7; p.c = p.id ? 8 : 6; p.undo = RULES.undo })
+    sim.volley = null
+    P.forEach((p) => { p.slow = 0; p.r = 7; p.c = p.id ? 8 : 6; p.undo = RULES.undo })
     refresh()
+    // 決勝局重新搶先手，其餘由上一局的輸家先下
+    const decider = duel && P.every((p) => p.wins === RULES.wins - 1)
+    sim.emit('round', { n: sim.round, first: loser, decider })
+    if (decider) { openToss(); return }
     gain(sim, P[1 - loser], GAIN.second)
-    sim.emit('round', { n: sim.round, first: loser })
     beginTurn(loser)
   }
 
@@ -209,7 +296,9 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
     if (sim.mode !== 'turn') {
       sim.t += DT
       const past = (t) => sim.t >= t && sim.t - DT < t
-      if (sim.mode === 'settle' && sim.t >= T.settle) endTurn()
+      if (sim.mode === 'toss') updateToss(inputs)
+      else if (sim.mode === 'volley') updateVolley(inputs)
+      else if (sim.mode === 'settle' && sim.t >= T.settle) endTurn()
       else if (sim.mode === 'draw') { if (past(1.6)) sim.emit('clear'); if (sim.t >= 2.4) sim.draws >= RULES.draws ? sim.finish(P[0].wins === P[1].wins ? -1 : P[0].wins > P[1].wins ? 0 : 1) : newRound() }
       else if (sim.mode === 'strike') {
         const w = sim.roundWinner
@@ -236,8 +325,9 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
       p.skill = p.skill + 1 >= SKILLS.length ? -1 : p.skill + 1
       sim.emit('select', { id: p.id, skill: p.skill })
     }
-    if (inp.pick >= 0 && inp.pick < SKILLS.length) { p.skill = p.skill === inp.pick ? -1 : inp.pick; sim.emit('select', { id: p.id, skill: p.skill }) }
-    if (inp.attackPress) p.skill >= 0 ? cast(p) : place(p)
+    if (inp.pick >= 0) { p.skill = p.skill === inp.pick ? -1 : inp.pick; sim.emit('select', { id: p.id, skill: p.skill }) }
+    sim.guard -= DT
+    if (inp.attackPress && sim.guard <= 0) p.skill >= 0 ? cast(p) : place(p)
     if (sim.mode !== 'turn') return
 
     if (wait.undoPress) { undo(q); return }
@@ -252,7 +342,7 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn } = {}) {
         q.stats.skills += 1
         sim.left = Math.max(RULES.rushFloor, sim.left * RULES.rushKeep)
         sim.emit('rush', { id: q.id })
-      } else sim.emit('deny', { id: q.id, i: at(q.r, q.c) })
+      } else sim.emit('deny', { id: q.id, i: at(q.r, q.c), why: q.gauge < RULES.rushCost ? '靈力不足' : '' })
     }
     if (sim.left <= 0) {
       gain(sim, q, GAIN.timeout)

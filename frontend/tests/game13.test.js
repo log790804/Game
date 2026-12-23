@@ -5,7 +5,7 @@ import { createBot } from '../src/games/game13/bot.js'
 import { at, shapesAt } from '../src/games/game13/board.js'
 import { noInput } from '../src/shared/arcade/core.js'
 
-const start = (o) => { const s = createSim({ ready: 0.01, ...o }); run(s, 3); s.events = []; return s }
+const start = (o) => { const s = createSim({ ready: 0.01, duel: false, ...o }); run(s, 3); s.events = []; return s }
 function run(s, n, a = {}, b = {}) { for (let i = 0; i < n; i += 1) s.step([{ ...noInput(), ...(i ? {} : a) }, { ...noInput(), ...(i ? {} : b) }]) }
 // 輪到的人下在 (r, c)，並等到換人
 function put(s, r, c) {
@@ -13,6 +13,8 @@ function put(s, r, c) {
   const inp = { attackPress: true }
   p.id ? run(s, 1, {}, inp) : run(s, 1, inp)
   run(s, 60)
+  while (s.mode === 'volley' || s.mode === 'settle') run(s, 5)
+  if (s.guard > 0) run(s, 40)
 }
 const line = (s, cells) => cells.forEach(([r, c]) => put(s, r, c))
 const types = (s) => s.events.map((e) => e.type)
@@ -82,8 +84,7 @@ test('破石：移除對手棋子並留下坑洞', () => {
   put(s, 7, 7)
   const p = s.players[1]
   p.gauge = 100; p.r = 7; p.c = 7
-  run(s, 1, {}, { powerPress: true })
-  run(s, 1, {}, { powerPress: true })
+  for (let k = 0; k < 3; k += 1) run(s, 1, {}, { powerPress: true })
   run(s, 1, {}, { attackPress: true })
   run(s, 30)
   assert.equal(s.board[at(7, 7)], 0)
@@ -158,4 +159,81 @@ test('電腦會擋四連；兩台電腦能打完整場且結果可重現', () =>
   const a = play()
   assert.equal(a[0], 'over')
   assert.deepEqual(a, play())
+})
+
+test('光彈：抓準時機可以彈開，太早或沒按就縮短下一手的時間', () => {
+  const setup = () => { const s = start(); line(s, [[7, 5], [0, 0], [7, 6], [0, 3]]); s.events = []; const p = s.players[0]; p.r = 7; p.c = 7; run(s, 1, { attackPress: true }); return s }
+  const go = (when, hold = 0) => {
+    const s = setup()
+    const g = s.players[1].gauge
+    assert.equal(s.mode, 'volley')
+    let pressed = false
+    for (let i = 0; i < 400 && s.turn === 0; i += 1) {
+      const v = s.volley
+      const press = !pressed && when(s, v)
+      if (press) pressed = true
+      s.step([{ ...noInput(), attack: s.t < hold }, { ...noInput(), attackPress: press }])
+    }
+    return { s, gained: s.players[1].gauge - g }
+  }
+  const good = go((s, v) => v.at >= 0 && s.t >= v.at + RULES.fly - 0.05)
+  assert.equal(good.gained, RULES.parry)
+  assert.ok(good.s.left > RULES.turn - 0.1)
+  const early = go((s) => s.t > 0.3)
+  assert.ok(types(early.s).includes('early') && types(early.s).includes('hit'))
+  assert.ok(Math.abs(early.s.left - (RULES.turn - RULES.slow[0])) < 0.1)
+  const none = go(() => false)
+  assert.ok(Math.abs(none.s.left - (RULES.turn - RULES.slow[0])) < 0.1)
+  // 按住落子鍵會晚一點放，但有上限
+  const feint = go(() => false, 9)
+  assert.ok(feint.s.time > none.s.time + RULES.feint - 0.05 && feint.s.time < none.s.time + RULES.feint + 0.05)
+  // 剛換人時，慢半拍的按鍵不會變成落子
+  const before = none.s.board.filter(Boolean).length
+  run(none.s, 5, {}, { attackPress: true })
+  assert.equal(none.s.board.filter(Boolean).length, before)
+})
+
+test('搶先手：最接近落點的人先下，另一人得到靈力', () => {
+  for (const [e0, e1, who] of [[0.05, -0.2, 0], [-0.3, 0.1, 1], [null, 0.35, 1]]) {
+    const s = start({ duel: true })
+    assert.equal(s.mode, 'toss')
+    const at = s.toss.at
+    const t = [e0, e1].map((e) => (e === null ? 99 : at + e))
+    const done = [false, false]
+    for (let i = 0; i < 700 && s.mode === 'toss'; i += 1) s.step(t.map((v, k) => { const press = !done[k] && s.t >= v; if (press) done[k] = true; return { ...noInput(), attackPress: press } }))
+    assert.equal(s.mode, 'turn')
+    assert.equal(s.turn, who)
+    assert.ok(s.players[1 - who].gauge > 0 && s.players[who].gauge === 0)
+  }
+})
+
+test('推石：把對手的棋往對手那側推一格，擋住時不能推', () => {
+  const s = start()
+  put(s, 3, 3)
+  put(s, 7, 7)
+  const p = s.players[0]
+  p.gauge = 100; p.r = 7; p.c = 7
+  run(s, 1, { powerPress: true })
+  run(s, 1, { powerPress: true })
+  run(s, 1, { attackPress: true })
+  run(s, 30)
+  assert.equal(s.board[at(7, 7)], 0)
+  assert.equal(s.board[at(7, 8)], 2)
+  assert.equal(s.last, at(7, 8))
+  assert.equal(p.gauge, 30)
+  assert.equal(s.turn, 0)
+  s.board[at(7, 9)] = 1
+  p.gauge = 100; p.r = 7; p.c = 8
+  run(s, 1, { powerPress: true })
+  run(s, 1, { powerPress: true })
+  run(s, 1, { attackPress: true })
+  assert.equal(s.board[at(7, 8)], 2)
+  assert.equal(p.gauge, 100)
+  // 推了會幫對手連成五就不能推
+  s.board.fill(0)
+  for (const c of [8, 9, 10, 11]) s.board[at(5 + c - 8, c)] = 2
+  s.board[at(9, 11)] = 2
+  p.r = 9; p.c = 11
+  run(s, 1, { attackPress: true })
+  assert.equal(s.board[at(9, 11)], 2)
 })
