@@ -8,6 +8,7 @@ import { createBot, createSim, TARGET } from './sim'
 import { createView } from './view'
 import { assetUrl } from '@/utils/assetUrl'
 
+const GOALS = { own: '烏龍球！', fire: '火球破門！', perfect: '反擊破門！', sharp: '會心破門！', bank: '反彈破門！' }
 const READY = ['火球 F+G', '火球 .+/']
 const game = {
   id: 'game07',
@@ -20,16 +21,17 @@ const game = {
   controls: [
     ['left right', '左右移動球桿'],
     ['up down', '上下移動球桿'],
-    ['attack', '衝撞：來球瞬間撞上是完美回擊'],
-    ['power', '按住吸住球，用方向瞄準，放開射門'],
+    ['attack', '衝撞：來球瞬間撞上是完美回擊，往按住的方向打'],
+    ['power', '看準來球按下吸住，按著瞄準，放開射門'],
     ['attack power', '能量滿時同時按：下一擊變火球']
   ],
   tips: [
-    '吸住球最多 1.4 秒，蓄力越久射門越快。',
+    '吸住球後，光圈縮到圓盤邊緣變金色時放開，就是會心射門：球速最快，而且吸不住。',
+    '吸球要看準時機，落空後要等一下才能再吸。',
     '射門時一邊上下移動會踢出弧線球。',
-    '完美回擊一定打出最高球速。對手的火球也能用完美回擊原封不動還回去。',
+    '完美回擊一定打出最高球速。對手的火球也能用完美回擊還回去，每還一次就更快。',
     '在中線用衝撞可以撞開對手，也能搶走對手吸住的球。',
-    '把球打進場中央的道具：三球、巨大球桿或球門護牆。',
+    '把球打進場中央的道具：三球、巨大球桿、球門護牆，或讓對手結冰打滑。',
     '開打 50 秒後進入狂熱時間：每次發兩顆球，球速更快。',
     '紫水晶柱會加速圓盤，可以用來做反彈射門。'
   ],
@@ -37,9 +39,9 @@ const game = {
   createBot,
   createView,
   hud: (sim) => ({
-    clock: sim.rally > 3 ? `${sim.rally} 拍` : sim.frenzy ? '狂熱' : '',
+    clock: sim.rally > 3 ? `${sim.rally} 拍` : Math.max(...sim.score) === TARGET - 1 ? '賽末點' : sim.frenzy ? '狂熱' : '',
     hurry: sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: sim.score[i], gauge: Math.floor(p.gauge), ready: READY[i], note: p.fire ? '火球準備！' : p.wall > 0 ? `護牆 ${p.wall}` : '' }))
+    plates: sim.players.map((p, i) => ({ value: sim.score[i], gauge: Math.floor(p.gauge), ready: READY[i], note: p.fire ? '火球準備！' : p.ice > 0 ? '結冰打滑！' : p.wall > 0 ? `護牆 ${p.wall}` : '' }))
   }),
   result: (sim) => {
     const [a, b] = sim.players.map((p) => p.stats)
@@ -67,16 +69,20 @@ const game = {
       case 'wall': if (e.k > 0.12) { audio.tone({ f: 620 + e.k * 700, to: 420, t: 0.06, type: 'triangle', v: 0.08 + e.k * 0.14 }); audio.hiss({ t: 0.04, v: 0.1 + e.k * 0.2, f: 3400 }) } break
       case 'bumper': s.doubleJump(); break
       case 'dash': s.swing(); break
-      case 'catch': s.grab(); break
-      case 'shot': s.bigSwing(); s.hit(0.3 + e.k * 0.3); break
+      case 'field': audio.hiss({ t: 0.12, v: 0.12, f: 1200 }); break
+      case 'sweet': audio.tone({ f: 1320, to: 1980, t: 0.09, type: 'triangle', v: 0.16 }); break
+      case 'save': s.parry(); s.full(); rumble(e.id, 0.7, 160); slowMo(0.4, 0.25); break
+      case 'matchPoint': for (const [i, f] of [523, 659, 784].entries()) audio.tone({ f, to: f, t: 0.16, type: 'square', v: 0.07, at: i * 0.12 }); break
+      case 'catch': s.grab(); if (e.k > 0.5) rumble(e.id, e.k * 0.5, 100); break
+      case 'shot': s.bigSwing(); s.hit(0.3 + e.k * 0.4); if (e.sweet) { s.clash(); slowMo(0.4, 0.14); rumble(e.id, 0.8, 140) } break
       case 'super': s.superStart(); cutin(e.id, ['烈焰火球', '蒼焰火球'][e.id]); break
       case 'fire': s.beam(); break
       case 'smashed': s.boom(); rumble(e.id, 1, 300); break
       case 'block': s.parry(); break
       case 'item': case 'pickup': s.item(); break
       case 'gaugeFull': s.full(); break
-      case 'goal': s.ko(); if (Math.max(...e.score) < TARGET) say('進球！', sim.serve > 0 ? 'start' : 'small', 1100); // 場上還有球時用小字，不擋視線
-        slowMo(0.35, 0.6); rumble(1 - e.id, 1, 400); break
+      case 'goal': s.ko(); if (Math.max(...e.score) < TARGET) say(GOALS[e.kind] ?? '進球！', sim.serve > 0 ? 'start' : 'small', 1100); // 場上還有球時用小字，不擋視線
+        slowMo(sim.phase === 'over' ? 0.22 : 0.35, sim.phase === 'over' ? 1 : 0.6); rumble(1 - e.id, 1, 400); break
       default:
     }
   }
