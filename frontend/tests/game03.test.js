@@ -139,6 +139,36 @@ test('鐵球沒擋會砸掉樓層，準時揮錘會打回去且更快', () => {
   until(early, has('ballHit'), 3, (i) => [noInput(), i ? noInput() : POWER])
 })
 
+test('備用樓層：每塊只能換一次，放下後才能再換', () => {
+  const sim = ready()
+  const p = sim.players[0]
+  run(sim, 0.4)
+  const swap = press({ jump: true, jumpPress: true })
+  const first = p.kind + p.art
+  const second = p.next.kind + p.next.art
+  assert.ok(has('hold')(run(sim, 0.4, swap)))
+  assert.equal(p.hold.kind + p.hold.art, first)
+  assert.equal(p.kind + p.art, second)
+  assert.ok(!has('hold')(run(sim, 0.4, swap)), '同一塊不能再換')
+  run(sim, 1.5, DROP)
+  assert.ok(has('hold')(run(sim, 0.4, swap)))
+  assert.equal(p.kind + p.art, first)
+})
+
+test('鋼骨擋下一次鐵球，上面的樓層照樣被砸掉', () => {
+  const hit = (power, armor) => {
+    const sim = ready()
+    build(sim, 1, [0, 0, 0, 0, 0])
+    Object.assign(sim.players[1].floors[3], { kind: 'steel', armor })
+    sim.ball = { from: 0, to: 1, t: 0.9, time: 1, power, rally: 0 }
+    const ev = run(sim, 0.4)
+    return [has('block')(ev), sim.players[1].score, sim.players[1].floors[3]?.armor]
+  }
+  assert.deepEqual(hit(1, true), [false, 4, true])
+  assert.deepEqual(hit(3, true), [true, 4, false])
+  assert.deepEqual(hit(3, false), [false, 2, undefined])
+})
+
 test('搶樓：防守方按得比較多才守得住', () => {
   const tug = (a, b) => {
     const sim = ready()

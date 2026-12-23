@@ -14,22 +14,24 @@ export const RULES = {
 }
 const R = RULES
 
-// 樓層種類：w 寬、u 高幾層
-export const KINDS = { normal: { w: 3.2, u: 1 }, wide: { w: 4, u: 1 }, tall: { w: 2.8, u: 2 } }
+// 樓層種類：w 寬、u 高幾層。steel 鋼骨會把樓拉直，並擋下一次鐵球
+export const KINDS = { normal: { w: 3.2, u: 1 }, wide: { w: 4, u: 1 }, tall: { w: 2.8, u: 2 }, steel: { w: 3.2, u: 1 } }
 
 const player = (id) => ({
   id, floors: [], score: 0, gauge: 0, combo: 0,
   // 吊車：tx 台車位置、a 擺角；hang 是吊著的樓層（底部中心）
   tx: 0, tv: 0, a: 0.4, av: 0, hang: { x: 0, y: 0 }, kind: 'normal', art: 0, wait: 0, grow: 1, index: 0,
+  // 備用樓層：每一塊只能換一次
+  hold: null, swapped: false, next: null,
   fall: null, dropWish: 0,
   sway: 0, sv: 0, danger: 0, ratio: 0, joint: -1,
   bat: 0, batRest: 0, superWish: 0,
-  stats: { perfect: 0, best: 0, top: 0, bats: 0, stolen: 0, lost: 0 }
+  stats: { perfect: 0, best: 0, top: 0, bats: 0, blocks: 0, stolen: 0, lost: 0 }
 })
 
 export function createSim({ seed = 1 } = {}) {
   const sim = createCore({ seed, seconds: R.seconds }, {
-    players: [player(0), player(1)], ball: null, tug: null, gold: null, goldAt: [68, 44, 20], sudden: false, suddenLeft: 0, wind: 0, rush: false
+    players: [player(0), player(1)], ball: null, tug: null, gold: null, goldAt: [68, 44, 20], sudden: false, suddenLeft: 0, wind: 0, rush: false, leader: -1, leadAt: 0
   })
   // 兩人拿到的樓層順序完全相同，才公平
   const order = createRandom(seed + 77)
@@ -37,7 +39,7 @@ export function createSim({ seed = 1 } = {}) {
   const kindAt = (i) => {
     while (kinds.length <= i) {
       const r = order()
-      kinds.push(kinds.length < 3 ? 'normal' : r < 0.14 ? 'wide' : r < 0.26 ? 'tall' : 'normal')
+      kinds.push(kinds.length < 3 ? 'normal' : r < 0.13 ? 'wide' : r < 0.25 ? 'tall' : r < 0.34 ? 'steel' : 'normal')
     }
     return kinds[i]
   }
@@ -46,10 +48,20 @@ export function createSim({ seed = 1 } = {}) {
   sim.moving = () => [...sim.players.flatMap((p) => (p.fall ? [p.hang, p.fall] : [p.hang]))]
 
   function load(p) {
-    p.kind = kindAt(p.index)
-    p.art = (p.index + p.id * 3) % 6
+    const at = (i) => ({ kind: kindAt(i), art: (i + p.id * 3) % 6 })
+    Object.assign(p, at(p.index))
     p.index += 1
+    p.next = at(p.index)
     p.grow = 0
+  }
+  // 把手上的樓層收起來，換成先前備用的那塊
+  function swap(p) {
+    if (p.swapped || p.grow < 0.6) { sim.emit('deny', { id: p.id }); return }
+    const mine = { kind: p.kind, art: p.art }
+    if (p.hold) { Object.assign(p, p.hold); p.grow = 0 } else load(p)
+    p.hold = mine
+    p.swapped = true
+    sim.emit('hold', { id: p.id, x: p.hang.x, y: p.hang.y })
   }
 
   // ---- 高樓 ----
@@ -115,8 +127,10 @@ export function createSim({ seed = 1 } = {}) {
   }
 
   function place(p, f) {
+    const mark = Math.floor(p.stats.top / 20)
     p.floors.push(f)
     refresh(p)
+    if (Math.floor(p.stats.top / 20) > mark) sim.emit('mark', { id: p.id, n: Math.floor(p.stats.top / 20) * 20 })
   }
 
   // ---- 落地判定 ----
@@ -144,7 +158,7 @@ export function createSim({ seed = 1 } = {}) {
 
     const grade = abs <= R.perfect ? 'perfect' : abs <= R.great ? 'great' : 'ok'
     const gold = !!sim.gold && b.gold === sim.gold
-    const f = { x: b.x - sway, w: k.w, u: k.u + (gold ? 1 : 0), kind: b.kind, art: b.art, gold }
+    const f = { x: b.x - sway, w: k.w, u: k.u + (gold ? 1 : 0), kind: b.kind, art: b.art, gold, armor: b.kind === 'steel' }
     if (grade === 'perfect') {
       if (!first) f.x = p.floors[p.floors.length - 1].x
       p.combo += 1
@@ -159,6 +173,12 @@ export function createSim({ seed = 1 } = {}) {
     if (grade === 'perfect') straighten(p, 0.8)
     sim.emit('land', { id: p.id, x: b.x, y, off, grade, combo: p.combo, w: f.w, u: f.u, score: p.score, gold })
     gain(sim, p, (grade === 'perfect' ? 7 + Math.min(4, p.combo) * 2 : grade === 'great' ? 5 : 3) * boost)
+    if (f.armor) {
+      straighten(p, 0.4)
+      p.sv *= 0.2
+      p.sway *= 0.4
+      sim.emit('steel', { id: p.id, x: b.x, y })
+    }
     if (gold) {
       sim.gold = null
       sim.emit('gold', { id: p.id, x: b.x, y })
@@ -216,6 +236,7 @@ export function createSim({ seed = 1 } = {}) {
   function control(p, inp) {
     p.wait -= DT
     crane(p, inp)
+    if (inp.jumpPress) swap(p)
     if (inp.attackPress || inp.downPress) p.dropWish = 0.16
     p.dropWish -= DT
     if (p.dropWish > 0 && sim.canDrop(p)) {
@@ -223,6 +244,7 @@ export function createSim({ seed = 1 } = {}) {
       p.fall = { x: p.hang.x, y: p.hang.y, px: p.hang.x, py: p.hang.y, vx: dropV(p), vy: -2.5, kind: p.kind, art: p.art, gold: sim.gold }
       sim.emit('drop', { id: p.id, x: p.hang.x, y: p.hang.y })
       load(p)
+      p.swapped = false
     }
     if (p.fall) {
       const f = p.fall
@@ -291,10 +313,19 @@ export function createSim({ seed = 1 } = {}) {
     sim.ball = null
     const dir = p.id === 1 ? 1 : -1
     sim.hitstop(0.11)
-    sim.emit('ballHit', { id: p.id, power: b.power, rally: b.rally })
-    p.sv += dir * (2.4 + b.power * 0.8)
-    knock(p, b.power, dir, 'ball')
-    gain(sim, p, 8)
+    // 鋼骨以上的樓層照樣被砸掉，砸到鋼骨就擋下來，鋼骨的護盾用掉一次
+    const top = p.floors.length - 1
+    let above = 0
+    while (above <= top && !p.floors[top - above].armor) above += 1
+    const shield = above <= top && above < b.power ? p.floors[top - above] : null
+    if (shield) {
+      shield.armor = false
+      p.stats.blocks += 1
+      sim.emit('block', { id: p.id, power: b.power, y: sim.topY(p) - above * R.H })
+    } else sim.emit('ballHit', { id: p.id, power: b.power, rally: b.rally })
+    p.sv += dir * (2.4 + b.power * 0.8) * (shield ? 0.35 : 1)
+    knock(p, Math.min(b.power, above), dir, 'ball')
+    gain(sim, p, shield ? 14 : 8)
   }
 
   // ---- 偷樓拔河 ----
@@ -376,6 +407,19 @@ export function createSim({ seed = 1 } = {}) {
     sim.wind = Math.sin(sim.time * 0.55) * 2.4 * strong
   }
 
+  // 領先換人時提醒，太頻繁就不報
+  function lead() {
+    const [a, b] = sim.players
+    if (a.score === b.score) return
+    const id = a.score > b.score ? 0 : 1
+    if (id === sim.leader) return
+    if (sim.leader >= 0 && sim.players[id].score >= 6 && sim.time - sim.leadAt > 4) {
+      sim.leadAt = sim.time
+      sim.emit('lead', { id })
+    }
+    sim.leader = id
+  }
+
   sim.idle = () => sim.players.forEach((p) => crane(p, { x: 0 }))
   sim.after = () => sim.players.forEach((p) => { p.sv = damp(p.sv, 2); crane(p, { x: 0 }) })
   const settle = () => {
@@ -406,6 +450,7 @@ export function createSim({ seed = 1 } = {}) {
       sway(sim.players[i])
     }
     if (sim.ball && !sim.tug) flyBall()
+    lead()
   }
 
   sim.players.forEach((p) => { p.a = 0.4; load(p); crane(p, { x: 0 }) })
