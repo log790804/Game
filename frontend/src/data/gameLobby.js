@@ -17,9 +17,9 @@ const games = {
     route: '/game01'
   },
   1: {
-    title: '雙人射擊',
+    title: '空戰射擊',
     subtitle: '已開放遊玩',
-    description: '雙人同場縱向射擊，玩家 1 與玩家 2 可同步作戰，結算時比較分數高低。',
+    description: '兩人各守一片空域，用連環爆炸把敵機變成彗星砸向對手，還能翻滾彈回子彈、派母艦進攻，先贏兩回合獲勝。',
     route: '/game02'
   },
   2: {
