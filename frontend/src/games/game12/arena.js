@@ -175,6 +175,13 @@ export function createArena(kit, stage, fx) {
           if (data[o] - goal < 0.3) data[o] = goal
           moving = true
         }
+        if (goal > data[o] + 0.01) { // 落雪堆高的地，重新鋪上雪面
+          data[o] += (goal - data[o]) * (1 - Math.exp(-18 * dt))
+          if (goal - data[o] < 0.3) data[o] = goal
+          data[o + 1] = 1
+          data[o + 2] = 0
+          moving = true
+        }
         if (data[o + 2] > 0) { data[o + 2] = Math.max(0, data[o + 2] - dt * 0.42); moving = true }
       }
       version = sim.terrainV

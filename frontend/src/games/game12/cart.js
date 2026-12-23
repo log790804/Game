@@ -87,10 +87,11 @@ export function createCart(kit, stage, id) {
       const my = PIVOT + Math.sin(a) * 1.28
       s.tipX = px + mx * c - my * n
       s.tipY = py + mx * n + my * c
-      // 被打飛時留下殘影
-      const fast = Math.hypot(t.vx, t.vy) > 420 && !t.ground
+      // 衝刺或被打飛時留下殘影
+      const dash = t.dashT > 0
+      const fast = dash || (Math.hypot(t.vx, t.vy) > 420 && !t.ground)
       ghost.show(fast)
-      if (fast) { ghost.copy(body); ghost.at(px - t.vx * 0.0009, py + t.vy * 0.0009).flash(tint, 0.8); ghost.u.alpha.value = 0.4 }
+      if (fast) { ghost.copy(body); ghost.at(dash ? px - t.dashDir * 0.75 : px - t.vx * 0.0009, dash ? py : py + t.vy * 0.0009).flash(tint, 0.8); ghost.u.alpha.value = 0.4 }
     }
   }
 }

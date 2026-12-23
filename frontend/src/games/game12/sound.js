@@ -22,5 +22,12 @@ export const SOUND = {
   splash: (a) => { a.hiss({ t: 0.45, v: 0.5, f: 1400, to: 300, q: 0.6 }); a.tone({ f: 420, to: 90, t: 0.25, v: 0.3 }) },
   drill: (a) => a.hiss({ t: 0.4, v: 0.3, f: 420, to: 260, q: 4 }),
   meteor: (a) => a.hiss({ t: 0.5, v: 0.18, f: 3000, to: 500, q: 2 }),
+  crit: (a) => { a.tone({ f: 1760, to: 2637, t: 0.22, type: 'triangle', v: 0.16 }); a.hiss({ t: 0.25, v: 0.3, f: 5200, to: 900 }) },
+  dash: (a) => { a.hiss({ t: 0.2, v: 0.32, f: 700, to: 3200, q: 1.2 }); a.tone({ f: 160, to: 420, t: 0.14, type: 'triangle', v: 0.16 }) },
+  evade: (a) => [988, 1480].forEach((f, i) => a.tone({ f, t: 0.14, type: 'triangle', v: 0.15, at: i * 0.06 })),
+  ring: (a) => [1175, 1568, 2349].forEach((f, i) => a.tone({ f, t: 0.2, type: 'triangle', v: 0.13, at: i * 0.03 })),
+  warn: (a) => [660, 660].forEach((f, i) => a.tone({ f, t: 0.1, type: 'square', v: 0.05, at: i * 0.16 })),
+  geyser: (a) => { a.hiss({ t: 0.8, v: 0.6, f: 500, to: 1800, q: 0.7 }); a.tone({ f: 60, to: 130, t: 0.5, v: 0.6 }) },
+  snow: (a) => { a.hiss({ t: 0.4, v: 0.45, f: 1200, to: 200, type: 'lowpass' }); a.tone({ f: 120, to: 45, t: 0.25, v: 0.5 }) },
   tide: (a) => [220, 277, 220, 277].forEach((f, i) => a.tone({ f, t: 0.28, type: 'sawtooth', v: 0.1, at: i * 0.3 }))
 }

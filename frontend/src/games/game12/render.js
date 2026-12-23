@@ -63,7 +63,8 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
   const charge = [0, 1].map(() => quad(72, 12, 34, { v: { value: 0 } }, `
     void main(){ vec2 q = floor(p + s*.5); if (q.x < 2. || q.y < 2. || q.x > s.x - 3. || q.y > s.y - 3.) { gl_FragColor = vec4(q.x < 1. || q.y < 1. || q.x > s.x - 2. || q.y > s.y - 2. ? vec3(.05,.03,.12) : vec3(1.,.95,.82), 1.); return; }
       float u = (q.x - 2.)/(s.x - 5.); vec3 k = u < .5 ? mix(vec3(.35,.9,.4), vec3(1.,.86,.25), u*2.) : mix(vec3(1.,.86,.25), vec3(1.,.22,.2), u*2. - 1.);
-      vec3 o = u <= v ? (q.y > s.y - 5. ? min(k + .3, 1.) : q.y < 4. ? k*.7 : k) : vec3(.14,.08,.24);
+      bool gold = u > .91; if (gold) k = mix(vec3(1.,.78,.15), vec3(1.), step(0., sin(t*30.))*step(.92, v));
+      vec3 o = u <= v ? (q.y > s.y - 5. ? min(k + .3, 1.) : q.y < 4. ? k*.7 : k) : gold ? vec3(.86,.6,.12) : vec3(.14,.08,.24);
       if (abs(u - v) < .022) o = vec3(1.); if (u > v && (abs(u - .25) < .008 || abs(u - .5) < .008 || abs(u - .75) < .008)) o = vec3(.5,.4,.66); gl_FragColor = vec4(o, 1.); }`))
   const aims = [0, 1].map((i) => Array.from({ length: 12 }, () => colour(quad(7, 7, 33, { r: { value: 2 } }, 'void main(){ vec2 q = floor(p) + .5; float d = length(q); if (d > r + 1.2) discard; gl_FragColor = d > r ? vec4(vec3(.05,.03,.12)*a, a) : vec4((q.y > .6 ? vec3(1.) : c)*a, a); }'), PALE[i])))
   // 落點警示圈
@@ -79,6 +80,17 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
       vec2 h = q/9.; vec2 e = vec2(h.x, h.y*1.1547 + mod(floor(h.x), 2.)*.5); vec2 f = abs(fract(e) - .5); float cell = max(f.x, f.y); float id = hash(floor(e) + floor(t*12.));
       float v = smoothstep(.45, 1., d)*.75 + step(.42, cell)*.35 + step(.86, id)*.3; v *= 1. - k*.55; if (d > .95) v = 1.2; float sw = fract((q.x + q.y)/120. - t*2.2); if (sw < .12) v += .4;
       v = ditherStep(min(v, 1.), 5.); if (v <= .05) discard; vec3 o = d > .95 ? vec3(1.) : mix(c, vec3(1.), v*.45); gl_FragColor = vec4(o*v, v*.35); }`), PALE[i]))
+  // 加速環：立在空中的橢圓光環，砲彈穿過就變會心砲
+  const hoops = [0, 1].map(() => quad(56, 132, 23, { k: { value: 1 } }, `
+    void main(){ vec2 q = floor(p) + .5; float d = length(vec2(q.x*2.7, q.y)); float r = 52.*k; float ang = atan(q.y, q.x*2.7); float e = abs(d - r);
+      if (e < 7.) { bool dash = fract(ang*1.9099 + t*1.6) < .5; vec3 o = e > 5. ? vec3(.05,.03,.12) : e < 1.6 ? vec3(1.,1.,.9) : dash ? vec3(1.,.8,.24) : vec3(.9,.42,.2); gl_FragColor = vec4(o, 1.); return; }
+      if (d < r) { float v = ditherStep(.1 + .28*(d/r)*(.6 + .4*sin(d*.25 - t*9.)), 5.); gl_FragColor = vec4(vec3(1.,.8,.3)*v, v*.2); return; }
+      float v = ditherStep(max(0., .4 - (d - r)/34.), 5.); if (v <= .05) discard; gl_FragColor = vec4(vec3(1.,.62,.2)*v*.7, 0.); }`))
+  // 雪球：預告結束前從天上掉下來
+  const snowballs = Array.from({ length: 4 }, () => quad(72, 72, 40, {}, `
+    void main(){ vec2 q = floor(p) + .5; float n = vnoise(q*.16 + 9.); float r = 29. + n*5.; float d = length(q); if (d > r) discard; if (d > r - 2.) { gl_FragColor = vec4(.1,.14,.36,1.); return; }
+      float l = dot(normalize(vec3(q/r, .6)), normalize(vec3(-.5,.8,.6))) + (vnoise(q*.3) - .5)*.5 + bayer(gl_FragCoord.xy)*.2;
+      vec3 k = l > .72 ? vec3(1.) : l > .4 ? vec3(.8,.92,1.) : l > .08 ? vec3(.5,.7,.95) : vec3(.28,.42,.78); gl_FragColor = vec4(k, 1.); }`))
   const arrows = Array.from({ length: 6 }, () => quad(18, 16, 60, {}, 'void main(){ vec2 q = floor(p) + .5; float w = (7.5 - q.y)*.56; float d = abs(q.x) - w; if (d > 0.) discard; gl_FragColor = vec4(d > -1.6 || q.y < -6. ? vec3(.05,.03,.12) : c, 1.); }'))
   const wind = quad(76, 14, 58, { v: { value: 0 } }, `
     void main(){ float dir = v < 0. ? -1. : 1.; vec2 q = floor(vec2(p.x*dir, p.y)) + .5; float n = floor(q.x/12. + 2.5); if (n < 0. || n > 4.) discard; float x = q.x - (n - 2.)*12.; float d = abs(x + abs(q.y) - 2.);
@@ -181,7 +193,14 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
       case 'fire': {
         const k = e.power / 100
         const big = e.kind === 'mega' ? 1.7 : 1
-        const ramp = e.kind === 'ice' ? FROST : RAMP[e.id]
+        const ramp = e.crit ? 'gold' : e.kind === 'ice' ? FROST : RAMP[e.id]
+        if (e.crit) {
+          label(tx, ty + 2.5, '會心！', '#ffffff', '#ffc83a', 19)
+          fx.star(S.tipX, S.tipY, 2.1, 'white', { n: 8, life: 0.16 })
+          fx.ring(S.tipX, S.tipY, 2, 'gold', { life: 0.32, thick: 5 })
+          fx.sparks(S.tipX, S.tipY, 22, 'gold', { angle: Math.atan2(-e.dy, e.dx), spread: 0.5, speed: 20, life: 0.35, g: 6 })
+          stage.split(1.4)
+        }
         const a = Math.atan2(-e.dy, e.dx)
         const mx = tx + e.dx * 1.3
         const my = ty + PIVOT - e.dy * 1.3
@@ -203,6 +222,11 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
         const ramp = e.kind === 'ice' ? FROST : RAMP[e.by]
         explosion(x, y, r, ramp, { soil: e.soil, big: mega ? 2.6 : e.kind === 'triple' ? 0.5 : 1 })
         stage.shake(mega ? 0.85 : e.kind === 'triple' ? 0.22 : 0.36)
+        if (e.crit) {
+          fx.ring(x, y, r * 2.1, 'gold', { life: 0.42, thick: 6, delay: 0.04 })
+          fx.sparks(x, y, 30, 'gold', { speed: 15, life: 0.55, g: 10 })
+          stage.shake(0.5)
+        }
         if (e.water) splash(x, y, mega ? 1.6 : 1.1)
         if (e.kind === 'ice') {
           for (let i = 0; i < 9; i += 1) { const a = (i / 9) * 2 * PI; fx.bolt(x, y, x + Math.cos(a) * r * 1.3, y + Math.sin(a) * r * 1.1, '#d8fbff', { w: 2, life: 0.2 }) }
@@ -233,7 +257,8 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
           stage.split(1 + e.k * 2.5)
           if (e.dmg >= 20) focus(tx, Math.max(4, cy + 1), 0.24, 0.84)
         }
-        if (e.air) label(x, y + 1.5, '空中追擊！', '#ffffff', '#6fe8ff')
+        if (e.crit && e.direct) label(x, y + 1.5, '會心一擊！', '#ffffff', '#ffc83a', 24)
+        else if (e.air) label(x, y + 1.5, '空中追擊！', '#ffffff', '#6fe8ff')
         else if (e.rally > 1) label(x, y + 1.5, `${e.rally} 次反彈！`)
         break
       }
@@ -248,14 +273,20 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.sparks(tx, ty + 0.6, 12, RAMP[e.id], { from: 1, speed: 6 })
         break
       case 'parry': {
-        const n = Math.min(4, e.n)
+        const n = Math.min(4, e.n) + (e.perfect ? 1 : 0)
+        if (e.perfect) {
+          fx.star(x, y, 3.2, 'gold', { n: 8, life: 0.3, delay: 0.03 })
+          fx.ring(x, y, 4, 'white', { life: 0.45, thick: 4, delay: 0.08 })
+          for (let i = 0; i < 6; i += 1) { const a = (i / 6) * 2 * PI + 0.3; fx.bolt(x, y, x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, '#ffe27a', { life: 0.2 }) }
+          stage.flash(0.25, '#fff3c0')
+        }
         fx.star(x, y, 1.9 + n * 0.25, 'white', { n: 12, life: 0.2 })
         fx.ring(x, y, 2.5 + n * 0.3, 'gold', { life: 0.35, thick: 6 })
         fx.ring(x, y, 1.7, RAMP[e.id], { life: 0.45, thick: 4, delay: 0.05 })
         fx.slash(tx, ty + 0.6, { from: -70, to: 110, r: 1.9, width: 0.7, ramp: RAMP[e.id], facing: t.face, life: 0.24 })
         fx.sparks(x, y, 24 + n * 6, 'gold', { angle: t.face > 0 ? 0.6 : PI - 0.6, spread: 0.8, speed: 16, life: 0.4 })
         fx.glow(x, y, 3, RAMP[e.id], { life: 0.35, light: 1.6 })
-        label(tx, ty + 2.5, e.n > 1 ? `反彈 ×${e.n}` : '反彈！', '#ffffff', '#ffc83a', 20 + n * 3)
+        label(tx, ty + 2.5, (e.perfect ? '完美' : '') + (e.n > 1 ? `反彈 ×${e.n}` : '反彈！'), '#ffffff', '#ffc83a', 20 + n * 3)
         S.cheer = 0.6
         S.sqv += 7
         stage.shake(0.34)
@@ -271,6 +302,41 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
         label(x, y + 1.3, e.crush ? '輾過去！' : '對撞！', '#ffffff', '#ffc83a', 22)
         stage.shake(0.42)
         stage.split(2.5)
+        break
+      case 'dash':
+        fx.dust(tx - e.dir * 0.8, ty, 10, 1.5)
+        fx.sparks(tx - e.dir * 0.9, ty + 0.25, 20, RAMP[e.id], { angle: e.dir > 0 ? PI - 0.25 : 0.25, spread: 0.35, speed: 12, life: 0.35, g: 8 })
+        fx.ring(tx, ty + 0.6, 1.2, RAMP[e.id], { life: 0.22, thick: 3 })
+        carts[e.id].rock(e.dir * 2.2)
+        S.sqv -= 5
+        break
+      case 'evade':
+        label(tx, ty + 2.4, '閃過！', '#ffffff', '#7dffb0', 22)
+        fx.ring(tx, ty + 0.7, 1.8, RAMP[e.id], { life: 0.35, thick: 4 })
+        S.cheer = 0.5
+        break
+      case 'ring':
+        fx.star(x, y, 1.6, 'gold', { n: 10, life: 0.2 })
+        fx.ring(x, y, 2.1, 'gold', { life: 0.35, thick: 5 })
+        fx.sparks(x, y, 24, 'gold', { speed: 13, life: 0.4 })
+        label(x, y + 1.5, '加速！', '#ffffff', '#ffc83a', 20)
+        stage.shake(0.15)
+        break
+      case 'geyser':
+        fx.pillar(x, y - 0.4, 8.5, 2.2, PI / 2, 'fire', 0.6)
+        fx.pillar(x, y - 0.4, 6, 1.1, PI / 2, 'gold', 0.5)
+        fx.ring(x, y, 2.4, 'fire', { life: 0.45, squash: 0.3, thick: 5 })
+        fx.glow(x, y + 1, 3.4, 'fire', { life: 0.6, light: 1.7 })
+        fx.sparks(x, y, 60, 'fire', { angle: PI / 2, spread: 0.28, speed: 19, life: 0.9, g: 20, size: 3 })
+        fx.crack(x, y - 0.05, 3.4, 'fire', 0.8)
+        for (let i = 0; i < 6; i += 1) chunk(x, y + 0.2, R(-4, 4), R(8, 15))
+        stage.shake(0.4)
+        break
+      case 'snow':
+        fx.ring(x, y, 2.2, FROST, { life: 0.4, squash: 0.35, thick: 5 })
+        fx.sparks(x, y, 50, FROST, { angle: PI / 2, spread: 1.1, speed: 11, life: 0.8, g: 14, streak: 0, size: 4 })
+        for (let i = 0; i < 9; i += 1) fx.puff(x + R(-1.1, 1.1), y + R(0, 0.6), R(0.25, 0.5), FROST, { life: R(0.5, 0.9), vx: R(-2, 2), vy: R(0.5, 2) })
+        stage.shake(0.3)
         break
       case 'land':
         S.sqv -= 9 * e.k + 1
@@ -369,7 +435,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
     bar.u.t.value = clock
     const ch = charge[i]
     ch.visible = t.charging
-    if (t.charging) { ch.at(x, y - 0.42); ch.u.v.value = t.power / 100 }
+    if (t.charging) { ch.at(x, y - 0.42); ch.u.v.value = t.power / 100; ch.u.t.value = clock }
 
     const sh = shields[i]
     sh.visible = t.shieldT > 0
@@ -411,10 +477,10 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
       if (s.kind === 'drill') p.u.rot.value = Math.round(ang / (PI / 16)) * (PI / 16)
       const size = s.kind === 'triple' ? 0.8 : 1
       p.u.scale.value.set(size, size)
-      p.edge('#ffe27a', s.rally ? 1 : 0)
-      const ramp = s.kind === 'ice' ? FROST : s.rally > 1 ? 'gold' : TRAIL[s.owner]
+      p.edge('#ffe27a', s.rally || s.crit ? 1 : 0)
+      const ramp = s.crit ? 'gold' : s.kind === 'ice' ? FROST : s.rally > 1 ? 'gold' : TRAIL[s.owner]
       const r = s.r * K
-      stage.light(x, y, PALE[s.owner], 1.6 + r * 4, 0.75)
+      stage.light(x, y, s.crit ? '#ffd45a' : PALE[s.owner], (s.crit ? 2.6 : 1.6) + r * 4, s.crit ? 1.1 : 0.75)
       // 拖尾：沿路徑每 5 像素留一顆，速度快也不會斷
       const o = last.get(s.id) ?? { x, y }
       const d = Math.hypot(x - o.x, y - o.y)
@@ -424,6 +490,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
           const u = i / n
           fx.dot({ x: o.x + (x - o.x) * u + R(-0.4, 0.4) * r, y: o.y + (y - o.y) * u + R(-0.4, 0.4) * r, vx: R(-0.3, 0.3), vy: R(-0.2, 0.5), life: R(0.16, 0.36) * (s.kind === 'mega' ? 1.5 : 1), size: r * 40 * (s.kind === 'mega' ? 1.1 : 1.15) * R(0.45, 1), ramp, glow: 0.3 })
         }
+        if (s.crit && Math.random() < dt * 60) fx.sparks(x, y, 1, 'gold', { speed: 4, life: 0.4, g: 6 })
         if (Math.random() < dt * 12) fx.puff(x, y, r * R(0.5, 0.9), 'dust', { life: 0.5, vy: 0.3 })
         last.set(s.id, { x, y })
       }
@@ -435,7 +502,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
     for (let i = arrow; i < arrows.length; i += 1) arrows[i].visible = false
   }
 
-  function drawMarks(sim) {
+  function drawMarks(sim, dt) {
     let n = 0
     let b = 0
     const put = (x, id, k, big) => {
@@ -452,6 +519,32 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
       if (m && b < beams.length) { colour(beams[b], TINT[q.by]).at(m.position.x, m.position.y + 6.5); beams[b++].u.k.value = k }
     }
     for (const s of sim.shells) if (s.land && s.kind !== 'meteor') put(s.land.x, s.owner, 1 - s.land.t / 1.6, s.kind === 'mega')
+    let ball = 0
+    for (const h of sim.hazards) {
+      const snow = h.kind === 'snow'
+      const gy = wy(Math.min(sim.topAt(h.x), sim.water))
+      if (h.wait > 0) {
+        const k = 1 - h.wait / h.total
+        const m = put(h.x, 0, k, true)
+        if (m) colour(m, snow ? '#d8f4ff' : '#ff8a2a')
+        if (!snow && dt > 0 && Math.random() < dt * (10 + k * 60)) fx.sparks(wx(h.x) + R(-0.5, 0.5), gy, 1, 'fire', { angle: PI / 2, spread: 0.3, speed: 4 + k * 7, g: 12, life: 0.5, size: 3 })
+        if (!snow) stage.light(wx(h.x), gy, '#ff7a2a', 1.5 + k * 2, 0.3 + k * 0.7)
+        if (snow && h.wait < 0.6 && ball < snowballs.length) snowballs[ball++].at(wx(h.x), gy + 0.6 + h.wait * 18)
+      } else if (dt > 0) {
+        fx.sparks(wx(h.x) + R(-0.4, 0.4), gy, 3, 'fire', { angle: PI / 2, spread: 0.12, speed: 18, g: 12, life: 0.6, size: 4 })
+        stage.light(wx(h.x), gy + 1.5, '#ff9a3a', 4, 1.3)
+      }
+    }
+    for (let i = ball; i < snowballs.length; i += 1) snowballs[i].visible = false
+    hoops.forEach((m, i) => {
+      const g = sim.rings[i]
+      m.visible = false
+      if (!g) return
+      m.at(wx(g.x), wy(g.y))
+      m.u.t.value = clock
+      m.u.k.value = Math.min(1, g.t * 4, (g.life - g.t) * 4)
+      stage.light(wx(g.x), wy(g.y), '#ffd45a', 2.4, 0.6)
+    })
     for (let i = n; i < rings.length; i += 1) rings[i].visible = false
     for (let i = b; i < beams.length; i += 1) beams[i].visible = false
   }
@@ -495,7 +588,7 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
     arena.update(sim, dt, clock, dark)
     sim.tanks.forEach((t, i) => drawTank(t, sim, i, dt, alpha))
     drawShells(sim, dt, alpha)
-    drawMarks(sim)
+    drawMarks(sim, dt)
     drawCrate(sim, dt)
     for (const d of debris) {
       if (d.life <= 0) continue

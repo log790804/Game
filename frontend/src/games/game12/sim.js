@@ -16,7 +16,10 @@ export const RULES = {
   angleMin: 8, angleMax: 86,
   chargeRate: 120, minSpeed: 330, speedPerPower: 8.5,
   reload: 0.55, shield: 0.3, shieldCd: 1.5, shieldR: 74,
-  tankR: 42, tankH: 34
+  tankR: 42, tankH: 34,
+  crit: 92, // 蓄力到這個值以上放開就是會心砲
+  perfect: 0.1, // 開盾後這段時間內接到就是完美反彈
+  dashTap: 0.26, dashTime: 0.18, dashSpeed: 980, dashCd: 1.6
 }
 
 export const AMMO = {
@@ -35,7 +38,7 @@ export const STAGES = [
   { name: '斷崖谷', top: (d) => (d < 96 ? 900 : 640 - 60 * Math.cos((d - 96) / 150) + 24 * Math.sin(d / 40)) }
 ]
 
-export const freshStats = () => ({ shots: 0, hits: 0, dealt: 0, parries: 0, clashes: 0, crates: 0, supers: 0, rally: 0 })
+export const freshStats = () => ({ shots: 0, hits: 0, dealt: 0, parries: 0, clashes: 0, crates: 0, supers: 0, rally: 0, crits: 0, evades: 0 })
 
 function makeTank(id, old) {
   return {
@@ -45,7 +48,8 @@ function makeTank(id, old) {
     angle: 50, aimHold: 0, moving: 0,
     charging: false, power: 0, chargeDir: 1, reload: 0,
     shieldT: 0, shieldCd: 0, frozen: 0, wet: 0, ko: false,
-    ammo: null
+    ammo: null,
+    dashT: 0, dashCd: 0, dashDir: 0, dashFrom: 0, evade: 0, tapDir: 0, tapT: 0, held: 0
   }
 }
 
@@ -66,6 +70,7 @@ export function createSim({ seed = 1, stage = null } = {}) {
     phase: 'ready', t: 0, fightT: 0, round: 0, wins: [0, 0], roundWinner: -1, winner: -1,
     stage: 0, tanks: [], shells: [], marks: [], crate: null, crateAt: 6,
     wind: 0, windTo: 0, windAt: 9, water: RULES.water, tide: false,
+    hazards: [], hazardAt: 12, rings: [],
     freeze: 0, top, terrainV: 0, events: [],
     topAt, predict, step
   }
@@ -89,6 +94,9 @@ export function createSim({ seed = 1, stage = null } = {}) {
     sim.marks = []
     sim.crate = null
     sim.crateAt = 5
+    sim.hazards = []
+    sim.hazardAt = 11
+    sim.rings = []
     sim.wind = 0
     sim.windTo = 0
     sim.windAt = 8
@@ -116,6 +124,23 @@ export function createSim({ seed = 1, stage = null } = {}) {
       removed += cut
     }
     if (removed > 0) sim.terrainV += 1
+  }
+
+  // 落雪堆出一座小丘，補回被炸掉的地
+  function heap(cx, r, h) {
+    for (let i = Math.max(0, Math.ceil((cx - r) / COL)); i <= Math.min(COLS - 1, Math.floor((cx + r) / COL)); i += 1) {
+      const k = Math.cos(((i * COL - cx) / r) * (Math.PI / 2)) ** 2
+      const goal = Math.max(430, Math.min(top[i], 880) - h * k)
+      if (goal < top[i]) top[i] = goal
+    }
+    sim.terrainV += 1
+  }
+
+  // 會心：威力提高，還能撞碎普通砲彈
+  function sharpen(s) {
+    if (s.crit) return
+    s.crit = true
+    s.scale *= s.kind === 'normal' ? 1.35 : 1.2
   }
 
   const isMine = (kind) => kind !== 'meteor'
@@ -148,19 +173,22 @@ export function createSim({ seed = 1, stage = null } = {}) {
 
   function fire(t) {
     const kind = t.ammo?.kind ?? 'normal'
+    const crit = t.power >= RULES.crit
     const v = speedOf(t.power) * (kind === 'mega' ? 0.95 : 1)
     const m = muzzle(t)
     const spread = kind === 'triple' ? [-6, 0, 6] : [0]
     for (const d of spread) {
       const a = (clamp(t.angle + d, 3, 89) * Math.PI) / 180
-      addShell(t.id, kind, m.x, m.y, Math.cos(a) * v * t.face, -Math.sin(a) * v)
+      const s = addShell(t.id, kind, m.x, m.y, Math.cos(a) * v * t.face, -Math.sin(a) * v)
+      if (crit) sharpen(s)
     }
     if (t.ammo && --t.ammo.n <= 0) t.ammo = null
     t.stats.shots += 1
+    if (crit) t.stats.crits += 1
     t.reload = RULES.reload
     t.charging = false
     if (t.ground) t.vx -= t.face * (kind === 'mega' ? 210 : 60 + t.power * 0.5)
-    emit('fire', { id: t.id, kind, x: m.x, y: m.y, dx: m.dx, dy: m.dy, power: t.power })
+    emit('fire', { id: t.id, kind, x: m.x, y: m.y, dx: m.dx, dy: m.dy, power: t.power, crit })
     t.power = 0
   }
 
@@ -170,7 +198,7 @@ export function createSim({ seed = 1, stage = null } = {}) {
     if (before < 100 && t.gauge >= 100) emit('gaugeFull', { id: t.id })
   }
 
-  function hurt(t, dmg, { by, x, y, direct = false, kind = 'normal', rally = 0 }) {
+  function hurt(t, dmg, { by, x, y, direct = false, kind = 'normal', rally = 0, crit = false }) {
     if (!fighting() || t.ko || dmg <= 0) return
     const air = !t.ground && direct
     const n = Math.max(1, Math.round(dmg * (air ? 1.3 : 1)))
@@ -187,27 +215,36 @@ export function createSim({ seed = 1, stage = null } = {}) {
       t.frozen = Math.max(t.frozen, AMMO[kind].freeze * (direct ? 1 : 0.6))
       emit('frozen', { id: t.id })
     }
-    emit('hurt', { id: t.id, by, dmg: n, x, y, direct, air, kind, rally, k: clamp(n / 34, 0.15, 1) })
+    emit('hurt', { id: t.id, by, dmg: n, x, y, direct, air, kind, rally, crit, k: clamp(n / 34, 0.15, 1) })
     if (direct) sim.freeze = Math.max(sim.freeze, 0.05 + Math.min(0.08, n * 0.0022))
   }
 
   function explode(s, x, y, victim = null, inAir = false) {
     const a = AMMO[s.kind]
-    const blast = a.blast * (1 + s.rally * 0.08)
+    const blast = a.blast * (1 + s.rally * 0.08) * (s.crit ? 1.12 : 1)
     s.dead = true
-    emit('boom', { kind: s.kind, x, y, r: blast, by: s.owner, air: inAir || !!victim, soil: !victim && !inAir && y < sim.water - 4, water: !victim && !inAir && y >= sim.water - 4 })
-    if (y < sim.water + 10) dig(x, y + (victim ? 46 : 0), a.dig)
+    emit('boom', { kind: s.kind, crit: !!s.crit, x, y, r: blast, by: s.owner, air: inAir || !!victim, soil: !victim && !inAir && y < sim.water - 4, water: !victim && !inAir && y >= sim.water - 4 })
+    if (y < sim.water + 10) dig(x, y + (victim ? 46 : 0), a.dig * (s.crit ? 1.12 : 1))
     for (const t of sim.tanks) {
       const dx = t.x - x
       const dy = t.y - RULES.tankH - y
       const d = Math.hypot(dx, dy)
       const direct = t === victim
       const k = direct ? 1 : clamp(1 - (d - RULES.tankR) / (blast - 20), 0, 1)
-      if (k <= 0) continue
+      if (k <= 0) {
+        // 衝刺離開原本會被炸到的位置，算閃過
+        if (t.evade > 0 && t.id !== s.owner && Math.hypot(t.dashFrom - x, dy) < blast + 20) {
+          t.evade = 0
+          t.stats.evades += 1
+          gain(t, 9)
+          emit('evade', { id: t.id })
+        }
+        continue
+      }
       if (t.shieldT > 0) { emit('block', { id: t.id }); continue }
       const own = t.id === s.owner
       const base = direct ? a.direct : a.splash * (0.35 + 0.65 * k)
-      hurt(t, base * s.scale * (own ? 0.4 : 1), { by: s.owner, x: t.x, y: t.y - 60, direct, kind: s.kind, rally: s.rally })
+      hurt(t, base * s.scale * (own ? 0.4 : 1), { by: s.owner, x: t.x, y: t.y - 60, direct, kind: s.kind, rally: s.rally, crit: !!s.crit })
       const push = (direct ? 330 : 250 * k) * (s.kind === 'mega' ? 1.7 : s.kind === 'meteor' ? 0.7 : 1) * (own ? 0.7 : 1)
       const ux = direct ? Math.sign(s.vx) * 0.75 : dx / (d || 1)
       t.vx += ux * push
@@ -220,13 +257,14 @@ export function createSim({ seed = 1, stage = null } = {}) {
   function reflect(s, t) {
     const foe = sim.tanks[1 - t.id]
     const n = s.rally + 1
+    const perfect = t.shieldT > RULES.shield - RULES.perfect
     const tx = foe.x
     const ty = foe.y - RULES.tankH
     const x = t.x + t.face * 50
     const y = t.y - 62
     let vx = 0
     let vy = 0
-    for (let T = Math.max(0.75, 1.35 - n * 0.12); T <= 2.2; T += 0.1) {
+    for (let T = Math.max(perfect ? 0.6 : 0.75, (perfect ? 1.05 : 1.35) - n * 0.12); T <= 2.2; T += 0.1) {
       vx = (tx - x) / T - (sim.wind * T) / 2
       vy = (ty - y) / T - (RULES.gravity * T) / 2
       let clear = true
@@ -238,15 +276,15 @@ export function createSim({ seed = 1, stage = null } = {}) {
       if (clear) break
     }
     const kind = s.kind === 'meteor' ? 'normal' : s.kind
-    Object.assign(s, { owner: t.id, kind, x, y, vx, vy, rally: n, scale: s.scale * 1.2, age: 0, pierce: 0, r: AMMO[kind].r, digging: false })
+    Object.assign(s, { owner: t.id, kind, x, y, vx, vy, rally: n, scale: s.scale * (perfect ? 1.4 : 1.2), age: 0, pierce: 0, r: AMMO[kind].r, digging: false })
     s.land = predict(s)
     t.stats.parries += 1
     t.stats.rally = Math.max(t.stats.rally, n)
     foe.stats.rally = Math.max(foe.stats.rally, n)
     t.shieldCd = 0.12
-    gain(t, 7)
-    sim.freeze = Math.max(sim.freeze, 0.09)
-    emit('parry', { id: t.id, x, y, n })
+    gain(t, perfect ? 15 : 7)
+    sim.freeze = Math.max(sim.freeze, perfect ? 0.13 : 0.09)
+    emit('parry', { id: t.id, x, y, n, perfect })
   }
 
   function startSuper(t) {
@@ -275,6 +313,10 @@ export function createSim({ seed = 1, stage = null } = {}) {
     t.shieldCd = Math.max(0, t.shieldCd - dt)
     t.shieldT = Math.max(0, t.shieldT - dt)
     t.wet = Math.max(0, t.wet - dt)
+    t.dashCd = Math.max(0, t.dashCd - dt)
+    t.dashT = Math.max(0, t.dashT - dt)
+    t.evade = Math.max(0, t.evade - dt)
+    t.tapT = Math.max(0, t.tapT - dt)
     if (t.frozen > 0) {
       t.frozen -= dt
       if (t.frozen <= 0) { t.frozen = 0; emit('thaw', { id: t.id }) }
@@ -282,6 +324,18 @@ export function createSim({ seed = 1, stage = null } = {}) {
     const can = fighting() && !t.ko
     const x = can && !t.frozen ? clamp(inp.x, -1, 1) : 0
     t.moving = x
+
+    // 同方向連點兩下衝刺，蓄力中也能用
+    const side = Math.abs(inp.x) > 0.5 ? Math.sign(inp.x) : 0
+    let dash = 0
+    if (side && side !== t.held) {
+      if (t.tapT > 0 && t.tapDir === side) { dash = side; t.tapT = 0 } else { t.tapDir = side; t.tapT = RULES.dashTap }
+    }
+    t.held = side
+    if (dash && x && t.ground && t.dashCd <= 0) {
+      Object.assign(t, { dashT: RULES.dashTime, dashCd: RULES.dashCd, dashDir: dash, dashFrom: t.x, evade: 0.5 })
+      emit('dash', { id: t.id, dir: dash, x: t.x, y: t.y })
+    }
 
     if (can) {
       const both = (inp.firePress && inp.shield) || (inp.shieldPress && inp.fire) || (inp.firePress && inp.shieldPress)
@@ -320,7 +374,8 @@ export function createSim({ seed = 1, stage = null } = {}) {
     }
 
     // 移動
-    const drive = x * RULES.move * (t.charging ? 0.6 : 1)
+    const dashing = t.dashT > 0 && !t.frozen && can
+    const drive = dashing ? t.dashDir * RULES.dashSpeed : x * RULES.move * (t.charging ? 0.6 : 1)
     if (t.ground) {
       const rise = (topAt(t.x) - topAt(t.x + Math.sign(drive || 1) * 14)) / 14
       const climb = drive ? clamp(1 - rise * 0.45, 0.3, 1.15) : 1
@@ -328,7 +383,7 @@ export function createSim({ seed = 1, stage = null } = {}) {
       t.x += (drive * climb + t.vx) * dt
     } else {
       if (!t.tossed) t.vx *= Math.exp(-0.9 * dt)
-      t.x += (t.vx + (t.tossed ? 0 : drive * 0.5)) * dt
+      t.x += (t.vx + (t.tossed ? 0 : drive * (dashing ? 0.8 : 0.5))) * dt
     }
     const lo = t.id === 0 ? 46 : CENTER + RULES.gap
     const hi = t.id === 0 ? CENTER - RULES.gap : W - 46
@@ -384,6 +439,13 @@ export function createSim({ seed = 1, stage = null } = {}) {
     const c = sim.crate
     if (c && s.kind !== 'meteor' && Math.hypot(s.x - c.x, s.y - c.y) < 46 + s.r) claimCrate(s)
 
+    for (const g of sim.rings) {
+      if (s.crit || s.kind === 'meteor' || Math.abs(s.x - g.x) > 16 + Math.abs(s.vx) * dt || Math.abs(s.y - g.y) > 58) continue
+      sharpen(s)
+      gain(sim.tanks[s.owner], 4)
+      emit('ring', { id: s.owner, x: g.x, y: g.y })
+    }
+
     for (const t of sim.tanks) {
       if (t.ko || (t.id === s.owner && s.age < 0.35)) continue
       const d = Math.hypot(s.x - t.x, s.y - (t.y - RULES.tankH))
@@ -424,8 +486,9 @@ export function createSim({ seed = 1, stage = null } = {}) {
         if (Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 8) continue
         const x = (a.x + b.x) / 2
         const y = (a.y + b.y) / 2
-        // 巨無霸會直接輾過其他砲彈
-        const big = a.kind === 'mega' && b.kind !== 'mega' ? a : b.kind === 'mega' && a.kind !== 'mega' ? b : null
+        // 巨無霸輾過會心砲，會心砲撞碎普通砲彈
+        const rank = (s) => (s.kind === 'mega' ? 2 : s.crit ? 1 : 0)
+        const big = rank(a) > rank(b) ? a : rank(b) > rank(a) ? b : null
         if (big) (big === a ? b : a).dead = true
         else { a.dead = true; b.dead = true }
         for (const t of sim.tanks) { t.stats.clashes += 1; gain(t, 2) }
@@ -435,7 +498,55 @@ export function createSim({ seed = 1, stage = null } = {}) {
     }
   }
 
+  // 場地機關：兩邊位置對稱，先預告再發生
+  function startHazard() {
+    const first = sim.fightT < 13
+    sim.hazardAt = sim.fightT + 13 + rng() * 3
+    if (sim.stage === 0) {
+      sim.rings = [-1, 1].map((k) => ({ x: CENTER + k * 235, y: 300, t: 0, life: 9 }))
+      emit('hazard', { kind: 'ring', first })
+      return
+    }
+    const kind = sim.stage === 1 ? 'snow' : 'geyser'
+    const aim = Math.abs(sim.tanks[rng() < 0.5 ? 0 : 1].x - CENTER)
+    for (let i = 0; i < 2; i += 1) {
+      const d = clamp(i ? aim + (rng() < 0.5 ? -1 : 1) * (150 + rng() * 120) : aim + (rng() - 0.5) * 70, 130, 730)
+      const wait = 1.5 + i * 0.7
+      for (const k of [-1, 1]) sim.hazards.push({ kind, x: CENTER + k * d, wait, total: wait, live: 0 })
+    }
+    emit('hazard', { kind, first })
+  }
+
+  function stepHazards(dt) {
+    if (sim.fightT > sim.hazardAt) startHazard()
+    for (const g of sim.rings) { g.t += dt; g.y = 300 + Math.sin(g.t * 1.3) * 120 }
+    sim.rings = sim.rings.filter((g) => g.t < g.life)
+    for (const h of sim.hazards) {
+      if (h.wait > 0) {
+        h.wait -= dt
+        if (h.wait > 0) continue
+        const y = Math.min(topAt(h.x), sim.water)
+        h.live = h.kind === 'geyser' ? 0.55 : 0
+        emit(h.kind, { x: h.x, y })
+        for (const t of sim.tanks) {
+          const dx = t.x - h.x
+          if (t.ko || Math.abs(dx) > 74 || t.y < y - 230) continue
+          if (t.shieldT > 0) { emit('block', { id: t.id }); continue }
+          hurt(t, h.kind === 'geyser' ? 12 : 9, { by: -1, x: t.x, y: t.y - 60, kind: h.kind })
+          t.vx += Math.sign(dx || t.face) * 90
+          t.vy = Math.min(t.vy, h.kind === 'geyser' ? -760 : -240)
+          t.ground = false
+        }
+        if (h.kind === 'snow') heap(h.x, 96, 64)
+      } else h.live -= dt
+      // 岩漿柱會把經過的砲彈往上頂
+      if (h.live > 0) for (const s of sim.shells) if (s.kind !== 'meteor' && Math.abs(s.x - h.x) < 46) s.vy -= 2600 * dt
+    }
+    sim.hazards = sim.hazards.filter((h) => h.wait > 0 || h.live > 0)
+  }
+
   function stepWorld(dt) {
+    stepHazards(dt)
     // 風
     if (sim.fightT > sim.windAt) {
       sim.windAt = sim.fightT + 9 + rng() * 3
@@ -529,6 +640,8 @@ export function createSim({ seed = 1, stage = null } = {}) {
     sim.roundWinner = a.hp <= 0 && b.hp <= 0 ? -1 : b.hp <= 0 ? 0 : 1
     if (sim.roundWinner >= 0) sim.wins[sim.roundWinner] += 1
     sim.marks = []
+    sim.hazards = []
+    sim.rings = []
     for (const t of sim.tanks) {
       t.charging = false
       if (t.hp <= 0) { t.ko = true; t.vy = -560; t.ground = false; t.frozen = 0; emit('ko', { id: t.id, x: t.x, y: t.y - 30 }) }
