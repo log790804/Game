@@ -41,7 +41,27 @@ export function createTiles() {
     return c
   }
   const make = (n) => Object.fromEntries(Object.keys(COLORS).map((t) => [t, block(t, n)]))
+  // 硬邊像素字，畫一次後重複使用
+  const words = new Map()
+  const word = (str, size, color) => {
+    const key = `${str}|${size}|${color}`
+    if (words.has(key)) return words.get(key)
+    const [c, x] = sheet(size * str.length + 6, size + 6)
+    const font = `900 ${size}px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif`
+    x.font = font
+    c.width = Math.ceil(x.measureText(str).width) + 4
+    x.font = font
+    x.textBaseline = 'middle'
+    x.fillStyle = color
+    x.fillText(str, 2, c.height / 2 + 1)
+    const img = x.getImageData(0, 0, c.width, c.height)
+    for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0
+    x.putImageData(img, 0, 0)
+    words.set(key, c)
+    return c
+  }
   return {
+    word,
     big: make(CELL), small: make(9),
     icon(x, name, px, py, s, color) { x.fillStyle = '#120a24'; dots(x, ICONS[name], px + s, py + s, s); x.fillStyle = color; dots(x, ICONS[name], px, py, s) },
     number(x, n, cx, py, s, color) {
