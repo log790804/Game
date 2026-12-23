@@ -36,6 +36,18 @@ def small(out):
     im=np.zeros((62,48,4)); im[...,:3]=1
     for y in range(5,54): im[y,6:9,3]=1; im[y,11,3]=y%2 if y<40 else 0
     im[4:16,38:40,3]=1; save('glare',im)
+    # 點單木牌與進度燈
+    W,H=78,54; im=np.zeros((H+22,W,4)); bay=np.tile(B4,(H//4+1,W//4+1))[:H,:W]; r=np.random.default_rng(7); g=np.cumsum(r.normal(0,.5,H)); g=(g-g.min())/(np.ptp(g)+.01)
+    ramp=np.array([hexa(h) for h in ('#4a2a44','#6a3e4e','#8a5658','#a87068')]); q=np.clip(np.round(1.3+g[:,None]*1.1+bay*1.1+np.sin(np.arange(W)*.16+np.arange(H)[:,None]*.05)*.3),0,3).astype(int); b=im[22:]; b[...,:3]=ramp[q]; b[...,3]=1
+    b[[0,-1]]=b[:,[0,-1]]=[*hexa('#120a24'),1]; b[1,1:-1,:3]=hexa('#e0a884'); b[-2,1:-1,:3]=hexa('#3a1e3a'); b[1:-1,1,:3]=hexa('#c08a74'); b[1:-1,-2,:3]=hexa('#3a1e3a')
+    for x,y in ((0,0),(0,-1),(-1,0),(-1,-1)): b[y,x,3]=0
+    b[5:35,24:54,:3]=hexa('#2a1a44'); b[6:34,25:53,:3]=hexa('#3c2a62'); b[6,25:53,:3]=hexa('#241438')
+    for x in (12,W-13):
+        for y in range(23): im[y,x-1:x+2,:3]=hexa('#120a24'); im[y,x-1:x+2,3]=1; im[y,x,:3]=hexa('#d0a884' if y%4<2 else '#a87a68')
+        im[24:27,x-1:x+2,:3]=hexa('#ffc44a')
+    save('sign',im)
+    for n,c,k in (('pip0','#2a1a44','#4a3866'),('pip1','#ff4a4a','#ffd0b0'),('pip2','#3a9cff','#d0f4ff')):
+        p=np.zeros((8,8,4)); d=ellipse(8,8); p[d<=1.05]=[*hexa('#120a24'),1]; p[d<.8]=[*hexa(c),1]; p[2:4,2:4]=[*hexa(k),1]; save(n,p)
     # 護盾泡泡：雙層抖色圓框
     S=104; Y,X=np.mgrid[0:S,0:S]; d=np.hypot(X-S/2+.5,Y-S/2+.5); im=np.zeros((S,S,4)); a=(d<50)&(d>47.4); b=(d<=47.4)&(d>42)&((X+Y)%2==0); c=(d<=42)&(d>34)&(X%4==0)&(Y%4==0); im[a,:3]=hexa('#fff0b0'); im[b,:3]=hexa('#ffc84a'); im[c,:3]=hexa('#ffb02a'); im[...,3]=a|b|c
     g=(np.abs(d-39)<1.6)&(X<S/2-8)&(Y<S/2-12); im[g]=[1,1,1,1]; save('bubble',im)

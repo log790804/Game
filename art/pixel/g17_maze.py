@@ -1,7 +1,7 @@
 """迷宮競速（game17）的俯視素材。需要的環境與 README.md 相同。
 python g17_maze.py env <名稱,…> <out 資料夾> [0/4]           場景與道具
 python g17_maze.py hero <0|1> <out 資料夾> [0/4] [動作_格,…]  角色
-python g17_maze.py pack <out 資料夾> <輸出資料夾>             場景與道具打包
+python g17_maze.py pack <out 資料夾> <輸出資料夾> [圖集名稱]  場景與道具打包（道具 boot、wisp、swap 另外打包成 items）
 python g17_maze.py sheet <角色 out> <輸出前綴> <0|1>          角色圖集打包
 鏡頭俯角：場景 52 度（地面拉長，讓 1 公尺仍是 40×40 像素），角色 34 度。"""
 import sys,os,glob,json,re; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +14,8 @@ HGT=.8
 SZ=dict(board=(1000,600,52),south=(940,80,52),postA=(48,80,52),postB=(48,80,52),
   **{k+v:(64,96,52) for k in 'hv' for v in ('A','B','C','X','1','2')},
   goal1=(80,130,52),goal2=(80,130,52),ringp=(64,64,52),**{f'key_{i:02d}':(44,60,20) for i in range(8)},**{f'gem_{i:02d}':(24,28,20) for i in range(6)},
-  **{f'mask_{i:02d}':(76,84,20) for i in range(4)})
+  **{f'mask_{i:02d}':(76,84,20) for i in range(4)},
+  **{f'{n}_{i:02d}':(60,64,20) for n in('boot','wisp0','wisp1','wisp2','swap') for i in range(6)})
 if len(sys.argv)>1 and sys.argv[1] in('env','hero'):
     from env import *
     from kit import R
@@ -137,11 +138,33 @@ if len(sys.argv)>1 and sys.argv[1] in('env','hero'):
             tube([V((s*.5,0,.35)),V((s*.8,0,.5)),V((s*.92,-.05,.8)),V((s*.78,-.1,1.02))],lambda t:.13*(1-t)+.01,go); block((s*.62,0,-.1),(.2,.3,.4),st,bev=.05)
         jaw=.0 if i%2==0 else .1; block((0,-.28,-.56-jaw),(.56,.26,.2),st,bev=.05); obj('m',[(-.25,-.38,-.36),(.25,-.38,-.36),(.2,-.38,-.46-jaw),(-.2,-.38,-.46-jaw)],[(0,1,2,3)],ey,smooth=False)
         lathe([(.1,0),(.14,.06),(.005,.26)],emi('mgem1','#6a6aa0',.8) if daze else emi('mgem','#ff3a6a',4),T3(0,-.36,.46),n=4,smooth=False)
+    # ---- 道具：疾風靴、追蹤靈火（0 為地上的、1 與 2 為兩位玩家放出的）、換位鏡 ----
+    def boot(i):
+        a=math.sin(i/6*math.tau); g=mat('bt','#25b872',rough=.45,emit='#0d7a48',es=.25,coat=.6); go=gold(); so=mat('bs','#5a3426',rough=.8); wm=mat('bw','#fff6e0',rough=.5,emit='#ffe9b0',es=.35)
+        block((.08,0,-.46),(.74,.34,.1),so,bev=.03,jit=0); block((-.2,0,-.52),(.18,.34,.1),so,bev=.02,jit=0)
+        limb((-.17,0,-.3),(.36,0,-.33),[(0,.17),(.4,.2),(.8,.18),(1,.1)],g,sub=1); limb((-.16,0,-.36),(-.18,0,.24),[(0,.22),(.5,.22),(1,.25)],g,sub=1)
+        lathe([(.25,0),(.29,.03),(.29,.12),(.25,.15)],go,T3(-.18,0,.18),n=14); lathe([(.06,-.06),(.09,0),(.06,.06)],emi('bg','#7affc8',3),T3(-.02,-.17,-.16)@Matrix.Rotation(math.pi/2,4,'X'),n=8)
+        for k in range(3):
+            t=.75+k*.42+a*.28; L=.74-.14*k; q=V((-.1,-.26,.02-.1*k)); limb(q,q+V((-math.cos(t-.55)*L,-.05,math.sin(t-.55)*L+.05)),[(0,.07),(.45,.12),(1,.02)],wm,sy=.5)
+    def wisp(i,v):
+        a=i/6*math.tau; c,e,h=[('#b45cff','#8a2aff','#f3dcff'),('#ff6a3a','#ff3414','#ffe9a0'),('#4ab4ff','#1a74ff','#e4fbff')][v]
+        m=mat(f'ws{v}',c,rough=.3,emit=e,es=1.3); hm=emi(f'wh{v}',h,1.6); ink=mat('wk','#180a26',rough=.4)
+        ball((0,0,-.2),.29,m)
+        for x,l,o in((0,.74,0),(-.17,.5,1.7),(.17,.52,3.4)):
+            w=math.sin(a+o)*.09; tube([V((x,0,-.14)),V((x*1.15+w*.4,0,.05)),V((x*.95-w,0,-.14+l*.65)),V((x*.6+w*1.6,0,-.14+l))],lambda t:.2*(1-t)**.8+.006,m)
+        ball((0,-.13,-.26),.2,hm)
+        for x in(-1,1): limb((x*.095,-.33,-.27),(x*.095,-.33,-.17),[(0,.035),(.5,.05),(1,.035)],ink)
+    def swapper(i):
+        M=Matrix.Rotation(-i/6*math.pi,4,'Y'); put=lambda o:(bpy.context.view_layer.update(),setattr(o,'matrix_world',M@o.matrix_world))
+        for s,c,e in((0,'#ff5a8a','#ff2a5a'),(1,'#4ad4ff','#1a9aff')):
+            m=mat(f'sw{s}',c,rough=.3,emit=e,es=.5,coat=.6); P_=lambda q,r=.4:V((math.cos(q)*r,0,math.sin(q)*r)); b=s*math.pi
+            put(tube([P_(b+t) for t in np.linspace(.15,2.05,14)],.075,m)); q=P_(b+2.0); d=(P_(b+2.5)-q).normalized(); F,_=frame(q,q+d); put(lathe([(.005,0),(.19,.005),(.005,.32)],m,F,n=10,smooth=False))
+        put(ball((0,0,0),.15,emi('swc','#fff0b0',2.2)))
     def env_main(n,out):
         W_,H_,pitch=SZ[n]; reset(); sc=bpy.context.scene; sc.world=bpy.data.worlds.new('w'); sc.world.use_nodes=True; b=sc.world.node_tree.nodes['Background']; b.inputs[0].default_value=(.24,.21,.5,1); b.inputs[1].default_value=.85
         light('SUN',(-5,-3,9),'#fff0e0',2.6,.12,target=(0,0,0)); light('SUN',(8,6,6),'#6fb8ff',1.1,.1,target=(0,0,0)); light('SUN',(-6,8,5),'#ff9fd0',.9,.1,target=(0,0,0))
         base=re.sub(r'_\d+$','',n); i=int(n[-2:]) if '_' in n else 0
-        dict(board=board,south=south,ringp=ringp,key=lambda:key(i),gem=lambda:gem(i),mask=lambda:mask(i),postA=lambda:post('A'),postB=lambda:post('B'),goal1=lambda:goal('1'),goal2=lambda:goal('2')).get(base,lambda:piece(n))()
+        dict(board=board,south=south,ringp=ringp,key=lambda:key(i),gem=lambda:gem(i),mask=lambda:mask(i),boot=lambda:boot(i),wisp0=lambda:wisp(i,0),wisp1=lambda:wisp(i,1),wisp2=lambda:wisp(i,2),swap=lambda:swapper(i),postA=lambda:post('A'),postB=lambda:post('B'),goal1=lambda:goal('1'),goal2=lambda:goal('2')).get(base,lambda:piece(n))()
         if pitch==PITCH_ENV:
             bpy.context.view_layer.update(); S=Matrix.Diagonal((1,ST,1,1))
             for o in sc.collection.objects:
@@ -224,9 +247,9 @@ elif len(sys.argv)>1 and sys.argv[1]=='pack':
     src,o=sys.argv[2:4]; os.makedirs(o,exist_ok=True); fs=sorted(glob.glob(src+'/*.exr')); it=[]
     stone=[f for f in fs if re.match(r'(post|[hv])[AB]\.',os.path.basename(f))]; pal=palette([clean(f,.3) for f in stone],26) if stone else None
     for f in fs:
-        n=os.path.basename(f)[:-4]; big=n in('board','south'); c,nn,a=clean(f,.1 if re.match('key|gem|mask',n) else .3)
+        n=os.path.basename(f)[:-4]; big=n in('board','south'); c,nn,a=clean(f,.1 if re.match('key|gem|mask|boot|wisp|swap',n) else .3)
         if big: c=np.stack([median_filter(c[...,i],3) for i in range(3)],-1)*.35+c*.65
         im=finish(snap(c,pal if f in stone else palette([(c,nn,a)],40 if n=='board' else 24),.05 if big else .02),a); nm=normal(nn,a,SZ[n][2])
         if big: save(im,nm,f'{o}/{n}'); print(n,os.path.getsize(f'{o}/{n}.png')//1024); continue
         m=re.match(r'(.+?)_(\d+)$',n); H,W_=a.shape; it.append((m[1] if m else n,int(m[2]) if m else 0,*crop(im,nm,W_//2,H//2)))
-    if it: atlas(it,f'{o}/props',512)
+    if it: atlas(it,f'{o}/{sys.argv[4] if len(sys.argv)>4 else "props"}',512)

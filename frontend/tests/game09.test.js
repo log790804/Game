@@ -79,6 +79,46 @@ test('安全帽要兩下，小雞扣分並中斷連擊', () => {
   assert.equal(s.combo, 0)
 })
 
+test('土堆震動時就敲：猜中地鼠加倍，猜到小雞照樣扣分', () => {
+  const sim = ready()
+  sim.sides[0].holes[0].mole = mole('normal', { age: -0.1 })
+  sim.sides[1].score = 50
+  sim.sides[1].holes[0].mole = mole('chick', { age: -0.1 })
+  assert.equal(step(sim, at(0), at(0)).find((e) => e.type === 'hit').early, true)
+  assert.deepEqual(sim.sides.map((s) => s.score), [20, 50 - RULES.chickPenalty])
+})
+
+test('連擊派出小偷：沒敲到被偷分，敲到就沒事', () => {
+  for (const guard of [false, true]) {
+    const sim = ready()
+    sim.sides[1].score = 200
+    sim.sides[0].combo = RULES.thiefEvery - 1
+    sim.sides[0].holes[0].mole = mole('normal')
+    const sent = step(sim, at(0)).find((e) => e.type === 'thief')
+    assert.equal(sent.to, 1)
+    run(sim, RULES.thiefFlight + 0.05)
+    assert.equal(sim.sides[1].holes[sent.hole].mole.type, 'thief')
+    const before = sim.sides[0].score
+    if (guard) step(sim, none(), at(sent.hole))
+    const stolen = run(sim, 2).filter((e) => e.type === 'steal')
+    assert.equal(stolen.length, guard ? 0 : 1)
+    assert.equal(sim.sides[0].score - before, guard ? 0 : RULES.thiefSteal)
+    if (!guard) assert.equal(sim.sides[1].score, 200 - RULES.thiefSteal)
+  }
+})
+
+test('雙胞胎接連敲中才有獎金', () => {
+  for (const [wait, bonus] of [[0.2, 1], [0.6, 0]]) {
+    const sim = ready()
+    const s = sim.sides[0]
+    s.holes[0].mole = mole('twin', { uid: 1, pair: 2 })
+    s.holes[5].mole = mole('twin', { uid: 2, pair: 1 })
+    step(sim, at(0))
+    run(sim, wait)
+    assert.equal(step(sim, at(5)).filter((e) => e.type === 'twin').length, bonus)
+  }
+})
+
 test('揮空會連擊減半並有硬直，亂按贏不了', () => {
   const sim = ready()
   const s = sim.sides[0]

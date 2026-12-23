@@ -6,7 +6,7 @@ from rig import *
 from render_sprites import setup
 W,H,FOOT,PPM=160,144,36,40
 S=math.sin; C=math.cos
-FUR=dict(normal=('#a8683e','#7a4428','#f2c898'),helmet=('#7d6a8c','#54456a','#d8c4d8'),gold=('#ffb52e','#d87a1a','#fff0a8'),king=('#8a4ae0','#5a2aa8','#e8c0ff'))
+FUR=dict(normal=('#a8683e','#7a4428','#f2c898'),helmet=('#7d6a8c','#54456a','#d8c4d8'),gold=('#ffb52e','#d87a1a','#fff0a8'),king=('#8a4ae0','#5a2aa8','#e8c0ff'),twin=('#22b0b8','#146a90','#d0fff0'),thief=('#4a4668','#2c2844','#c8bcd8'))
 _block=block
 def block(*a,**k):   # block 只設了 location，within 需要同步的矩陣
     o=_block(*a,**k); o.matrix_world=o.matrix_basis.copy(); return o
@@ -46,9 +46,13 @@ def mole(kind,p):
     def body():
         limb((0,.02,-.75),(0,0,1.55),[(0,.56),(.35,.63),(.62,.60),(.80,.52),(.93,.34),(1,.02)],fu,n=36)
         ball((0,-.22,.22),(.43,.44,.62),be)
-        sc=mat('scarf'+kind,dict(normal='#1fae8a',helmet='#d83a4a',gold='#d8304a',king='#e0263a')[kind],rough=.65); ring((0,-.02,.62),.585,.10,sc,sy=1)
+        sc=mat('scarf'+kind,dict(normal='#1fae8a',helmet='#d83a4a',gold='#d8304a',king='#e0263a',twin='#ff5aa0',thief='#1c1830')[kind],rough=.65); ring((0,-.02,.62),.585,.10,sc,sy=1)
         if kind=='normal': cone((.22,-.62,.60),(.34,-.72,.22),.13,sc); cone((.12,-.64,.60),(.06,-.74,.26),.12,sc)
         if kind in('gold','king'): ball((0,-.66,.56),(.13,.07,.14),emi('gem'+kind,'#ff3a6a' if kind=='gold' else '#4ae0ff',2.6)); ring((0,-.02,.72),.56,.045,go)
+        if kind=='thief':   # 橫條衣與贓物袋
+            wt=mat('stripe','#f0ecff',rough=.8)
+            for z in (.02,.26): ring((0,0,z),.615,.055,wt)
+            sk=mat('sack','#d8a860',rough=.9,bump=.4,scale=9,col2='#a87838'); ball((.62,.30,.80),(.46,.36,.50),sk); limb((.40,.05,1.15),(.30,-.02,1.36),[(0,.16),(.5,.08),(1,.14)],sk); within(T(.72,-.06,.82),lambda:lathe([(.17,-.03),(.17,.03),(.02,.03)],go,Matrix.Rotation(D(90),4,'X'),n=20))
         if kind=='king':
             cp=mat('cape','#c81e3e',rough=.7,bump=.2)
             for s in (-1,1): ball((s*.60,.16,.25),(.30,.26,.70),cp); ball((s*.50,-.08,.68),(.24,.28,.12),mat('ermine','#fff0e8',rough=.9,bump=.6,scale=14))
@@ -58,7 +62,7 @@ def mole(kind,p):
             for j in (-1.5,-.5,.5,1.5): q=hd+V((j*.095,-.07,0)); cone(q+d*.05,q+d*.29+V((j*.03,0,0)),.058,cl)
     def head():
         for s in (-1,1): ball((s*.47,.04,1.30),(.16,.09,.17),fu); ball((s*.48,-.04,1.30),(.09,.05,.10),pk)
-        if not(kind in('king','gold') or (kind=='helmet' and not p['bare'])):
+        if not(kind in('king','gold','thief') or (kind=='helmet' and not p['bare'])):
             for x,h in ((-.12,.22),(.02,.32),(.15,.2)): cone((x*.6,0,1.46),(x*1.4,.0,1.52+h),.08,f2)
         for s in (-1,1): ball((s*.15,-.52,.93),(.23,.24,.17),be)
         ball((0,-.80,1.03),(.155,.11,.115),pk); ball((-.05,-.89,1.07),(.045,.03,.035),emi('hi','#ffffff',3))
@@ -66,10 +70,17 @@ def mole(kind,p):
         if p['tongue']: tube([V((.03,-.62,.78)),V((.05,-.80,.70)),V((.08,-.84,.48+.08*p['tongue']))],.075,mat('tong','#ff4a78',rough=.4,coat=.4))
         else:
             for s in (-1,1): block((s*.062,-.72,.80),(.105,.05,.17),mat('tooth','#fffbea',rough=.3,emit='#fff6d8',es=.3),bev=.015,jit=0,sub=1)
-        eyes(p,.255,-.475 if kind!='king' else -.50,1.17,.145,emi('ir'+kind,dict(normal='#ffb02e',helmet='#ff5a3a',gold='#ff3a6a',king='#4ae0ff')[kind],1.2))
+        eyes(p,.255,-.475 if kind!='king' else -.50,1.17,.145,emi('ir'+kind,dict(normal='#ffb02e',helmet='#ff5a3a',gold='#ff3a6a',king='#4ae0ff',twin='#ff5aa0',thief='#fff04a')[kind],1.2))
         if kind=='normal':  # 礦工護目鏡推到額頭
             lt=mat('leather','#4a2a30',rough=.7); ring((0,0,1.40),.43,.055,lt,sy=1)
             for s in (-1,1): within(T(s*.19,-.42,1.45)@Rx(68),lambda:lathe([(.17,-.05),(.18,.05),(.13,.07),(.12,.0)],go,n=20)); ball((s*.19,-.44,1.46),(.13,.07,.12),mat('lens','#3fd0ff',rough=.1,emit='#1f9dff',es=.8,coat=1))
+        if kind=='twin':
+            ring((0,0,1.40),.47,.055,mat('bandt','#ff5aa0',rough=.6)); st=emi('star','#ffe85a',2)
+            obj('star',[(C(math.pi/2+i*math.pi/5)*(.17 if i%2==0 else .075),-.52,1.45+S(math.pi/2+i*math.pi/5)*(.17 if i%2==0 else .075)) for i in range(10)],[tuple(range(10))],st,smooth=False,solid=.05)
+        if kind=='thief':
+            bk=mat('mask','#120c20',rough=.6)
+            for s in (-1,1): ball((s*.24,-.40,1.17),(.27,.10,.17),bk)
+            ring((0,.02,1.17),.49,.06,bk); lathe([(.50,1.30),(.52,1.38),(.46,1.54),(.28,1.68),(.02,1.72)],mat('bean','#c8324a',rough=.9,bump=.3,scale=16),n=32); ring((0,0,1.34),.50,.06,mat('stripe','#f0ecff',rough=.8)); ball((0,0,1.76),.09,mat('stripe','#f0ecff'))
         if kind=='helmet' and not p['bare']: helm(1.24)
         if kind=='gold': within(T(0,-.05,1.40),lambda:[cone((x*.7,0,0),(x*1.5,0,h),.10,mat('gc','#ffe88a',metal=.3,rough=.2,emit='#ffc83a',es=1.2),n=6) for x,h in ((-.26,.30),(-.12,.46),(.03,.60),(.17,.44),(.29,.28))])
         if kind=='king':
@@ -134,9 +145,14 @@ def prop(kind,p):
         rock((0,-.05,.12),(1.0*q,.95*q,.34*q),md,disp=.35,sub=6,seed=5)
         for a,r,s in ((.2,.95,.24),(1.3,.8,.2),(2.6,.98,.26),(3.6,1.0,.22),(4.6,1.0,.26),(5.5,1.02,.2)): ball((C(a)*r*q,S(a)*r*q,.06),(s*q,s*q,.13),md)
         for a,r in ((4.2,.45),(5.1,.5),(1,.3)): ball((C(a)*r*q,S(a)*r*q,.40*q),.13*q,md)
+    if kind=='dirt':
+        dm=mat('dirtm','#b07a50',rough=.95,bump=.8,scale=5,col2='#7a4c44'); q=p['k']; rock((0,-.05,.05),(.62,.55,.34*q),dm,disp=.4,sub=5,seed=int(q*10))
+        for i in range(6): a=i*1.05+q; rock((C(a)*.6,S(a)*.5-.05,.10+.12*q*(i%2)),(.13,.12,.11),dm,disp=.3,sub=2,seed=i)
+    if kind=='link': tube([V((C(a)*.17,0,S(a)*.11)) for a in [i/16*math.tau for i in range(17)]],.045,go)
+    if kind=='mini': crown(0,.52)
     if kind=='helm': within(T(0,0,.2),helm)
     if kind=='crown': crown(.3,1.15)
-PROPS=dict(bomb=[('idle',dict(hot=0)),('idle',dict(hot=1))],mudball=[('fly',{})],potion=[('fly',{})],egg=[('fly',{})],mud=[('on',dict(k=.45)),('on',dict(k=.75)),('on',dict(k=1))],helm=[('fly',{})],crown=[('fly',{})])
+PROPS=dict(bomb=[('idle',dict(hot=0)),('idle',dict(hot=1))],mudball=[('fly',{})],potion=[('fly',{})],egg=[('fly',{})],mud=[('on',dict(k=.45)),('on',dict(k=.75)),('on',dict(k=1))],helm=[('fly',{})],crown=[('fly',{})],dirt=[('on',dict(k=.7)),('on',dict(k=1.1)),('on',dict(k=1.4))],link=[('on',{})],mini=[('on',{})])
 def clear():
     for o in [o for o in bpy.context.scene.collection.objects if o.type in('MESH','CURVE')]:
         dd=o.data; bpy.data.objects.remove(o); (bpy.data.meshes if isinstance(dd,bpy.types.Mesh) else bpy.data.curves).remove(dd)
@@ -158,7 +174,7 @@ def frames(kind):
     A('hit',[dict(sq=.42,eye=.1,jaw=.8,armL=.55,armR=.55,mood=-1,flap=.9),dict(sq=.62,eye=.1,jaw=.7,armL=.7,armR=.7,flap=.9,tilt=-5),dict(sq=1.14,eye=.1,jaw=.7,armL=.95,armR=.95,tongue=.8,flap=1,tilt=7),dict(sq=.96,eye=.1,jaw=.5,armL=.5,armR=.5,tongue=.3,tilt=-9,flap=.6)])
     if kind=='helmet': L+=[('bare_'+n,i,{**q,'bare':1}) for n,i,q in list(L)]
     return L
-KINDS=['normal','helmet','gold','king','chick','ham1','ham2',*PROPS]
+KINDS=['normal','helmet','gold','king','twin','thief','chick','ham1','ham2',*PROPS]
 if __name__=='__main__':
     out=sys.argv[1]; part,of=[int(x) for x in (sys.argv[2] if len(sys.argv)>2 else '0/1').split('/')]; flt=sys.argv[3].split(',') if len(sys.argv)>3 else KINDS; only=sys.argv[4].split(',') if len(sys.argv)>4 else None
     os.makedirs(out,exist_ok=True); setup(int(os.environ.get('TH','1'))); sc=bpy.context.scene; r=sc.render; r.resolution_x=W; r.resolution_y=H; c=sc.camera; c.data.ortho_scale=W/PPM; e=D(20); up=V((0,S(e),C(e))); c.rotation_euler=(math.pi/2-e,0,0); c.location=up*((H/2-FOOT)/PPM)+V((0,-20*C(e),20*S(e)))

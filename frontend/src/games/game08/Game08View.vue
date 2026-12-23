@@ -12,6 +12,8 @@ import { createView } from './view'
 
 const RUMBLE = { boom: [0.9, 320], dash: [0.7, 200], shot: [0.4, 120], stomp: [0.5, 140] }
 
+let told = false // 每場只解說一次點單
+
 const game = {
   id: 'game08',
   title: '接水果大作戰',
@@ -26,11 +28,12 @@ const game = {
     ['up', '跳躍，踩對手的頭能偷走 2 顆'],
     ['attack', '衝撞，把對手籃子撞翻'],
     ['power', '丟出最上面的水果或炸彈'],
-    ['down', '快速落地，或跳下平台']
+    ['down', '地面上：抱緊籃子擋衝撞。平台上：跳下去']
   ],
   tips: [
-    '籃子越滿走得越慢。看到對手滿載，就是衝撞的好時機。',
-    '被撞出來的水果會彈起來，兩個人都可以再接。',
+    '中央木牌是點單：先送回 3 顆指定水果的人，多拿 120 分。看對手的燈號，在他送到之前撞翻他。',
+    '對手衝過來時按「下」抱緊籃子，會把他彈開，換他掉水果。抱著時接不到水果，也擋不住踩頭和丟擲。',
+    '籃子越滿走得越慢。衝撞落空會煞車一下，別亂衝。被撞出來的水果兩個人都可以再接。',
     '接到炸彈別慌，馬上丟給對手。對手也可以接住再丟回來，引線會越來越短。',
     '大西瓜落地後，用衝撞、踩踏或丟水果打破它，會噴出一大堆水果。',
     '最後 20 秒是狂熱果雨，送回攤位的分數加倍。時間到時還在籃子裡的水果不算分。'
@@ -61,7 +64,8 @@ const game = {
         row('接到水果', 'caught'),
         row('單次最高', 'best'),
         row('打掉對手', 'knocked'),
-        row('踩頭次數', 'stomps')
+        row('擋下衝撞', 'guards'),
+        row('完成點單', 'orders')
       ]
     }
   },
@@ -71,6 +75,9 @@ const game = {
     switch (e.type) {
       case 'hurt': rumble(e.id, ...RUMBLE[e.how]); break
       case 'clash': rumble(0, 0.6, 150); rumble(1, 0.6, 150); break
+      case 'guard': rumble(e.id, 0.4, 120); rumble(e.by, 0.9, 260); break
+      case 'order': if (!told) { told = true; say('點單來了！送回 3 顆就加分', 'small', 1800) } break
+      case 'count': told = false; break
       case 'gotBomb': rumble(e.id, 0.5, 260); break
       case 'melon': say('大西瓜來了！', 'small', 1300); break
       case 'melonBurst': slowMo(0.4, 0.35); break

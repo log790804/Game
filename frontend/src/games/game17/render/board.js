@@ -115,6 +115,7 @@ export function createBoard(kit, stage, fx) {
   }
 
   let next = 0
+  let night = 0
   return {
     sheet, goals, ports, bind,
     broken(e) { walls[e.id].h = 0; rubble[e.id].show(true) },
@@ -164,7 +165,10 @@ export function createBoard(kit, stage, fx) {
       })
       // 夜色偏藍，倒數時轉紅
       const h = hot.value
-      stage.uniforms.ambient.value.setRGB(0.88 + h * 0.2, 0.86 - h * 0.08, 1 - h * 0.12)
+      // 暗夜回合只剩人、鑰匙、道具與終點的光
+      night += ((sim.twist === 'dark' && sim.stage !== 'after' ? 1 : 0) - night) * (1 - Math.exp(-dt * 3))
+      const n = 1 - night * 0.8
+      stage.uniforms.ambient.value.setRGB((0.88 + h * 0.2) * n, (0.86 - h * 0.08) * n, (1 - h * 0.12) * (n + night * 0.12))
       next -= dt
       while (next < 0) {
         next += 0.12

@@ -30,6 +30,7 @@ export function createPlayer(kit, stage, id) {
   let gloom = 0
   let sat = false
   let struck = false
+  let low = 0
   const sway = createSway({ stiff: 260, damp: 16, max: 0.3 })
 
   function choose(p, sim, time) {
@@ -58,6 +59,7 @@ export function createPlayer(kit, stage, id) {
     if (slamT < 0.4 && !p.ground) return slamT < 0.1 ? ['dunk', 4] : ['hang', floor(slamT * 7)]
     if (p.t < 0) return ['shoot', min(2, floor((p.t + 0.3) * 10))]
     if (!p.ground) return held ? ['hold', p.vy > 0 ? 0 : 1] : p.vy > 5 ? ['jump', 0] : p.vy > 0 ? ['jump', 1] : ['fall', floor(time * 11)]
+    if (p.shield) return ['drib', floor(drib * 6)]
     if (speed > 0.8) return held ? ['runball', floor(run)] : ['run', floor(run)]
     if (held) return ['drib', floor(drib * 6)]
     if (landT > 0) return ['land', landT > 0.07 ? 0 : 1]
@@ -120,8 +122,9 @@ export function createPlayer(kit, stage, id) {
         squashV += (-squash * 500 - squashV * 24) * h
         squash += squashV * h
       }
-      const sq = max(0.78, min(1.24, 1 + squash))
+      const sq = max(0.78, min(1.24, 1 + squash - low))
       body.u.scale.value.set(1 / Math.sqrt(sq), sq)
+      low += ((p.shield ? 0.09 : 0) - low) * min(1, dt * 18) // 護球時壓低重心
       const [name, i] = choose(p, sim, time)
       body.frame(name, i)
       body.u.flip.value = p.face

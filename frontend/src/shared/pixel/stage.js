@@ -12,13 +12,13 @@ export const GLSL = `
   float fbm(vec2 p){ return vnoise(p)*.55 + vnoise(p*2.1+7.)*.3 + vnoise(p*4.3+3.)*.15; }
   float ditherStep(float v, float n){ return floor(clamp(v,0.,1.)*n + bayer(gl_FragCoord.xy) + .5)/n; }`
 
-export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxView = 500, calm = false, bloom = 0.42 } = {}) {
+export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxView = 500, calm = false, bloom = 0.42, buffer = [1024, 600] } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.autoClear = false
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100)
-  const RW = 1024
-  const RH = 600
+  // 低解析畫布的上限；直式畫面需要看得更高時可以加大
+  const [RW, RH] = buffer
   const target = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
   const world = target(RW, RH)
   const glowA = target(RW / 4, RH / 4)

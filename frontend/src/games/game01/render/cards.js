@@ -60,7 +60,7 @@ export function createCards(kit, stage, fx) {
     const t = front ? Math.PI - a : a
     let i = 0
     while (i < 4 && t > (ANG[i] + ANG[i + 1]) / 2) i += 1
-    s.body.frame(front ? s.skin : 'back', i).at(x, y).show(true)
+    s.body.frame(front ? s.skin : 'back', i).at(x, y).show(!s.bare)
     s.body.u.flip.value = front ? -1 : 1
     s.body.u.scale.value.set(scale, scale)
     s.body.u.rot.value = rot
@@ -79,10 +79,21 @@ export function createCards(kit, stage, fx) {
     s.body.flash('#ffffff', k)
     art.flash('#ffffff', k)
   }
+  // 盤面外的展示牌：bare 只畫圖案、不畫牌框
+  const face = (c) => ({ rune: c.rune, face: faceIndex.get(`${c.rune}${c.dark}`), skin: `${c.dark ? 'dark' : 'light'}${SKIN[RUNES[c.rune].kind]}` })
+  function createSign(bare = false) {
+    const s = make()
+    slots.pop()
+    s.bare = bare
+    return {
+      show(c, x, y, { scale = 1, rot = 0, f = 1, z = 30, flash = 0 } = {}) { Object.assign(s, face(c), { f, flash }); draw(s, x, y, scale, rot, z) },
+      hide: () => hide(s)
+    }
+  }
   function hide(s) { s.on = false; s.merge = null; s.body.show(false); s.icon.show(false); s.pic.show(false) }
 
   return {
-    runes, find,
+    runes, find, createSign,
     // 自訂牌面：回傳載入失敗的張數
     async setFaces(list) {
       const key = list.join('|')
@@ -110,7 +121,7 @@ export function createCards(kit, stage, fx) {
         if (!s) {
           if (c.gone) continue
           s = free()
-          Object.assign(s, { on: true, id: c.id, f: 1, rune: c.rune, face: faceIndex.get(`${c.rune}${c.dark}`), skin: `${c.dark ? 'dark' : 'light'}${SKIN[RUNES[c.rune].kind]}`, delay: (c.cell % sim.cols) * 0.03 + Math.floor(c.cell / sim.cols) * 0.05, landed: false, dealt: 0, flash: 0 })
+          Object.assign(s, { on: true, id: c.id, f: 1, ...face(c), delay: (c.cell % sim.cols) * 0.03 + Math.floor(c.cell / sim.cols) * 0.05, landed: false, dealt: 0, flash: 0 })
         }
         if (s.merge) continue
         s.dealt += dt

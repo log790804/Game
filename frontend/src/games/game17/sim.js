@@ -1,21 +1,28 @@
-// 迷宮競速的規則：搶中央的鑰匙，帶進對面自己顏色的終點。先拿 5 分獲勝。
+// 迷宮競速的規則：搶中央的鑰匙，帶進對面自己顏色的終點。先拿 6 分獲勝。
 // 沒有任何畫面相依，可直接用 Node 測試。
 import { approach, clamp, chord, createCore, damp, DT, gain, noInput } from '../../shared/arcade/core.js'
-import { cellId, cellX, cellY, COLS, colOf, createMaze, DIRS, LANE, OPPOSITE, PITCH, rowOf, ROWS, WALL } from './maze.js'
+import { cellId, cellX, cellY, COLS, colOf, createMaze, DIRS, LANE, mirrorCell, OPPOSITE, PITCH, rowOf, ROWS, WALL } from './maze.js'
 
 export { DT, noInput }
 
 export const RULES = {
-  points: 5, seconds: 180, keyDelay: 3,
+  points: 6, seconds: 180, keyDelay: 3,
   speed: 5.2, carry: 0.8, accel: 60,
   size: 0.3, // 角色碰撞箱半邊長
-  slash: { start: 0.06, end: 0.2, total: 0.36, rest: 0.12, lunge: 9, reach: 1.3 },
+  slash: { start: 0.06, end: 0.2, total: 0.36, quick: 0.23, rest: 0.12, lunge: 9, reach: 1.3 },
   stun: 0.62, slam: 0.28, invul: 0.65, knock: 12,
   walls: 2, wallRefill: 4.5, wallLife: 5,
   superTime: 2.4, superCast: 0.4, superSpeed: 7.4,
   shiftEvery: 6, shiftWarn: 1.6,
-  guardAt: 13, guardSpeed: 2.5
+  guardAt: 13, guardSpeed: 2.5,
+  dropEvery: 9, hasteTime: 2.6, haste: 1.42, hasteCarry: 1.12,
+  bolt: { speed: 6.6, back: 1.6, life: 4.5, stun: 0.5 },
+  nearGoal: 3.4
 }
+// 道具：地上撿到後，下一次按石牆鍵會先用掉
+export const ITEMS = ['boot', 'wisp', 'swap']
+// 第二回合起，每回合輪流換一種規則
+export const TWISTS = ['dark', 'gold', 'crack', 'guard']
 const MID = (ROWS - 1) / 2
 const START = [cellId(0, MID), cellId(COLS - 1, MID)]
 export const GOAL = [START[1], START[0]]
@@ -28,7 +35,7 @@ function createRunner(id) {
   return {
     id, x: s.x, y: s.y, px: s.x, py: s.y, vx: 0, vy: 0, dir: id ? 'left' : 'right', newest: null,
     state: 'run', t: 0, moving: false, invul: 0, rest: 0, struck: false, slammed: false,
-    gauge: 0, walls: RULES.walls, refill: 0, super: 0, portWait: 0, touch: 0,
+    gauge: 0, walls: RULES.walls, refill: 0, super: 0, portWait: 0, touch: 0, item: null, haste: 0, quick: false,
     stats: { hits: 0, steals: 0, broken: 0, supers: 0 }
   }
 }
@@ -38,22 +45,52 @@ export function createSim(opts = {}) {
     runners: [createRunner(0), createRunner(1)], scores: [0, 0], round: 1, roundTime: 0,
     stage: 'play', stageLeft: 0, sudden: false, maze: null, shiftIn: RULES.shiftEvery, shifting: null,
     key: { x: 0, y: 0, px: 0, py: 0, holder: -1, air: 0, ban: -1, banLeft: 0, dropped: false },
-    guard: { on: false, x: 0, y: 0, px: 0, py: 0, daze: 0, speed: 0 }
+    guard: { on: false, x: 0, y: 0, px: 0, py: 0, daze: 0, speed: 0 },
+    drops: [], dropIn: 0, bolts: [], twist: null
   })
   const { runners, key, guard } = sim
-  sim.moving = () => [...runners, key, guard]
+  sim.moving = () => [...runners, key, guard, ...sim.bolts]
+  const decks = {}
+  // 洗好的牌抽完才重洗，每種都輪得到
+  function draw(name, list) {
+    if (!decks[name]?.length) {
+      const a = [...list]
+      for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(sim.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }
+      decks[name] = a
+    }
+    return decks[name].pop()
+  }
 
   function newRound() {
     sim.maze = createMaze(sim.rnd)
     sim.roundTime = 0
+    sim.twist = sim.round > 1 ? draw('twist', TWISTS) : null
+    if (sim.twist === 'crack') sim.maze.edges.forEach((e) => { if (e.closed) e.crack = true })
+    sim.bolts.length = 0
+    placeDrops()
     sim.shiftIn = RULES.shiftEvery
     sim.shifting = null
     Object.assign(key, { x: 0, y: 0, px: 0, py: 0, holder: -1, air: RULES.keyDelay, ban: -1, banLeft: 0, dropped: false, fresh: true })
-    Object.assign(guard, { on: false, x: 0, y: 0, px: 0, py: 0, daze: 0, speed: RULES.guardSpeed })
+    Object.assign(guard, { on: false, x: 0, y: 0, px: 0, py: 0, daze: 0, speed: RULES.guardSpeed + (sim.twist === 'guard' ? 0.4 : 0) })
     for (const p of runners) {
       const s = spot(START[p.id])
-      Object.assign(p, { ...s, px: s.x, py: s.y, vx: 0, vy: 0, dir: p.id ? 'left' : 'right', state: 'run', t: 0, moving: false, invul: 0, rest: 0, walls: RULES.walls, refill: 0, super: 0, portWait: 0, touch: 0 })
+      Object.assign(p, { ...s, px: s.x, py: s.y, vx: 0, vy: 0, dir: p.id ? 'left' : 'right', state: 'run', t: 0, moving: false, invul: 0, rest: 0, walls: RULES.walls, refill: 0, super: 0, portWait: 0, touch: 0, item: null, haste: 0, quick: false })
     }
+  }
+  // 兩側對稱各放一個相同的道具，誰都不吃虧
+  function placeDrops() {
+    const { maze } = sim
+    const from = maze.distances(START[0])
+    const centre = cellId((COLS - 1) / 2, MID)
+    const cells = []
+    for (let id = 0; id < COLS * ROWS; id += 1) if (id !== centre && id % COLS < COLS / 2 && !maze.portals.includes(id) && from[id] >= 2 && from[id] <= 7 && mirrorCell(id) !== id) cells.push(id)
+    const kind = draw('item', ITEMS)
+    sim.drops.length = 0
+    sim.dropIn = RULES.dropEvery
+    if (!cells.length) return
+    const id = cells[Math.floor(sim.rnd() * cells.length)]
+    for (const cell of [id, mirrorCell(id)]) sim.drops.push({ kind, cell, ...spot(cell) })
+    sim.emit('drops', { kind, list: [...sim.drops] })
   }
   newRound()
 
@@ -128,6 +165,12 @@ export function createSim(opts = {}) {
     if (dx || dy) p.dir = dx > 0 ? 'left' : dx < 0 ? 'right' : dy > 0 ? 'down' : 'up'
     const had = key.holder === p.id
     sim.emit('hit', { id: p.id, by, x: p.x, y: p.y, dx, dy, k, kind, steal: had })
+    // 在終點門前被攔下
+    const g = spot(GOAL[p.id])
+    if (had && by >= 0 && Math.hypot(p.x - g.x, p.y - g.y) < RULES.nearGoal) {
+      gain(sim, runners[by], 15)
+      sim.emit('save', { id: by, x: p.x, y: p.y })
+    }
     dropKey(p)
     gain(sim, p, 12)
     if (by >= 0) {
@@ -159,8 +202,91 @@ export function createSim(opts = {}) {
     unstick(o)
   }
 
+  function useItem(p) {
+    const kind = p.item
+    const o = runners[1 - p.id]
+    p.item = null
+    if (kind === 'boot') p.haste = RULES.hasteTime
+    else if (kind === 'wisp') sim.bolts.push({ id: sim.nextId++, by: p.id, x: p.x, y: p.y, px: p.x, py: p.y, to: -1, speed: RULES.bolt.speed, left: RULES.bolt.life })
+    else {
+      const at = [p.x, p.y]
+      Object.assign(p, { x: o.x, y: o.y })
+      Object.assign(o, { x: at[0], y: at[1] })
+      // 換位後不會馬上被傳送陣帶走
+      for (const q of runners) { Object.assign(q, { px: q.x, py: q.y, portWait: Math.max(q.portWait, 0.6) }); if (!ghost(q)) unstick(q) }
+      sim.hitstop(0.16)
+    }
+    sim.emit('use', { id: p.id, kind, x: p.x, y: p.y, x0: o.x, y0: o.y })
+  }
+
+  // 追蹤靈火沿著通道追人；一刀可以打回去
+  function updateBolts() {
+    const { maze, bolts } = sim
+    for (const b of bolts) {
+      const o = runners[1 - b.by]
+      b.left -= DT
+      const here = cellOf(b)
+      let tx = o.x
+      let ty = o.y
+      if (!(Math.hypot(o.x - b.x, o.y - b.y) < 3 && clear(b.x, b.y, o.x, o.y))) {
+        const c = spot(here)
+        if (b.to < 0 || b.to === here || !linked(here, b.to)) {
+          // 先到格子中央才轉彎，不會切過牆角
+          if (Math.hypot(b.x - c.x, b.y - c.y) > 0.08) b.to = -1
+          else {
+            const dist = maze.distances(cellOf(o))
+            const port = maze.portals.indexOf(here)
+            const other = port >= 0 ? maze.portals[1 - port] : -1
+            if (other >= 0 && dist[other] < dist[here]) {
+              const s = spot(other)
+              sim.emit('boltPort', { x0: b.x, y0: b.y, x: s.x, y: s.y })
+              Object.assign(b, { x: s.x, y: s.y, px: s.x, py: s.y })
+              continue
+            }
+            let best = Infinity
+            for (const d in DIRS) {
+              if (!maze.open(here % COLS, Math.floor(here / COLS), d)) continue
+              const e = maze.edge(here % COLS, Math.floor(here / COLS), d)
+              const to = e.a === here ? e.b : e.a
+              if (dist[to] < best) { best = dist[to]; b.to = to }
+            }
+          }
+        }
+        const t = b.to >= 0 ? spot(b.to) : c
+        tx = t.x
+        ty = t.y
+      } else b.to = -1
+      const d = Math.hypot(tx - b.x, ty - b.y)
+      const step = Math.min(d, b.speed * DT)
+      if (d > 1e-6) { b.x += ((tx - b.x) / d) * step; b.y += ((ty - b.y) / d) * step }
+      if (Math.hypot(o.x - b.x, o.y - b.y) < 0.45) {
+        b.left = 0
+        if (o.invul <= 0 && o.super <= 0) {
+          const w = Math.abs(b.x - b.px) >= Math.abs(b.y - b.py)
+          stun(o, { dx: w ? Math.sign(b.x - b.px) : 0, dy: w ? 0 : Math.sign(b.y - b.py), k: 0.55, by: b.by, time: RULES.bolt.stun, kind: 'bolt' })
+        }
+      } else if (blocked(b.x, b.y, 0.02)) {
+        // 剛好有牆升起
+        b.left = 0
+        for (const dir in DIRS) {
+          const e = maze.edge(colOf(b.x), rowOf(b.y), dir)
+          if (e?.closed && e.owner >= 0 && Math.abs(b.x - e.x) < e.hx + 0.1 && Math.abs(b.y - e.y) < e.hy + 0.1) breakWall(e, -1, dir)
+        }
+      }
+      if (b.left <= 0) sim.emit('boltEnd', { id: b.by, x: b.x, y: b.y })
+    }
+    sim.bolts = bolts.filter((b) => b.left > 0)
+  }
+  function linked(a, b) {
+    for (const d in DIRS) {
+      const e = sim.maze.edge(a % COLS, Math.floor(a / COLS), d)
+      if (e && !e.closed && (e.a === b || e.b === b)) return true
+    }
+    return false
+  }
+
   function slash(p) {
-    Object.assign(p, { state: 'slash', t: 0, struck: false, moving: false })
+    Object.assign(p, { state: 'slash', t: 0, struck: false, quick: false, moving: false })
     sim.emit('slash', { id: p.id, x: p.x, y: p.y, dir: p.dir })
   }
 
@@ -184,6 +310,14 @@ export function createSim(opts = {}) {
       sim.hitstop(0.08)
       gain(sim, p, 6)
     }
+    for (const b of sim.bolts) {
+      if (b.by === p.id || !reach(b)) continue
+      Object.assign(b, { by: p.id, to: -1, speed: b.speed + RULES.bolt.back, left: RULES.bolt.life })
+      p.quick = true
+      sim.emit('reflect', { id: p.id, x: b.x, y: b.y })
+      sim.hitstop(0.07)
+      gain(sim, p, 6)
+    }
     if (p.struck || !reach(o) || o.invul > 0 || !clear(p.x, p.y, o.x, o.y)) return
     p.struck = true
     // 面對面同時出招：彈開，誰都不掉鑰匙
@@ -194,6 +328,7 @@ export function createSim(opts = {}) {
       return
     }
     if (o.super > 0) { p.state = 'recoil'; p.t = 0; p.vx = -dx * 9; p.vy = -dy * 9; sim.emit('armor', { id: o.id, x: o.x, y: o.y }); return }
+    p.quick = true // 打中就提早收招，可以馬上去撿鑰匙
     stun(o, { dx, dy, by: p.id })
   }
 
@@ -228,7 +363,7 @@ export function createSim(opts = {}) {
   function walk(p, inp) {
     const s = steer(p, inp)
     const carrying = key.holder === p.id
-    const top = (p.super > 0 ? RULES.superSpeed : RULES.speed) * (carrying ? RULES.carry : 1)
+    const top = (p.super > 0 ? RULES.superSpeed : RULES.speed) * (p.haste > 0 ? (carrying ? RULES.hasteCarry : RULES.haste) : carrying ? RULES.carry : 1)
     p.moving = false
     if (!s) { p.vx = approach(p.vx, 0, RULES.accel * DT); p.vy = approach(p.vy, 0, RULES.accel * DT) } else {
       const [dx, dy] = DIRS[s.d]
@@ -267,6 +402,7 @@ export function createSim(opts = {}) {
     p.rest = Math.max(0, p.rest - DT)
     p.portWait = Math.max(0, p.portWait - DT)
     p.touch = Math.max(0, p.touch - DT)
+    p.haste = Math.max(0, p.haste - DT)
     if (p.walls < RULES.walls) {
       p.refill += DT
       if (p.refill >= RULES.wallRefill) { p.refill = 0; p.walls += 1 }
@@ -288,7 +424,7 @@ export function createSim(opts = {}) {
           // 能量滿時稍等一下，確認不是要同時按出必殺技
           const hold = p.gauge >= 100 ? 0.06 : 0
           if (p.wantSlash > 0 && p.rest <= 0 && p.attackAge >= hold) { p.wantSlash = 0; turn(p, inp); slash(p); return }
-          if (p.wantWall > 0 && p.powerAge >= hold) { p.wantWall = 0; conjure(p) }
+          if (p.wantWall > 0 && p.powerAge >= hold) { p.wantWall = 0; if (p.item) useItem(p); else conjure(p) }
         }
         walk(p, inp)
         break
@@ -301,7 +437,7 @@ export function createSim(opts = {}) {
           centre(p, dx)
           strike(p)
         }
-        if (p.state === 'slash' && p.t >= S.total) { p.state = 'run'; p.t = 0; p.rest = S.rest; p.vx = p.vy = 0 }
+        if (p.state === 'slash' && p.t >= (p.quick ? S.quick : S.total)) { p.state = 'run'; p.t = 0; p.rest = S.rest; p.vx = p.vy = 0 }
         break
       }
       case 'stun': case 'recoil': {
@@ -369,7 +505,7 @@ export function createSim(opts = {}) {
           e.warn = 0
           if (e.owner >= 0) continue
           e.closed = !e.closed
-          e.crack = false
+          e.crack = e.closed && sim.twist === 'crack'
         }
         sim.emit('shift', { list: [...s.list] })
         sim.shifting = null
@@ -392,7 +528,7 @@ export function createSim(opts = {}) {
 
   function updateGuard() {
     if (!guard.on) {
-      if (sim.roundTime >= RULES.guardAt) { guard.on = true; guard.daze = 1.4; sim.emit('guardWake', { x: guard.x, y: guard.y }) }
+      if (sim.roundTime >= (sim.twist === 'guard' ? 3.6 : RULES.guardAt)) { guard.on = true; guard.daze = 1.4; sim.emit('guardWake', { x: guard.x, y: guard.y }) }
       return
     }
     if (guard.daze > 0) { guard.daze -= DT; return }
@@ -437,9 +573,10 @@ export function createSim(opts = {}) {
   }
 
   function score(p) {
-    sim.scores[p.id] += 1
+    const worth = sim.twist === 'gold' ? 2 : 1
+    sim.scores[p.id] = Math.min(RULES.points, sim.scores[p.id] + worth)
     const won = sim.scores[p.id] >= RULES.points || sim.sudden
-    sim.emit('goal', { id: p.id, x: p.x, y: p.y, last: won })
+    sim.emit('goal', { id: p.id, x: p.x, y: p.y, last: won, worth })
     key.holder = -1
     key.scored = true
     p.state = 'win'
@@ -469,10 +606,10 @@ export function createSim(opts = {}) {
         newRound()
         sim.stage = 'intro'
         sim.stageLeft = 1.5
-        sim.emit('round', { n: sim.round })
+        sim.emit('round', { n: sim.round, twist: sim.twist })
       } else {
         sim.stage = 'play'
-        sim.emit('roundGo')
+        sim.emit('roundGo', { point: sim.scores.some((s) => s === RULES.points - 1) })
       }
       return
     }
@@ -501,6 +638,12 @@ export function createSim(opts = {}) {
         gain(sim, p, 6)
         sim.emit('shard', { id: p.id, x: s.x, y: s.y })
       }
+      for (const d of sim.drops) {
+        if (p.item || d.taken || Math.hypot(p.x - d.x, p.y - d.y) > 0.6) continue
+        d.taken = true
+        p.item = d.kind
+        sim.emit('pick', { id: p.id, kind: d.kind, x: d.x, y: d.y })
+      }
       const at = sim.maze.portals.indexOf(cellOf(p))
       if (at >= 0 && p.portWait <= 0 && p.state === 'run') {
         const a = spot(sim.maze.portals[at])
@@ -512,6 +655,10 @@ export function createSim(opts = {}) {
       }
     }
     for (const s of sim.maze.shards) s.wait = Math.max(0, s.wait - DT)
+    sim.drops = sim.drops.filter((d) => !d.taken)
+    sim.dropIn -= DT
+    if (sim.dropIn <= 0) placeDrops()
+    updateBolts()
     updateGuard()
     updateKey()
   }

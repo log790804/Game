@@ -6,10 +6,11 @@
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
-import { createScene } from './render/scene'
+import { createScene, ITEM_NAMES } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
 const READY = ['必殺 F+G', '必殺 .+/']
+const TWISTS = { dark: '暗夜迷宮！', gold: '黃金鑰匙：兩分！', crack: '脆弱迷宮：一刀碎！', guard: '石像提早醒來！' }
 const SUPER_NAMES = ['破城狂衝', '冥影穿牆']
 
 const game = {
@@ -25,10 +26,12 @@ const game = {
   controls: [
     ['left right up down', '移動'],
     ['attack', '衝刺斬：打人、敲碎裂牆'],
-    ['power', '在身後變出石牆擋路'],
+    ['power', '有道具先用道具，沒有就在身後變石牆'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
   tips: [
+    '地上的道具兩側各一個：疾風靴加速、追蹤靈火會繞路追人、換位和對手互換位置。',
+    '靈火飛到面前時揮刀，可以打回去給對手。',
     '橘色的裂牆和對手變出的牆，一刀就能打碎，是最快的捷徑。',
     '被追的時候按石牆封住背後。對手剛好踩在上面，會被頂飛。',
     '紫色閃爍的地方馬上要變形：發亮的牆會降下，地上的斜紋會升起新牆。',
@@ -42,7 +45,7 @@ const game = {
     clock: sim.sudden ? '驟死' : Math.ceil(sim.left),
     hurry: sim.sudden || sim.left <= 30,
     plates: sim.runners.map((p, i) => ({
-      value: sim.scores[i], gauge: Math.floor(p.gauge), ready: READY[i], pips: sim.scores[i], pipsMax: RULES.points, note: `石牆 ${p.walls}`
+      value: sim.scores[i], gauge: Math.floor(p.gauge), ready: READY[i], pips: sim.scores[i], pipsMax: RULES.points, note: p.item ? `道具 ${ITEM_NAMES[p.item]}` : `石牆 ${p.walls}`
     }))
   }),
   result: (sim) => {
@@ -69,6 +72,15 @@ const game = {
         if (e.steal) slowMo(0.35, 0.3)
         break
       case 'slam': s.hit(0.35); break
+      case 'save': slowMo(0.25, 0.55); s.superStart(); break
+      case 'pick': [880, 1319].forEach((f, i) => tone({ f, t: 0.12, type: 'square', v: 0.09, at: i * 0.06 })); break
+      case 'use':
+        if (e.kind === 'boot') { hiss({ t: 0.35, v: 0.35, f: 600, to: 4200 }); tone({ f: 330, to: 990, t: 0.25, type: 'triangle', v: 0.2 }) } else if (e.kind === 'wisp') { hiss({ t: 0.4, v: 0.4, f: 2600, to: 400 }); tone({ f: 700, to: 240, t: 0.35, type: 'sawtooth', v: 0.12 }) } else {
+          tone({ f: 240, to: 1400, t: 0.26, type: 'sine', v: 0.3 }); tone({ f: 1400, to: 240, t: 0.26, type: 'sine', v: 0.3 }); s.boom(); rumble(0, 0.6, 180); rumble(1, 0.6, 180)
+        }
+        break
+      case 'reflect': s.clash(); rumble(e.id, 0.5, 110); break
+      case 'boltEnd': hiss({ t: 0.2, v: 0.2, f: 1800, to: 300 }); break
       case 'clash': s.clash(); rumble(0, 0.7, 150); rumble(1, 0.7, 150); break
       case 'armor': s.guard(); break
       case 'break':
@@ -95,10 +107,10 @@ const game = {
         ;[523, 659, 784, 1046].forEach((f, i) => tone({ f, t: 0.3, type: 'square', v: 0.1, at: 0.12 + i * 0.08 }))
         rumble(e.id, 1, 400)
         slowMo(e.last ? 0.25 : 0.4, e.last ? 1.2 : 0.5)
-        if (!e.last) say(`${names[e.id]} 得分！`, 'start', 1300)
+        if (!e.last) say(`${names[e.id]} ${e.worth > 1 ? '拿下兩分' : '得分'}！`, 'start', 1300)
         break
-      case 'round': say('迷宮重組！', 'small', 1200); hiss({ t: 1, v: 0.4, f: 120, to: 300, type: 'lowpass' }); break
-      case 'roundGo': say('開跑！', 'start', 600); s.go(); break
+      case 'round': say(TWISTS[e.twist] ?? '迷宮重組！', 'small', 1450); hiss({ t: 1, v: 0.4, f: 120, to: 300, type: 'lowpass' }); break
+      case 'roundGo': say(e.point ? '賽點！' : '開跑！', e.point ? 'hot' : 'start', e.point ? 900 : 600); s.go(); break
       case 'sudden': say('驟死戰！', 'hot', 1700); audio.setHot(true); s.go(); break
       default:
     }

@@ -25,6 +25,12 @@ export function createSounds({ tone, hiss, sfx }) {
     thaw: () => { hiss({ t: 0.2, v: 0.35, f: 5200, to: 1500 }); chime([1976, 1318], 0.04, 0.1, 0.08) },
     struggle: () => hiss({ t: 0.04, v: 0.2, f: 4200 }),
     parry: (n) => { sfx.parry(); tone({ f: 500 + n * 130, to: 1300 + n * 200, t: 0.2, type: 'square', v: 0.08 }) },
+    bounty: () => { chime([1046, 1318, 1046, 1568], 0.08, 0.16, 0.11, 'square') },
+    bountyWin: () => { chime([784, 1046, 1318, 1568, 2093], 0.055, 0.4, 0.15); hiss({ t: 0.5, v: 0.2, f: 900, to: 7000, at: 0.1 }) },
+    clash: () => { sfx.boom(); tone({ f: 1700, to: 300, t: 0.28, type: 'sawtooth', v: 0.13 }); hiss({ t: 0.35, v: 0.35, f: 5000, to: 700 }) },
+    last: () => { tone({ f: 110, to: 440, t: 0.6, type: 'sawtooth', v: 0.12 }); chime([440, 587, 880], 0.1, 0.35, 0.12, 'square') },
+    shiftWarn: () => chime([330, 330, 330], 0.14, 0.08, 0.09, 'square'),
+    shift: () => hiss({ t: 0.4, v: 0.3, f: 500, to: 2400, q: 0.8 }),
     turn: (id) => chime(id ? [587, 440] : [440, 587], 0.07, 0.12, 0.09, 'square')
   }
 }
