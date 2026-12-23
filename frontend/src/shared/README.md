@@ -16,7 +16,7 @@
 | `createView(THREE, canvas, { calm, sim })` | 回傳 `{ event(e, sim), frame(sim, dt, alpha, real), resize(w, h, ratio), dispose(), reset?(sim) }` |
 | `hud(sim)` | `{ clock, hurry, plates: [{ value, unit?, heat?, gauge?, ready?, hp?, hpMax?, hpCells?, pips?, pipsMax?, note? }, …] }`；給了 `hpMax` 就會多一條血條，扣血時閃白、停住再緩降 |
 | `result(sim)` | `{ scores: [a, b], rows: [{ label, a, b }] }` |
-| `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), sim }` |
+| `onEvent(e, ctx)` | `ctx = { say(文字, 'start'\|'hot'\|'lost'\|'small', 毫秒), cutin(玩家, 招式名), combo(玩家, 次數, 標籤), sfx, audio, slowMo(倍率, 秒), rumble(玩家, 強度, 毫秒), names, sim }`，`names` 是兩邊的顯示名稱（紅藍競賽時是隊員名字），文字裡不要寫死「玩家 1」 |
 | 選填 | `goText, overText, theme: { page, chip }, plates: 'sides', gaugeName, ownMusic, onPause` |
 | 選填：不用 Three.js | `three: false`，`createView` 的第一個參數會是 `null` |
 | 選填：自訂按鍵 | `keys`（同 `createInput` 的 bindings）、`keyNames: [{ 動作: '顯示名稱' }, …]`、`pad`（手把對應）、`createInput`（整個換掉，需回傳 `read / rumble / clear / dispose`） |
@@ -71,6 +71,8 @@
 **`pixel/fx.js`** `createPixelFx(stage)`
 
 - `slash` 刀光、`star` 命中、`ring` 衝擊波、`glow` 光暈、`puff` 煙、`pillar` 光柱、`crack` 地裂、`bolt` 閃電、`sparks` 火花、`gather` 聚氣、`dust` 塵土、`text` 像素字、`dot` 單顆粒子。每格呼叫 `update(dt)`。
+
+**`pixel/celebrate.js`** 獲勝慶祝：`createCelebration(canvas, { winner, podium, calm })` 畫煙火與彩帶，`podium: true` 是大廳的完整頒獎台；`playFanfare(audio, final)` 播號角。單局獲勝的橫幅由外殼的 `arcade/WinnerBurst.vue` 自動處理，各遊戲不用自己做。
 
 **HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。
 

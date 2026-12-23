@@ -101,8 +101,8 @@ const backgroundStyle = {
 }
 .float-ufo {
   width: 72px;
-  top: 12%;
-  left: 8%;
+  top: 3%;
+  left: 34%;
   animation: floatX 19s ease-in-out infinite;
 }
 .float-coin {
