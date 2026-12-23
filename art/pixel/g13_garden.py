@@ -4,7 +4,7 @@ import sys; from env import *; import env
 from rig import within,T,Rx,Ry,Rz
 ELEV=math.asin(17/24); S_,C_=math.sin(ELEV),math.cos(ELEV)
 # 寬、高（像素）、畫面中心的畫面座標 x、y（公尺，棋盤正中央為原點）、俯角
-SIZE=dict(ground=(1020,600,0,.55,ELEV),board=(430,356,0,-.35,ELEV),black=(32,30,0,0,ELEV),white=(32,30,0,0,ELEV),seal=(32,36,0,.12,ELEV),crater=(32,28,0,0,ELEV),icon_seal=(40,40,0,0,.2),icon_smash=(40,40,0,0,.2),icon_rush=(40,40,0,0,.2))
+SIZE=dict(ground=(1020,600,0,.55,ELEV),board=(430,356,0,-.35,ELEV),black=(32,30,0,0,ELEV),white=(32,30,0,0,ELEV),seal=(32,36,0,.12,ELEV),crater=(32,28,0,0,ELEV),icon_seal=(40,40,0,0,.2),icon_smash=(40,40,0,0,.2),icon_rush=(40,40,0,0,.2),icon_push=(40,40,0,0,.2))
 BZ=.95   # 棋盤面高度：畫面座標 0 對應盤面中央
 GY=-BZ*C_/S_
 def gp(sx,sy): return (sx,(sy/S_)+0.0)   # 畫面座標 → 地面 y（z=0）
@@ -110,13 +110,18 @@ def icon_smash():
 def icon_rush():
     go=mat('gold','#f0a838',metal=.85,rough=.3); gl=mat('gls','#bfe4ff',rough=.1,emit='#7ac0ff',es=.35,coat=1); sd=emi('snd','#ffd45a',1.8)
     within(Ry(14),lambda:[lathe([(.29,-.42),(.29,-.33),(.24,-.31)],go),lathe([(.24,.31),(.29,.33),(.29,.42)],go),lathe([(.2,-.31),(.21,-.2),(.05,-.0),(.21,.2),(.2,.31)],gl),lathe([(.212,-.31),(.216,-.2),(.09,-.1)],sd),lathe([(.06,.03),(.17,.14),(.17,.16)],sd),*[limb((s*.26,-.02,-.36),(s*.26,-.02,.36),[(0,.03),(1,.03)],go) for s in(-1,1)]])
+def icon_push():
+    st=mat('jade','#dfe6ff',rough=.25,coat=1,emit='#a8bcff',es=.12); go=mat('gold','#f0a838',metal=.8,rough=.3,emit='#ffb02a',es=.35); wi=emi('wind','#5fe0d0',1.6)
+    ball((-.02,0,0),(.24,.14,.24),st); tube([V((-.02+math.cos(a)*.12,-.13,math.sin(a)*.12)) for a in np.linspace(0,math.tau,17)],.022,emi('pr','#2f8cff',2),res=1)
+    tube([V((.24,-.1,.27)),V((.43,-.1,0)),V((.24,-.1,-.27))],.062,go,res=1)
+    for z,a,b in ((.2,-.44,-.24),(0,-.47,-.31),(-.2,-.44,-.24)): tube([V((a,-.05,z)),V((b,-.05,z))],.032,wi,res=1)
 def render13(n,out):
     W,H,cx,cy,e=SIZE[n]; reset(); sc=bpy.context.scene; c=bpy.data.cameras.new('c'); o=bpy.data.objects.new('c',c); sc.collection.objects.link(o); sc.camera=o
     c.type='ORTHO'; c.ortho_scale=max(W,H)/PPM; c.clip_end=200; up=V((0,math.sin(e),math.cos(e))); fw=V((0,math.cos(e),-math.sin(e))); o.location=V((cx,0,0))+up*cy-fw*40; o.rotation_euler=(math.pi/2-e,0,0)
     sc.world=bpy.data.worlds.new('w'); sc.world.use_nodes=True; b=sc.world.node_tree.nodes['Background']; b.inputs[0].default_value=((.26,.22,.42,1) if n=='ground' else (.24,.21,.55,1)); b.inputs[1].default_value=.62 if n=='ground' else .8
     if n=='ground': light('SUN',(-7,5,10),'#c8c4f0',1.25,.08,target=(0,0,0)); light('SUN',(8,8,9),'#ff9fd0',.8,.1,target=(0,0,0))
     else: light('SUN',(-6,3,10),'#fff0dc',2.3 if n=='board' else 2.9,.12,target=(0,0,0)); light('SUN',(7,9,6),'#ff9fd0',1.0,.05,target=(0,0,0)); light('SUN',(6,-8,5),'#6fc8ff',.7,.1,target=(0,0,0))
-    dict(ground=ground,board=board,black=black,white=white,seal=seal,crater=crater,icon_seal=lambda:talis(Ry(-12)@Rz(18),1.12),icon_smash=icon_smash,icon_rush=icon_rush)[n]()
+    dict(ground=ground,board=board,black=black,white=white,seal=seal,crater=crater,icon_seal=lambda:talis(Ry(-12)@Rz(18),1.12),icon_smash=icon_smash,icon_rush=icon_rush,icon_push=icon_push)[n]()
     r=sc.render; r.engine='CYCLES'; r.resolution_x=W; r.resolution_y=H; r.film_transparent=n!='ground'; r.filter_size=.6; r.threads_mode='FIXED'; r.threads=int(os.environ.get('TH','4'))
     q=sc.cycles; q.samples=int(os.environ.get('SPP','48')); q.use_denoising=True; q.denoiser='OPENIMAGEDENOISE'; q.max_bounces=3; q.diffuse_bounces=2; q.sample_clamp_indirect=4; q.use_adaptive_sampling=True; q.adaptive_threshold=.05
     sc.view_settings.view_transform='Standard'; v=sc.view_layers[0]; v.use_pass_normal=True; v.use_pass_z=True

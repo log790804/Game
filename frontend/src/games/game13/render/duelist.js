@@ -19,12 +19,13 @@ export function createDuelist(kit, stage, sheet, id) {
   let flash = 0
   let knock = 0
   let lit = 1
+  let crouch = 0
   const play = (n) => { name = n; t = 0 }
   return {
     x: side * HOME.x, y: HOME.y, body, play,
     hand: () => [side * (HOME.x - 0.95), HOME.y + 1.35],
     hit(k = 1) { play('hurt'); flash = 1; knock = 0.5 * k },
-    update(dt, { rest, active, over }) {
+    update(dt, { rest, active, over, brace }) {
       t += dt
       const a = ANIM[name]
       const count = body.count(name)
@@ -39,6 +40,9 @@ export function createDuelist(kit, stage, sheet, id) {
       flash = Math.max(0, flash - dt * 7)
       knock *= Math.exp(-dt * 5)
       lit += ((active || over ? 1 : 0.62) - lit) * Math.min(1, dt * 8)
+      // 準備接光彈時微微壓低身體
+      crouch += ((brace ? 1 : 0) - crouch) * Math.min(1, dt * 14)
+      body.u.scale.value.set(1 + crouch * 0.03, 1 - crouch * 0.05)
       const x = side * (HOME.x + knock)
       for (const s of [shadow, body]) { s.frame(name, k).at(x, HOME.y); s.u.flip.value = -side }
       body.u.mul.value.setScalar(lit)

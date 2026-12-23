@@ -6,7 +6,7 @@ import { assetUrl } from '@/utils/assetUrl'
 import { N } from '../board'
 import { cellX, cellY, HOME } from '../layout'
 import { bindPointer, pointer } from '../pointer'
-import { SKILLS } from '../sim'
+import { RULES, SKILLS } from '../sim'
 import { createDuelist } from './duelist'
 import { createLabels, createTray } from './hud'
 import p1 from './p1.json'
@@ -18,6 +18,7 @@ const LIGHT = ['#ff9a5a', '#8fe0ff']
 const TINT = ['#ff5a4a', '#4aa8ff']
 const PETAL = [['#ffe4ee', '#ffb8d0', '#f088b0', '#b0588c'], ['#ffd0e0', '#f79abc', '#d86a9c', '#8a4488']]
 const LAMPS = [[-6.9, 4.4], [6.9, 4.4]]
+const HIT_KEY = ['按 F 鍵', '按 . 鍵']
 const FALL = 0.12 // 棋子落下的秒數
 const X = (i) => cellX(i % N)
 const Y = (i) => cellY((i / N) | 0)
@@ -61,6 +62,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   }))
   const pins = Array.from({ length: 6 }, () => kit.sprite(locks.seal, { z: 9 }).show(false))
   const pinText = pins.map(() => label(30))
+  const keyHint = [label(48), label(48)]
   const SHADE = quad(0.62, 0.4, 7, {}, 'void main(){ float d = length(p/s)*2.; if (d > a) discard; gl_FragColor = vec4(0.,0.,0.,.42); }')
 
   // 游標：四角框；待機的一方較小較暗
@@ -80,6 +82,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     colour(m, TINT[i])
     return m
   })
+  // 光彈本體，與「圈縮到底時按下」的提示圈（光彈和搶先手共用）
+  const orb = quad(1.3, 1.3, 42, { k: { value: 10 } }, `
+    void main(){ float d = length(p); float w = k + 1.5*sin(atan(p.y, p.x)*5. + t*24.); if (d > w) discard; vec3 q = d < w*.42 ? vec3(1.) : d < w*.74 ? mix(c, vec3(1.), .5) : c; gl_FragColor = vec4(q, 1.); }`)
+  const cue = quad(4.4, 4.4, 41, { k: { value: 40 }, goal: { value: 15 }, sq: { value: 1 } }, `
+    void main(){ vec2 q = vec2(p.x, p.y/sq); float d = length(q); bool aim = abs(d - goal) < 1.2 && mod(floor(atan(q.y, q.x)*5.1), 2.) < 1.; bool ring = abs(d - k) < 1.8; bool rim = abs(d - k) < 3.2; if (!aim && !rim) discard; gl_FragColor = vec4(ring ? mix(c, vec3(1.), .35) : aim ? vec3(1.) : vec3(.07,.03,.12), 1.); }`)
+  const token = kit.sprite(looks[0], { z: 43 }).show(false)
   // 差一手就成五的點
   const alerts = Array.from({ length: 12 }, () => quad(0.6, 0.5, 9.5, {}, `
     void main(){ float d = abs(p.x)/11. + abs(p.y)/8.; float w = fract(t*1.4); bool core = d < .36; bool ring = abs(d - w) < .13; if (d > 1. || (!core && !ring)) discard; float k = core ? .95 : (1. - w); gl_FragColor = vec4(mix(c, vec3(1.), core ? .35 : 0.)*k, k); }`))
@@ -101,6 +109,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   let tense = 0
   let shot = 0
   let who = [0, 0]
+  let back = null // 被彈開的光彈
+
+  const chest = (id) => [men[id].x + (id ? -0.25 : 0.25), HOME.y + 1.15]
+  // 光彈沿弧線飛向對手；還沒放出去時停在棋子上方抖動
+  function volleyAt(v, t) {
+    const x = X(v.i)
+    const y = Y(v.i) + 0.55
+    const k = v.at < 0 ? 0 : Math.min(1, (t - v.at) / RULES.fly)
+    const [fx1, fy1] = chest(1 - v.by)
+    return [x + (fx1 - x) * k, y + (fy1 - y) * k + Math.sin(k * PI) * 1.1, k]
+  }
 
   const near = (i, reach, power) => {
     for (let k = 0; k < stones.length; k += 1) {
@@ -141,6 +160,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       men.forEach((m) => m.reset())
       who = [0, 0]
       lit = shot = 0
+      back = null
     },
     event(e, sim) {
       const m = men[e.id]
@@ -151,7 +171,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         case 'turn': who = [0, 0]; break
         case 'place': {
           const o = stones[e.i]
-          Object.assign(o, { who: e.id + 1, h: 2.6, v: 0, t: 0, drop: true, chain: e.chain, squash: 0, wait: 0, kick: 0, glow: 0, fly: null })
+          Object.assign(o, { who: e.id + 1, h: 2.6, v: 0, t: 0, drop: true, chain: e.chain, squash: 0, wait: 0, kick: 0, glow: 0, slide: 0, fly: null })
           wear(o.s, looks[e.id]).show(true)
           o.s.edge('#ffffff', 0)
           m.play('cast')
@@ -171,6 +191,82 @@ export function createView(THREE, canvas, { calm = false } = {}) {
             wind = Math.max(wind, 1)
           }
           if (e.double) { stage.flash(0.35, LIGHT[e.id]); stage.focus(x * 0.6, y * 0.6 + 0.4, 0.5, 0.86) }
+          break
+        }
+        case 'launch':
+          m.play('skill')
+          fx.ring(x, y + 0.5, 1.1, c, { life: 0.22, thick: 5 })
+          fx.sparks(x, y + 0.5, 12, c, { speed: 9, life: 0.3 })
+          break
+        case 'early': fx.text('太早！', m.x, HOME.y + 2.9, { size: 20, vy: 1.4, g: 1, life: 0.8, top: '#ffffff', bottom: '#a08bae' }); break
+        case 'parry': {
+          const [cx, cy] = chest(e.id)
+          const foe = men[1 - e.id]
+          const dir = e.id ? -1 : 1
+          m.play('cast')
+          fx.slash(cx + dir * 0.2, cy, { from: -80, to: 80, r: 1.5, width: 0.55, ramp: 'gold', facing: dir, life: 0.26 })
+          fx.star(cx + dir * 0.4, cy, 1.7, 'gold', { n: 14, life: 0.28 })
+          fx.ring(cx, cy, 2.6, 'white', { life: 0.35, thick: 6 })
+          fx.sparks(cx, cy, 34, 'gold', { angle: dir > 0 ? 0 : PI, spread: 1, speed: 15, life: 0.45 })
+          fx.text('彈開！', m.x, HOME.y + 3, { size: 28, vy: 1.8, g: 1.6, life: 1, top: '#ffffff', bottom: '#ffd45a' })
+          back = { t: 0, x: cx, y: cy, to: foe, id: 1 - e.id }
+          stage.shake(0.28)
+          stage.split(2)
+          break
+        }
+        case 'hit': {
+          const [cx, cy] = chest(e.id)
+          const r = RAMP[1 - e.id]
+          const big = e.big ? 1.5 : 1
+          const dir = e.id ? 1 : -1
+          m.hit(0.7 * big)
+          fx.star(cx, cy, 1.6 * big, r, { n: 14, life: 0.32 })
+          fx.ring(cx, cy, 2.4 * big, r, { life: 0.4, thick: 7 })
+          fx.ring(m.x, HOME.y, 1.8 * big, 'white', { life: 0.4, thick: 4, squash: 0.4 })
+          fx.glow(cx, cy, 2.6 * big, r, { life: 0.4, power: 0.8, light: 1.4 })
+          fx.sparks(cx, cy, 26 * big, r, { angle: dir > 0 ? 0.4 : PI - 0.4, spread: 0.9, speed: 14, life: 0.5, size: 3 })
+          for (let n = 0; n < 5; n += 1) fx.puff(m.x + fx.R(-0.6, 0.6), HOME.y + fx.R(0, 0.3), fx.R(0.15, 0.32), 'dust', { vx: dir * fx.R(0.5, 2.5) })
+          fx.text(`時間 -${e.slow}`, m.x, HOME.y + 2.9, { size: e.big ? 24 : 19, vy: 1.6, g: 1.4, life: 1.2, top: '#ffffff', bottom: '#ff5a3a' })
+          stage.shake(0.3 * big)
+          stage.split(1.5 * big)
+          if (e.big) stage.flash(0.25, LIGHT[1 - e.id])
+          break
+        }
+        case 'tossPress': {
+          fx.ring(m.x, HOME.y + 1, 1.3, c, { life: 0.3, thick: 4 })
+          m.play('cast')
+          break
+        }
+        case 'toss': {
+          const cx = 0
+          fx.star(cx, 0.1, 2, c, { n: 16, life: 0.35 })
+          fx.ring(cx, 0, 3.4, c, { life: 0.45, thick: 7, squash: 0.7 })
+          fx.sparks(cx, 0.1, 30, c, { speed: 12, life: 0.5 })
+          e.err.forEach((v, i) => {
+            const t = v === null ? '沒按' : Math.abs(v) < 0.02 ? '完美！' : `${v < 0 ? '早' : '晚'} ${Math.abs(v).toFixed(2)}`
+            fx.text(t, men[i].x * 0.97, HOME.y + 2.9, { size: 15, vy: 0.9, g: 0.6, life: 1.3, top: '#ffffff', bottom: i === e.id ? '#ffd45a' : '#a08bae' })
+          })
+          fx.text(e.id ? '玩家 2 先下' : '玩家 1 先下', 0, 1.3, { size: 28, vy: 1.2, g: 1, life: 1.3, top: '#ffffff', bottom: e.id ? '#5fc8ff' : '#ff7a3a' })
+          m.play('taunt')
+          bumpV -= 1.6
+          stage.shake(0.25)
+          break
+        }
+        case 'push': {
+          const o = stones[e.i]
+          const p = stones[e.to]
+          const dir = Math.sign(e.to - e.i)
+          m.play('skill')
+          Object.assign(p, { who: o.who, h: 0, v: 0, drop: false, squash: 0, kick: 0, glow: 0.5, fly: null, slide: -dir * (X(1) - X(0)) })
+          wear(p.s, looks[o.who - 1]).show(true)
+          o.who = 0
+          o.s.show(false)
+          fx.slash(x - dir * 0.25, y + 0.1, { from: -70, to: 70, r: 1.1, width: 0.45, ramp: 'ice', facing: dir, life: 0.24, squash: 0.8 })
+          fx.sparks(x, y + 0.1, 22, 'white', { angle: dir > 0 ? 0 : PI, spread: 0.45, speed: 13, life: 0.35 })
+          for (let n = 0; n < 5; n += 1) fx.puff(x - dir * n * 0.1, y + fx.R(-0.1, 0.15), fx.R(0.12, 0.24), 'dust', { delay: n * 0.02, vx: -dir })
+          fx.text('推！', x, y + 0.9, { size: 24, vy: 2, g: 2, life: 0.9, top: '#ffffff', bottom: '#5fe0d0' })
+          near(e.to, 3, 1)
+          stage.shake(0.22)
           break
         }
         case 'block':
@@ -266,7 +362,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           fx.ring(0, 0, 7, 'white', { life: 0.6, thick: 6, squash: 0.7 })
           stage.shake(0.25)
           break
-        case 'deny': fx.ring(x, y, 0.5, 'dust', { life: 0.2, squash: 0.7, thick: 2 }); break
+        case 'deny':
+          if (e.why) fx.text(e.why, x, y + 0.8, { size: 15, vy: 1.4, g: 1.2, life: 0.8, top: '#ffffff', bottom: '#ff9a8a' })
+          fx.ring(x, y, 0.5, 'dust', { life: 0.2, squash: 0.7, thick: 2 }); break
         default:
       }
       if (e.type === 'over' && sim.winner >= 0) wind = 3
@@ -278,7 +376,10 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const over = sim.phase === 'over'
       const turn = sim.mode === 'turn' && sim.phase !== 'over'
       const live = turn && sim.phase === 'fight'
-      pointer.turn = sim.turn
+      const volley = sim.mode === 'volley' ? sim.volley : null
+      const toss = sim.mode === 'toss' && sim.phase === 'fight' ? sim.toss : null
+      pointer.turn = volley ? 1 - volley.by : toss ? 0 : sim.turn
+      pointer.free = !!(volley || toss)
 
       // 棋盤受力後的彈簧
       const g = Math.min(dt, 0.033)
@@ -288,7 +389,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       board.at(0, -0.35 + by)
 
       men.forEach((m, i) => m.update(step, {
-        active: sim.turn === i || sim.mode !== 'turn', over,
+        active: sim.turn === i || sim.mode !== 'turn', over, brace: volley && volley.by !== i,
         rest: over || (sim.mode === 'strike' && sim.t > 1.5) ? (sim.roundWinner === i ? 'win' : sim.roundWinner < 0 ? 'idle' : 'lose') : sim.turn === i && live ? 'think' : 'idle'
       }))
 
@@ -319,13 +420,65 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         }
         o.squash = Math.max(0, o.squash - step * 8)
         o.glow = Math.max(0, o.glow - dt * 1.3)
-        const s = o.s.at(X(i), Y(i) + by + o.h)
+        o.slide = (o.slide ?? 0) * Math.exp(-step * 16)
+        const s = o.s.at(X(i) + o.slide, Y(i) + by + o.h)
         s.u.scale.value.set(1 + o.squash * 0.18, 1 - o.squash * 0.28)
         s.u.rot.value = 0
         const last = sim.last === i && sim.mode !== 'strike'
         s.flash(LIGHT[o.who - 1], Math.max(o.glow * 0.2, o.drop ? 0.3 : 0))
         s.edge(o.glow > 0 ? LIGHT[o.who - 1] : '#ffd45a', o.glow > 0 ? 1 : last ? 0.75 + 0.25 * Math.sin(clock * 6) : 0)
       })
+
+      // 光彈
+      keyHint.forEach((l) => l.hide())
+      orb.visible = cue.visible = false
+      const paint = (m, hex, k) => { m.visible = true; colour(m, hex); m.material.uniforms.t.value = clock; m.material.uniforms.k.value = k }
+      if (volley && sim.t > FALL) {
+        const v = volley
+        const [x, y, k] = volleyAt(v, sim.t)
+        const wait = v.at < 0
+        paint(orb, LIGHT[v.by], (v.big ? 19 : 14) * Math.min(1, (sim.t - FALL) * 9))
+        orb.position.set(x + (wait ? fx.R(-0.04, 0.04) : 0), y, 0)
+        stage.light(x, y, LIGHT[v.by], 2.4, 0.7)
+        if (!frozen) for (let n = 0; n < 3; n += 1) wait ? fx.gather(x, y, RAMP[v.by], 1.1, 1) : fx.dot({ x: x + fx.R(-0.15, 0.15), y: y + fx.R(-0.15, 0.15), vx: fx.R(-1, 1), vy: fx.R(-1, 1), life: fx.R(0.15, 0.35), size: 4 - n, ramp: RAMP[v.by], glow: 0.5 })
+        if (!v.tried) {
+          const [cx, cy] = chest(1 - v.by)
+          paint(cue, TINT[1 - v.by], 20 + (1 - k) * 52)
+          cue.material.uniforms.goal.value = 20
+          cue.material.uniforms.sq.value = 1
+          cue.position.set(cx, cy, 0)
+          keyHint[1 - v.by].set(HIT_KEY[1 - v.by], cx, cy + 1, { size: 14, color: '#ffe27a' })
+        }
+      }
+      if (back) {
+        back.t += step / 0.32
+        const k = back.t
+        const x = back.x + (back.to.x - back.x) * k
+        const y = back.y + (HOME.y + 1.15 - back.y) * k + Math.sin(k * PI) * 0.8
+        paint(orb, '#ffe27a', 9)
+        orb.position.set(x, y, 0)
+        fx.dot({ x, y, vx: fx.R(-1, 1), vy: fx.R(-1, 1), life: 0.25, size: 3, ramp: 'gold', glow: 0.5 })
+        if (k >= 1) { back.to.hit(0.35); fx.star(x, y, 1.1, 'gold', { n: 10, life: 0.25 }); fx.sparks(x, y, 16, 'gold', { speed: 10, life: 0.35 }); back = null }
+      }
+
+      // 搶先手：棋子拋到空中再落回天元
+      token.show(!!toss && toss.winner < 0)
+      if (toss && toss.winner < 0) {
+        const left = toss.at - sim.t
+        const k = Math.max(0, Math.min(1, left / toss.at))
+        const h = 4 * 3.4 * k * (1 - k)
+        wear(token, looks[Math.floor(clock * 7) % 2]).at(0, by + 0.05 + h)
+        token.u.rot.value = left > 0 ? k * PI * 6 : 0
+        SHADE.visible = true
+        SHADE.position.set(0, by - 0.03, 0)
+        SHADE.material.uniforms.a.value = 1 - 0.7 * (h / 3.4)
+        paint(cue, '#ffd45a', 15 + Math.min(70, Math.max(0, left) * 62))
+        cue.material.uniforms.goal.value = 15
+        cue.material.uniforms.sq.value = 0.72
+        cue.position.set(0, by, 0)
+        stage.light(0, 0.2, '#ffd45a', 2.4, 0.4)
+        ;[0, 1].forEach((i) => { if (toss.err[i] === null) keyHint[i].set(HIT_KEY[i], men[i].x, HOME.y + 2.7 + Math.round(Math.abs(Math.sin(clock * 5)) * 4) / 40, { size: 20, color: '#ffe27a' }) })
+      }
 
       // 五連：依序點亮，再化成光彈打向輸家
       if (sim.mode === 'strike' && sim.line) {
@@ -390,7 +543,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const u = cur.m.material.uniforms
         u.gap.value = mine ? 1 + Math.round(Math.sin(clock * 7)) : -2
         u.dim.value = mine ? 1 : 0.6
-        colour(cur.m, mine && p.skill >= 0 ? (p.skill ? '#ffd45a' : '#c07aff') : TINT[i])
+        colour(cur.m, mine && p.skill >= 0 ? (['#c07aff', '#5fe0d0', '#ffd45a'][p.skill]) : TINT[i])
         const eye = eyes[i]
         eye.visible = p.mark >= 0 && live
         if (eye.visible) {
@@ -408,6 +561,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         wear(ghost, looks[sim.turn]).at(cur.x, cur.y + by + 0.06 + Math.round(Math.sin(clock * 5)) / 40)
         ghost.u.alpha.value = 0.62
       }
+      held[1].u.flip.value = sim.turn ? -1 : 1
       held.forEach((s, k) => s.show(live && me.skill === k).at(cur.x + 0.1, cur.y + 0.62 + Math.round(Math.sin(clock * 6) * 2) / 40))
 
       let n = 0
@@ -448,7 +602,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         emitT -= 1 / 30
         if (Math.random() < 0.22 + wind * 0.8) fx.dot({ x: fx.R(-11, 8), y: 6, vx: fx.R(0.5, 1.4) + wind * 6, vy: fx.R(-1.5, -0.8), sway: 5, life: wind > 0.5 ? 2.4 : 7, size: fx.R(2, 4) | 0, glow: 0, ramp: fx.pick(PETAL) })
         if (live && me.gauge >= 100) fx.dot({ x: men[sim.turn].x + fx.R(-0.7, 0.7), y: HOME.y + fx.R(0, 0.5), vy: fx.R(1.5, 3.5), life: 0.5, size: 2, ramp: 'gold', glow: 0.6 })
-        if (live && me.skill >= 0) fx.gather(...men[sim.turn].hand(), me.skill ? 'gold' : 'violet', 1, 1)
+        if (live && me.skill >= 0) fx.gather(...men[sim.turn].hand(), ['violet', 'ice', 'gold'][me.skill], 1, 1)
         if (over && sim.winner >= 0 && Math.random() < 0.5) fx.dot({ x: men[sim.winner].x + fx.R(-1.8, 1.8), y: HOME.y + 4, vy: -2, sway: 8, life: 1.8, size: 3, glow: 0, ramp: ['#ffe27a', '#ffb02a', TINT[sim.winner], '#8a4488'] })
       }
 
