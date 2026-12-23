@@ -16,7 +16,7 @@ const { PI } = Math
 const boardSize = ({ cols, rows }) => [Math.floor((cols * 46 + 72) / 2) * 2, Math.floor((rows * 52 + 84) / 2) * 2]
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
-  const stage = createPixelStage(THREE, canvas, { calm, minView: 320, maxView: 596 })
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 320, maxView: 980, buffer: [1024, 984] })
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage, { z: 45 })
   const sky = kit.image(assetUrl('/assets/G19/pixel/sky.png'), 1000, 620, { z: -50 })

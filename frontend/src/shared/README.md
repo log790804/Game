@@ -57,7 +57,7 @@
 - 特效用 `pixel/fx.js` 的 `RAMPS` 色階（白、亮、主色、暗），先亮後暗，不要整片蓋住角色。
 - 每次命中至少要有：頓幀、受擊動作、短閃白、火花、數字、光源。大招再加鏡頭推近、壓暗背景與震動。
 
-**`pixel/stage.js`** `createPixelStage(THREE, canvas, { calm })`
+**`pixel/stage.js`** `createPixelStage(THREE, canvas, { calm, buffer? })`（`buffer: [寬, 高]` 是低解析畫布上限，預設 `[1024, 600]`，直式要看得更高才需要加大）
 
 - 每格呼叫 `look(x, y, view, rate)` 設定鏡頭（`view` 是畫面高的像素數），最後呼叫 `render(dt, real)`。
 - 效果：`shake(k)`、`flash(k, 色)`、`split(k)`、`focus(x, y, 秒, 倍率)`、`light(x, y, 色, 半徑, 強度, 秒)`（最多 8 盞，自動取最亮的）。
