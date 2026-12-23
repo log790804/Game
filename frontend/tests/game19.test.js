@@ -270,6 +270,15 @@ test('點兩下方向在地上衝刺，按住或慢慢點不會', () => {
   assert.ok(!ev.some((e) => e.type === 'dash'))
 })
 
+test('地上衝刺會在島邊停住', () => {
+  const sim = ready()
+  const f = sim.fighters[0]
+  f.x = 6.2
+  tap(sim, 1)
+  run(sim, 0.4)
+  assert.ok(f.ground && f.x > 7)
+})
+
 test('衝刺中攻擊是衝刺斬', () => {
   const sim = ready()
   faceOff(sim, 3.4)

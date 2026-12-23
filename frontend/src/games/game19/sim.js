@@ -695,6 +695,8 @@ export function createSim({ seed = 1, arena = seed % ARENAS.length } = {}) {
     }
     if (f.state === 'dash') {
       f.vx = f.dir * (f.dashAir ? DASH.airSpeed : DASH.speed)
+      // 地上衝刺會在平台邊緣煞住，不會自己衝出去
+      if (f.ground && Math.abs(f.x + f.vx * DT - f.ground.x) > f.ground.half && (f.x - f.ground.x) * f.vx > 0) f.vx = 0
       if (f.dashAir) f.vy = 0
       else if (f.attackBuf > 0 && f.ground) {
         f.attackBuf = 0
@@ -702,7 +704,7 @@ export function createSim({ seed = 1, arena = seed % ARENAS.length } = {}) {
         return
       }
       if (f.jumpBuf > 0 && !f.dashAir) { setState(f, 'free'); doJump(f) }
-      else if (f.t >= (f.dashAir ? DASH.airTime : DASH.time)) { f.vx = f.dir * RUN; setState(f, 'free') }
+      else if (f.t >= (f.dashAir ? DASH.airTime : DASH.time)) { if (f.vx) f.vx = f.dir * RUN; setState(f, 'free') }
       return
     }
 

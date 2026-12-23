@@ -225,6 +225,26 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     }
   }
 
+  // 中央爭奪任務：左右兩條進度往中間推，下方是剩餘時間
+  function drawQuest(x, q) {
+    if (!q) return
+    const w = 124
+    const a = W / 2 - w / 2
+    const b = TOP + 4
+    x.fillStyle = '#120a24'; x.fillRect(a - 2, b - 2, w + 4, 42)
+    x.fillStyle = floor(clock * 4) % 2 ? '#ffe27a' : '#ffb02a'; x.fillRect(a - 1, b - 1, w + 2, 40)
+    x.fillStyle = '#1e1238'; x.fillRect(a, b, w, 38)
+    const t = tiles.word(q.text, 14, '#fff3c0')
+    x.drawImage(t, round(W / 2 - t.width / 2), b + 1)
+    const cell = floor(52 / q.goal)
+    for (const id of [0, 1]) for (let i = 0; i < q.goal; i += 1) {
+      const px = id ? a + w - 6 - (i + 1) * cell : a + 6 + i * cell
+      x.fillStyle = '#0c0820'; x.fillRect(px, b + 22, cell - 2, 8)
+      if (i < q.got[id]) { x.fillStyle = TEAM[id][1]; x.fillRect(px, b + 22, cell - 2, 8); x.fillStyle = TEAM[id][0]; x.fillRect(px, b + 22, cell - 2, 2) }
+    }
+    x.fillStyle = q.t < 5 ? '#ff4a4a' : '#ffc83a'; x.fillRect(a + 6, b + 33, round((q.t / RULES.questTime) * (w - 12)), 2)
+  }
+
   function flyShots(x, sim, dt) {
     trail += dt
     for (const o of sim.shots) {
@@ -237,6 +257,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       x.fillStyle = SKILL_COLOR[o.skill]; x.fillRect(round(px) - 17, round(py) - 17, 34, 34)
       x.fillStyle = '#1e1238'; x.fillRect(round(px) - 15, round(py) - 15, 30, 30)
       tiles.icon(x, o.skill, round(px) - 12, round(py) - 12, 3, floor(clock * 14) % 2 ? '#ffffff' : SKILL_COLOR[o.skill])
+      // 還要消幾行才能打回去
+      const hint = tiles.word(`消 ${o.need} 行打回`, 12, '#ffffff')
+      x.fillStyle = '#120a24'; x.fillRect(round(px) - hint.width / 2 - 2, round(py) + 21, hint.width + 4, 17)
+      x.drawImage(hint, round(px - hint.width / 2), round(py) + 20)
       if (trail > 0.016 && dt > 0) fx.sparks(wx(px), wy(py), 2, SKILL_RAMP[o.skill], { angle: o.to ? PI : 0, spread: 0.7, speed: 4, life: 0.4, g: 0, from: 0.4 })
     }
     if (trail > 0.016) trail = 0
@@ -346,6 +370,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           stage.shake(0.5)
           break
         case 'bounce': duel.play(e.id, 'smash'); word('打回去！', mid(e.id), 0.2, 20, HUE[e.id]); fx.ring(mid(e.id), 0, 2.2, HUE[e.id], { thick: 6 }); break
+        case 'chip': word(`再 ${e.need} 行！`, mid(e.id), 0.2, 16, HUE[e.id]); fx.sparks(mid(e.id), 0, 16, HUE[e.id], { speed: 9 }); break
+        case 'quest': fx.ring(0, wy(TOP + 24), 2, 'gold', { thick: 5 }); fx.sparks(0, wy(TOP + 24), 20, 'gold', { speed: 8 }); break
+        case 'questWin': duel.play(e.id, 'smash'); word('搶到！', mid(e.id), 1, 24, 'gold', { life: 1 }); fx.star(0, wy(TOP + 24), 1.8, HUE[e.id], { n: 16, life: 0.3 }); fx.ring(mid(e.id), 0.6, 2.6, 'gold', { thick: 6 }); fx.sparks(0, wy(TOP + 24), 40, 'gold', { speed: 13, life: 0.5 }); stage.shake(0.2); break
         case 'clash': duel.play(e.id, 'smash'); word('抵銷！', 0, 0.6, 22, 'white'); fx.star(0, 0, 2.4, 'gold', { n: 18, life: 0.35 }); fx.ring(0, 0, 3, 'white', { thick: 6 }); fx.sparks(0, 0, 50, 'gold', { speed: 16 }); stage.shake(0.35); break
         case 'skillHit': duel.play(e.id, 'heavyHurt'); word(LABEL[e.skill], mid(e.id), 0.4, 24, SKILL_RAMP[e.skill]); fx.ring(mid(e.id), 0, 2.8, SKILL_RAMP[e.skill], { thick: 6 }); fx.sparks(mid(e.id), 0, 30, SKILL_RAMP[e.skill], { speed: 12 }); kick(e.id, e.id ? 150 : -150, 0); break
         case 'ko':
@@ -366,6 +393,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const { x } = front
       x.clearRect(0, 0, W, H)
       sim.sides.forEach((s, i) => drawSide(x, s, looks[i], sim, dt))
+      drawQuest(x, sim.quest)
       flyShots(x, sim, dt)
       flyBalls(dt)
       front.tex.needsUpdate = true
