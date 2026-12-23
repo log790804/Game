@@ -43,7 +43,7 @@ const games = {
   5: {
     title: '節奏大師對戰',
     subtitle: '已開放遊玩',
-    description: '雙軌落下音符配合 Web Audio 節拍，Perfect／Good／Miss 判定累積 Combo 倍率，限時比拚準度總分。',
+    description: '每小節比誰更準，準的人在重拍出手打掉對手體力；出題對決、接題反擊，還能放干擾技互相搗亂。',
     route: '/game06'
   },
   6: {
@@ -79,7 +79,7 @@ const games = {
   11: {
     title: '砲彈對決',
     subtitle: '已開放遊玩',
-    description: '輪流調整角度與力道隔地形互轟，注意風速與可破壞地形，打中對方扣血，三局兩勝。',
+    description: '兩邊同時蓄力隔山互轟，砲彈會炸開地形；看準時機開護盾就能反彈，還能搶空投，三局兩勝。',
     route: '/game12'
   },
   12: {
@@ -103,7 +103,7 @@ const games = {
   15: {
     title: '投籃對決',
     subtitle: '已開放遊玩',
-    description: '調整方向蓄力投籃，籃框會左右移動；投進有機率獲得干擾卡，按鍵讓對手籃框瘋狂亂飄，60 秒比進球。',
+    description: '一顆球、一對一鬥牛：抓準時機投籃、灌籃、抄截、過人與蓋火鍋，空中對決比誰按得快，90 秒比高分。',
     route: '/game16'
   },
   16: {
