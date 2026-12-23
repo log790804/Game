@@ -11,9 +11,9 @@ const accents = [
 
 const games = {
   0: {
-    title: '翻牌遊戲',
+    title: '翻牌對決',
     subtitle: '已開放遊玩',
-    description: '雙人輪流翻牌配對計分，支援 4x4 到 8x8、圖片客製與遊戲紀錄保存。',
+    description: '兩人同時搶翻同一副牌，湊成一對就施法攻擊對手，還能搶牌、格擋與放必殺技。支援輪流模式、4×4 到 8×8 盤面與自訂牌面。',
     route: '/game01'
   },
   1: {
