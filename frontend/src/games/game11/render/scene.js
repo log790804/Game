@@ -5,6 +5,7 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { assetUrl } from '@/utils/assetUrl'
 import { FIELD_H, FIELD_W, TILE } from '../maps.js'
+import { RULES } from '../sim.js'
 import { createPool, createQuads, ITEMS, lerp, mx, my, TAU, TEAMS } from './kit'
 import { createWorld } from './world'
 import { createTank } from './tank'
@@ -42,6 +43,10 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
   const baseBars = TEAMS.map((t) => quad(56, 8, 994, `
     void main(){ vec2 q = floor(vec2(p.x + 28., 4. - p.y)); vec3 k = vec3(.05,.02,.12); if (q.x > 0. && q.x < 55. && q.y > 0. && q.y < 7.) { float u = (q.x - 1.)/54.; k = u < hp ? (q.y < 3. ? mix(c, vec3(1.), .5) : c) : u < old ? vec3(1.) : vec3(.24,.17,.36); }
       gl_FragColor = vec4(k, 1.); }`, { hp: 1, old: 1 }).color(t.main))
+
+  // 反擊後基地短暫無敵的護罩
+  const domes = TEAMS.map((t) => quad(92, 84, 993, `
+    void main(){ float r = length(p/s)*2.; if (r > 1.) discard; float v = ditherStep(smoothstep(.55, 1., r)*.8 + step(.93, r)*.5 + .12, 5.)*a; vec3 k = mix(c, vec3(1.), step(.93, r)*.6); gl_FragColor = vec4(k*v, v*.4); }`).color(t.light))
 
   let sim = first
   let level = null
@@ -100,6 +105,13 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.glow(x, up, big ? 1.8 : 1, k, { life: 0.14, light: big ? 1.3 : 0.8 })
         fx.sparks(x, up, big ? 14 : 6, k, { angle: a, spread: 0.45, speed: big ? 13 : 9, life: 0.2, g: 0 })
         fx.puff(x, up, big ? 0.24 : 0.13, 'dust', { vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5 + 0.4, life: 0.4 })
+        if (e.perfect) {
+          fx.star(x, up, 1.5, 'white', { n: 14, life: 0.2 })
+          fx.ring(x, up, 2, 'gold', { life: 0.3, thick: 6 })
+          fx.sparks(x, up, 16, 'gold', { angle: a, spread: 0.3, speed: 18, life: 0.3, g: 0 })
+          word('完美！', x, y + 1.1, 20, e.id)
+          stage.shake(0.2)
+        }
         if (big) { fx.ring(x, up, 1.2, k, { life: 0.2, thick: 4 }); stage.shake(0.26) } else stage.shake(0.07)
         break
       }
@@ -195,7 +207,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         fx.ring(x, up, 1.8, c, { thick: 5 })
         fx.glow(x, up, 2.2, c, { light: 1.5 })
         fx.sparks(x, up, 22, 'white', { angle: a, spread: 0.5, speed: 17, life: 0.3, g: 0 })
-        word('反彈！', x, y + 1.1, 22, e.id)
+        word(e.n > 1 ? `反彈×${e.n}` : '反彈！', x, y + 1.1, Math.min(30, 20 + e.n * 2), e.id)
         stage.shake(0.34)
         stage.split(0.9)
         break
@@ -237,6 +249,16 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
         word(it.name, x, y + 1, 18, e.id)
         break
       }
+      case 'lastStand':
+        dim = 1
+        fx.star(x, up, 3.4, c, { n: 20, life: 0.4 })
+        fx.ring(x, y, mx(e.r), 'white', { life: 0.4, thick: 8 })
+        fx.ring(x, y, mx(e.r) * 1.15, c, { life: 0.65, thick: 12 })
+        fx.pillar(x, y, 12, 2.6, PI / 2, c, 0.9)
+        fx.sparks(x, up, 40, c, { speed: 20, life: 0.6, g: 0 })
+        stage.shake(0.8)
+        stage.flash(0.35, team.light)
+        break
       case 'repair':
         fx.ring(x, y, 2.2, 'gold', { thick: 6 })
         fx.pillar(x, y - 0.3, 3, 1.6, PI / 2, 'gold', 0.5)
@@ -272,6 +294,14 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
   function drawProps(dt) {
     items.begin(); shades.begin(); marks.begin()
     const mark = (x, y, w, h, a, color) => { const q = marks.take().size(w, h).at(mx(x), my(y)).color(color); q.u.a.value = a; q.u.t.value = now }
+    // 等待重生：在選好的位置縮小光圈，歸位時剛好重生
+    for (const t of sim.tanks) {
+      if (t.alive || sim.phase !== 'fight') continue
+      const s = level.spawns[t.id][t.spawn]
+      const k = Math.max(0, t.dead / RULES.respawn)
+      mark(s.x, s.y, 50 + k * 60, 44 + k * 52, 0.5, TEAMS[t.id].main)
+      stage.light(mx(s.x), my(s.y), TEAMS[t.id].light, 1.8, 0.7)
+    }
     for (const m of sim.mines) {
       const on = m.arm <= 0 && Math.sin(now * 9) > 0
       put(`mine${m.owner + 1}`, on ? 1 : 0, mx(m.x), my(m.y), 18)
@@ -353,6 +383,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
     drawProps(dt)
     drawShots(dt, alpha)
     s.bases.forEach((q, i) => {
+      domes[i].show(q.guard > 0).at(mx(q.x), my(q.y) + 0.15).u.a.value = Math.min(1, q.guard * 2)
       shown[i] = lerp(shown[i], q.hp, 1 - Math.exp(-dt * 5))
       const bar = baseBars[i].show(q.hp > 0).at(Math.max(0.75, Math.min(24.25, mx(q.x))), my(q.y) - 0.68)
       bar.u.hp.value = q.hp / 100

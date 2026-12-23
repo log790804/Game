@@ -164,3 +164,73 @@ test('電腦對戰 24 場都能分出勝負，坦克不會卡進牆或出界', (
   }
   assert.ok(Math.min(...wins) > 4, `勝場 ${wins}`)
 })
+
+test('必殺技：先後按開火與衝刺，差 0.1 秒以內、順序不拘都能施放', () => {
+  for (const [first, second] of [['attackPress', 'powerPress'], ['powerPress', 'attackPress']]) {
+    const sim = arena()
+    sim.tanks[0].gauge = 100
+    run(sim, 0.08, input({ [first]: true }))
+    const ev = run(sim, 0.1, input({ [second]: true }))
+    assert.ok(has(ev, 'super'), first)
+    assert.equal(sim.tanks[0].dash, 0)
+  }
+  const late = arena()
+  late.tanks[0].gauge = 100
+  run(late, 0.4, input({ attackPress: true }))
+  assert.ok(!has(run(late, 0.2, input({ powerPress: true })), 'super'))
+})
+
+test('斜向瞄準：兩個鍵先後放開仍維持斜向，持續按單一方向才轉向', () => {
+  const sim = arena()
+  run(sim, 0.3, input({ x: 1, y: 1 }))
+  assert.equal(sim.tanks[0].dir, -Math.PI / 4)
+  run(sim, 0.05, input({ x: 1 }))
+  run(sim, 0.1)
+  assert.equal(sim.tanks[0].dir, -Math.PI / 4)
+  run(sim, 0.12, input({ x: 1 }))
+  assert.ok(Math.abs(sim.tanks[0].dir) < 1e-9)
+})
+
+test('蓄滿的瞬間放開是完美重砲，多一格傷害；放太久就是一般重砲', () => {
+  for (const [hold, hp] of [[0.78, 3], [1.2, 2]]) {
+    const sim = arena()
+    run(sim, hold, input({ attack: true }))
+    run(sim, 1)
+    assert.equal(sim.tanks[1].hearts, RULES.hearts - hp)
+  }
+})
+
+test('基地第一次掉到 30 以下會反擊一次：震退敵人、集滿能量、短暫無敵', () => {
+  const sim = arena()
+  const base = sim.bases[1]
+  base.hp = 32
+  Object.assign(sim.tanks[0], { x: base.x - 120, y: base.y, dir: 0 })
+  Object.assign(sim.tanks[1], { x: 200, y: 60 })
+  const ev = run(sim, 0.6, input({ attackPress: true }))
+  assert.ok(has(ev, 'lastStand'))
+  assert.equal(sim.tanks[1].gauge, 100)
+  assert.ok(sim.tanks[0].x < base.x - 180)
+  const hp = base.hp
+  Object.assign(sim.tanks[0], { x: base.x - 120, stun: 0, vx: 0, cd: 0 })
+  run(sim, 0.4, input({ attackPress: true }))
+  assert.equal(base.hp, hp)
+  run(sim, 1.5)
+  Object.assign(sim.tanks[0], { x: base.x - 120, y: base.y, dir: 0, vx: 0, vy: 0 })
+  const again = run(sim, 0.5, input({ attackPress: true }))
+  assert.ok(base.hp < hp)
+  assert.ok(!has(again, 'lastStand'))
+})
+
+test('陣亡時按上下選擇重生點', () => {
+  for (const y of [1, -1]) {
+    const sim = arena()
+    const t = sim.tanks[1]
+    t.hearts = 1
+    run(sim, 0.8, input({ attackPress: true }))
+    assert.ok(!t.alive)
+    const ev = run(sim, RULES.respawn, noInput(), input({ y }))
+    const at = ev.find((e) => e.type === 'respawn')
+    const ys = sim.level.spawns[1].map((s) => s.y)
+    assert.equal(at.y, y > 0 ? Math.min(...ys) : Math.max(...ys))
+  }
+})
