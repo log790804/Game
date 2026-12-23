@@ -8,14 +8,18 @@ import { FIELD, HALF, OFFSET, ROLL, BEAM, BOSS, RULES } from '../sim'
 
 const RAMP = ['fire', 'ice']
 const TINT = ['#ff5a4a', '#4aa8ff']
+const SMOKE = [['#8a6a94', '#664c7c', '#473460', '#302246'], ['#6a80a8', '#4a5f8a', '#33446c', '#22304f']]
 const BOOM = { grunt: 0.62, comet: 0.6, raider: 0.9, drone: 0.95, heavy: 1.3, boss: 2.8 }
 export const ITEM_NAMES = { power: '火力提升', missile: '追蹤飛彈', shield: '護盾', energy: '能量' }
+// 母艦缺口位置，與 g02_air.py 的 wreck 相同
+const WRECK = [[[0.32, 0.35], [-0.75, 0.4], [0.85, -0.05]], [[0.7, 0.6], [-0.5, -0.75], [-0.25, 0.35]]]
 const { PI } = Math
 
 export function createView(THREE, canvas, { calm = false } = {}) {
   const stage = createPixelStage(THREE, canvas, { calm, minView: 300, maxView: 592, bloom: 0.5 })
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage, { z: 40 })
+  const haze = createPixelFx(stage, { z: 13 }) // 煙塵畫在機體後面，不遮住戰機與子彈
   const { R } = fx
   Object.assign(stage.cam, { x: 0, y: FIELD.h / 2, view: 360 })
   stage.uniforms.ambient.value.setRGB(0.92, 0.9, 1)
@@ -50,8 +54,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       vec2 g = floor((q + vec2(0., sp*.25))/9.); vec2 l = floor(q + vec2(0., floor(sp*.25))) - floor((q + vec2(0., floor(sp*.25)))/9.)*9.; float h = hash(floor((q + vec2(0., floor(sp*.25)))/9.));
       if (h > .86 && l.x == floor(h*70.) - 60. + 0. ) col += .0;
       if (h > .8 && distance(l, vec2(4.)) < (h > .97 ? 1.2 : .6)) col += vec3(.55,.5,.75)*(.45 + .55*sin(t*3. + h*90.));
-      for (int i = 0; i < 3; i++){ float k = float(i); vec2 u = (q + vec2(k*137., sp*(.6 + k*.75)))*(.0125 - k*.0026); u.x *= .8; float c = cloud(u), lit = cloud(u + vec2(-.12, .16)); float cut = .56 - k*.005 - heat*.02;
+      { vec2 w = q + vec2(0., floor(sp*.45)); float land = vnoise(w*.011 + 40.)*.7 + vnoise(w*.035)*.3; vec2 c = floor(w/4.), f = w - c*4.; float town = smoothstep(.5, .64, land);
+        if (land > .5) col += mix(vec3(.06,.02,.055), vec3(.012,.05,.075), side);
+        float n = hash(c); bool road = mod(c.x, 7.) < 1. || mod(c.y, 9.) < 1.; if (f.x < 1. + step(.93, hash(c + 3.)) && f.y < 1. && n < town*(road ? .75 : .2)) col += mix(vec3(.75,.42,.22), vec3(.3,.55,.7), side)*(.7 + .6*hash(c + 7.)); }
+      for (int i = 0; i < 3; i++){ float k = float(i); vec2 u = (q + vec2(k*137., sp*(.6 + k*.75)))*(.0125 - k*.0026); u.x *= .8; float c = cloud(u), lit = cloud(u + vec2(-.12, .16)); float cut = .595 - k*.005 - heat*.02;
         float v = (c - cut)*6.; if (v > bayer(gl_FragCoord.xy)*.6 + .1) { float b = clamp(.2 + (c - lit)*2.6 + v*.16 + k*.05, 0., 1.); b = floor(b*7. + bayer(gl_FragCoord.xy) + .5)/7.; col = mix(col, shade(b*(.42 + k*.16)), .8); } }
+      { vec2 u = (q + vec2(0., sp*7.))*vec2(.017, .0085); float v = vnoise(u + 70.)*.65 + vnoise(u*2.7)*.35; v = ditherStep(smoothstep(.6, .95, v)*.3, 8.); col = mix(col, mix(vec3(.6,.36,.55), vec3(.35,.55,.8), side), v); }
       col *= 1. - dark*.35; col = mix(col, col*vec3(1.5,.75,.85), heat*.35);
       gl_FragColor = vec4(col, 1.); }`
   const skies = [0, 1].map((i) => quad(FIELD.w + 0.2, FIELD.h + 0.6, 0, { side: { value: i }, heat: { value: 0 }, dark: { value: 0 } }, SKY))
@@ -60,7 +68,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     void main(){ vec2 q = abs(p)/s*2.; float e = pow(max(q.x, q.y), 5.)*low*(.55 + .45*sin(t*7.)); float v = ditherStep(max(a, e*.7), 8.); if (v <= 0.) discard; gl_FragColor = vec4(c*v, v*.75); }`))
   // 金屬邊框與中央軌道
   const FRAME = `uniform float mid; void main(){ vec2 q = floor(p); float e = s.x*.5 - abs(q.x); float seg = mod(q.y + 400., 24.); vec3 c = mix(vec3(.13,.09,.25), vec3(.2,.14,.36), step(12., seg));
-      if (mid > .5) { if (e < 2.) c = vec3(.05,.03,.1); else if (e < 4.) c = vec3(.5,.42,.78); else { float w = mod(q.y*1. + abs(q.x)*2. + t*30., 16.); c = w < 5. ? vec3(.95,.62,.2) : vec3(.16,.1,.28); c *= .75 + .25*step(6., e); } }
+      if (mid > .5) { if (e < 2.) c = vec3(.05,.03,.1); else if (e < 4.) c = vec3(.5,.42,.78); else { float w = mod(q.y*1. + abs(q.x)*2. + t*30., 16.); c = w < 5. ? vec3(.6,.38,.17) : vec3(.16,.1,.28); c *= .75 + .25*step(6., e); } }
       else { float n = hash(floor(q/vec2(12., 24.))); c *= .7 + n*.35; if (seg < 1. || mod(q.x + 400., 24.) < 1.) c *= .5; if (e < 2.) c = vec3(.05,.03,.1); else if (e < 4.) c = vec3(.42,.34,.68); }
       gl_FragColor = vec4(c, 1.); }`
   const rail = quad(FIELD.gap, FIELD.h + 0.6, 30, { mid: { value: 1 } }, FRAME)
@@ -98,7 +106,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     fx.glow(x, y, r * 1.7, c, { life: 0.3, power: 0.6, light: 0.9 })
     fx.ring(x, y, r * 1.15, c, { life: 0.32, thick: 3 })
     fx.sparks(x, y, 5 + size * 5, c, { speed: 6 + size * 3, life: 0.4, g: 4, streak: 0.03 })
-    for (let k = 0; k < 2 + size * 2; k += 1) fx.puff(x + R(-0.3, 0.3) * size, y + R(-0.3, 0.3) * size, R(0.14, 0.26) * size + 0.05, 'dust', { vx: R(-1, 1), vy: R(-0.8, 0.8), life: R(0.35, 0.6), delay: 0.07 })
+    for (let k = 0; k < 2 + size * 2; k += 1) haze.puff(x + R(-0.3, 0.3) * size, y + R(-0.3, 0.3) * size, R(0.1, 0.19) * size + 0.04, SMOKE[i], { vx: R(-1, 1), vy: R(-0.8, 0.8), life: R(0.35, 0.6), delay: 0.07 })
   }
 
   function event(e, sim) {
@@ -146,7 +154,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         fx.star(x, y + 0.7, 1.4, RAMP[i], { life: 0.2 })
         jolt(i, 0.5)
         break
-      case 'missile': fx.puff(x - 0.3, y, 0.12); fx.puff(x + 0.3, y, 0.12); break
+      case 'missile': haze.puff(x - 0.3, y, 0.12); haze.puff(x + 0.3, y, 0.12); break
       case 'summon':
         fx.ring(x, y, 5, RAMP[i], { life: 0.6, thick: 8 })
         fx.glow(x, y, 3, RAMP[i], { life: 0.5 })
@@ -243,7 +251,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         else s.flash('#ffffff', 0)
         if (e.kind === 'boss') {
           over.add(TYPE.bar, by, X(i, 0), Y(i, 8.45), 150, 8, e.hp / e.max)
-          if (e.hp < e.max * 0.4 && puff) fx.puff(x + R(-1, 1), y + R(-0.6, 0.6), R(0.12, 0.3), 'dust', { vy: 1.4, life: 0.5 })
+          if (e.hp < e.max * 0.4 && puff) haze.puff(x + R(-1, 1), y + R(-0.6, 0.6), R(0.12, 0.26), SMOKE[i], { vy: 1.4, life: 0.6 })
+          if (e.hp < e.max * 0.4 && puff) { const [wx, wy] = WRECK[e.look][Math.floor(Math.random() * 3)]; for (let k = 0; k < 3; k += 1) fx.dot({ x: x + wx + R(-0.12, 0.12), y: y + wy, vx: R(-0.4, 0.4), vy: R(1, 2.4), life: R(0.2, 0.4), size: R(2, 4.5), ramp: 'fire' }); if (Math.random() < 0.12) fx.sparks(x + wx, y + wy, 4, 'gold', { speed: 6, life: 0.3, g: 6 }) }
           if (e.t < BOSS.stay && puff) fx.dot({ x: x + R(-0.4, 0.4), y: y + 1, vy: 3, life: 0.25, size: 5, ramp: RAMP[by] })
         } else if (e.hp < e.max && e.max > 6) over.add(TYPE.bar, HUE.gold, x, y + e.r + 0.22, 22, 5, e.hp / e.max)
       }
@@ -337,6 +346,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     rail.material.uniforms.t.value = time
     under.end()
     over.end()
+    haze.update(dt)
     fx.update(dt)
     stage.look(0, FIELD.h / 2, Math.max(FIELD.h * stage.ppm, ((EDGE + 1.7) * 2 * stage.ppm) / aspect))
     stage.render(dt, real)

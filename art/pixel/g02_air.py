@@ -99,8 +99,10 @@ def models():
         if hurt: wreck([(.7,.6),(-.5,-.75),(-.25,.35)])
     def wreck(spots):
         for i,(x,y) in enumerate(spots):
-            star=lambda q,j:[(x+math.cos(a*.785)*q*(1 if a%2 else .55+.2*((i+a)%3)),y+math.sin(a*.785)*q*(1 if a%2 else .6)) for a in range(8)]
-            slab(star(.24,i),.42,.03,G('dark'),.004); slab(star(.14,i),.45,.03,G('hot'),.004)
+            # 斜向撕裂的裂口：不規則黑色破洞，火焰由遊戲畫面即時噴出
+            c,d=math.cos(i*1.9+.6),math.sin(i*1.9+.6); rag=(1,.62,.95,.5,.8,.55,1,.6,.9,.5,.85,.6)
+            def gash(L,W): return [(x+c*u-d*v,y+d*u+c*v) for u,v in ((math.cos(k*math.tau/12)*L*rag[(k+i*5)%12],math.sin(k*math.tau/12)*W*rag[(k*5+i)%12]) for k in range(12))]
+            slab(gash(.33,.2),.42,.03,G('dark'),.004)
     def supply(k=0):
         slab([(-.2,.5),(.2,.5),(.26,.1),(.2,-.5),(.08,-.62),(-.08,-.62),(-.2,-.5),(-.26,.1)],.02,.22,G('white'),.07)
         slab([(.2,.16),(.82,.02),(.86,-.14),(.8,-.2),(.2,-.2)],.0,.09,G('white'),.03,mirror=True); slab([(.6,.07),(.82,.02),(.86,-.14),(.8,-.2),(.6,-.2)],.02,.1,G('gold'),.03,mirror=True)
