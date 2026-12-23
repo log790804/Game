@@ -74,10 +74,12 @@ export function createWorld(paint, scene) {
       const b = paint.sprite(critter[Math.floor(n.rnd() * 5)], { order: 21 })
       b.position.set((i - (c - 1) / 2) * 0.78, 0.02, 0)
       b.userData = { off: R(0, 6), rate: R(0.8, 1.3) }
+      scenery.haze(b, 0.3)
       g.add(b)
       crowd.push(b)
       tinted.push([b.material, 0.6])
     }
+    scenery.haze(base, 0.42)
     g.add(base)
     tinted.push([base.material, 0.6])
     g.position.set(x, y, z)

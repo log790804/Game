@@ -23,6 +23,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     scene.add(m.root)
     return m
   })
+  const tags = [0, 1].map((i) => {
+    const t = fx.nameTag(`玩家 ${i + 1}`, ['#ffb3cd', '#a9deff'][i])
+    scene.add(t)
+    return t
+  })
   const add = (o) => { scene.add(o); o.visible = false; return o }
   const U = (m) => m.material.uniforms
 
@@ -302,7 +307,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           shake(0.1 + e.k * 0.6)
           if (e.k > 0.42) {
             const big = e.k > 0.75
-            fx.word(e.source === 'super' ? '必殺!!' : e.source === 'bomb' ? '轟!' : e.source === 'spike' ? '咚!' : big ? '碰!!' : '啪!', big ? '#ff5b4a' : C.gold, e.x - e.dir * 0.8, e.y + 2.2, big ? 2.5 : 1.8)
+            fx.word(e.source === 'super' ? '必殺!!' : e.source === 'bomb' ? '轟!' : e.source === 'spike' ? '咚!' : big ? '碰!!' : '啪!', big ? '#ff5b4a' : C.gold, e.x - e.dir * 1.9, e.y + 1.5, big ? 2.5 : 1.8)
           }
           if (e.k > 0.6) world.cheer(e.k * 0.8)
           break
@@ -381,6 +386,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       world.update(sim, dt, clock, a)
       sim.fighters.forEach((f, i) => {
         models[i].update(f, sim.freeze > 0 ? dt * 0.35 : dt, clock, a, { frozen, win: over && sim.winner === i && !!f.ground })
+        const on = !f.out && f.respawn <= 0
+        tags[i].visible = on
+        tags[i].position.set(models[i].root.position.x, f.py + (f.y - f.py) * a - 0.26, 0)
+        tags[i].scale.setScalar(Math.max(1.3, cam.d / 13))
         // 落點標記
         let gy = null
         if (!f.out && f.respawn <= 0) for (const p of sim.platforms) if (Math.abs(f.x - p.x) < p.half + 0.2 && p.y <= f.y + 0.1 && (gy === null || p.y > gy)) gy = p.y
