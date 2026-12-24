@@ -38,6 +38,7 @@ const game = {
     ['attack power', '能量滿時同時按：流星轟炸']
   ],
   solo: {
+    goal: '轟掉右邊藍色基地，也要守住自己的',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
     chord: ['attack', 'power'],
     controls: [

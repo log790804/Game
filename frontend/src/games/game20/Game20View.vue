@@ -52,6 +52,7 @@ const game = {
     ['down skill', '奧義，用三格能量']
   ],
   solo: {
+    goal: '靠近電腦出拳出腳，先把他打倒兩次',
     strip: { bottom: '9cqh' }, // 開場按鍵列避開畫面上的資訊
     keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', skill: 'd', super: 'f' },
     chord: ['attack', 'power'], always: true,

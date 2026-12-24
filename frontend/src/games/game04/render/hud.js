@@ -10,9 +10,9 @@ const KEY = (i) => keyFor(i, ['G', '/'], '空白鍵')
 const INK = '#120a24'
 const NAMES = Object.keys(ITEMS)
 
-// panes 為 1 時是手機單人：整個畫面只有一位玩家，左右下角留給拇指
+// panes 為 1 時是單人：整個畫面只有一位玩家。手機的左右下角要留給拇指
 export function createHud(panes = 2) {
-  const solo = panes === 1
+  let solo = panes === 1
   const cv = pixels(2, 2, () => {})
   const g = cv.getContext('2d')
   const floats = []
@@ -90,18 +90,19 @@ export function createHud(panes = 2) {
         }
       }
     }
+    const slot = !(solo && isTouch)
     // 道具欄放在外側下角；手機的道具直接畫在按鍵上
     const S = 60
     const bx = i ? x0 + w - S - 10 : x0 + 10
     const by = H - S - 12
     const rolling = k.roll > 0
     const item = rolling ? NAMES[Math.floor(time * 16) % NAMES.length] : k.item
-    if (!solo) {
+    if (slot) {
       box(INK, bx - 2, by - 2, S + 4, S + 4)
       box(item ? ITEM_COLORS[item] : '#6a4ab0', bx, by, S, S)
       box('#1e1238', bx + 2, by + 2, S - 4, S - 4)
     }
-    if (item && !solo) {
+    if (item && slot) {
       g.drawImage(icon(item), bx + 5, by + 5 - (rolling ? 0 : Math.round(Math.abs(Math.sin(time * 5)) * 4)), 50, 50)
       if (!rolling) {
         text(ITEMS[item], i ? bx + S : bx, by - 13, ITEM_COLORS[item], 16, i ? 1 : 0)
@@ -162,6 +163,7 @@ export function createHud(panes = 2) {
 
   return {
     canvas: cv,
+    setPanes(n) { panes = n; solo = n === 1 },
     resize(w, h, inset = 0) { W = w; H = h; safe = inset; cv.width = w * TEXT_SCALE; cv.height = h * TEXT_SCALE; g.setTransform(TEXT_SCALE, 0, 0, TEXT_SCALE, 0, 0); g.imageSmoothingEnabled = false },
     // 浮動文字：只出現在該玩家的半邊，新的在下、舊的往上推，最多兩行
     say(i, t, color, { size = 18, ms = 900, mark = '' } = {}) {

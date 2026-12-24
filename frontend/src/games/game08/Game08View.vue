@@ -31,6 +31,7 @@ const game = {
     ['down', '地面上：抱緊籃子擋衝撞。平台上：跳下去']
   ],
   solo: {
+    goal: '接水果，再走回左邊的紅色攤位交貨才算分',
     strip: { bottom: '14cqh' }, // 開場按鍵列避開畫面上的資訊
     keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's' },
     controls: [

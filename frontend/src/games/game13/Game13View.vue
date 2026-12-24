@@ -43,6 +43,7 @@ const game = {
     ['undo', '剛落子後悔棋，每局一次']
   ],
   solo: {
+    goal: '先把五顆棋子連成一線；光彈飛來時按空白鍵彈開',
     strip: { maxWidth: '58%' }, // 開場按鍵列避開畫面上的資訊
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', undo: 'f' },
     controls: [

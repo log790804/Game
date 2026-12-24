@@ -41,6 +41,8 @@ const game = {
     ['power', '能量 100：派母艦進攻']
   ],
   solo: {
+    strip: { left: '74%', maxWidth: '40%' }, // 放在電腦那半邊，不擋住自己的飛機
+    goal: '打敵機讓爆炸連起來，把彗星砸到電腦那邊',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', skill: 's', power: 'd' },
     controls: [
       ['left right up down', '飛行'],
