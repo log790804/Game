@@ -1,10 +1,11 @@
 <template>
-  <ArcadeGame :game="game" class="maze" />
+  <ArcadeGame :game="game" class="maze" :class="{ phone: isTouch }" />
 </template>
 
 <script setup>
 import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene, ITEM_NAMES } from './render/scene'
@@ -49,6 +50,21 @@ const game = {
     '綠色晶石累積能量。紅方必殺一路撞破牆壁，藍方必殺直接穿牆。',
     '拖太久石像會醒來追拿鑰匙的人，砍它一刀可以讓它暈住。'
   ],
+  touch: {
+    stick: true,
+    blurb: `你是紅方，拿到鑰匙後往右邊的終點衝。帶著鑰匙會變慢，被打中就會掉。先拿 ${RULES.points} 分獲勝。`,
+    help: [['左手滑動', '在迷宮裡跑，轉角可以先推好方向'], ['揮刀', '衝刺斬：打人、敲碎裂牆'], ['石牆', '在身後變出石牆，擋住追兵'], ['道具', '撿到道具時，石牆鍵會變成道具']],
+    buttons: [
+      { keys: ['attack'], text: '揮刀' },
+      { keys: ['power'], text: (sim, i) => ITEM_NAMES[sim.runners[i].item] ?? `石牆 ${sim.runners[i].walls}`, lit: (sim, i) => !!sim.runners[i].item },
+      { keys: ['attack', 'power'], text: '必殺', super: true }
+    ],
+    // 稍微推歪時只算主要方向；真的斜推就兩個方向都給，轉角會自動選走得通的
+    map([me]) {
+      if (Math.abs(me.x) < Math.abs(me.y) * 0.45) me.x = 0
+      else if (Math.abs(me.y) < Math.abs(me.x) * 0.45) me.y = 0
+    }
+  },
   createSim,
   createBot,
   createView: createScene,
@@ -149,4 +165,10 @@ const game = {
 .maze :deep(.callout) { font-size: 11cqh; }
 .maze :deep(.callout.count) { font-size: 20cqh; }
 .maze :deep(:is(.callout.lost, .callout.small)) { font-size: 7cqh; }
+/* 手機：字放大，避開瀏海 */
+.maze.phone :deep(.plate) { width: 214px; }
+.maze.phone :deep(.plate-1) { left: calc(4px + env(safe-area-inset-left)); }
+.maze.phone :deep(.plate-2) { right: calc(4px + env(safe-area-inset-right)); }
+.maze.phone :deep(.plate-name) { font-size: 13px; }
+.maze.phone :deep(.note) { font-size: 11px; }
 </style>

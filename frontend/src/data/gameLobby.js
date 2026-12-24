@@ -126,7 +126,8 @@ const games = {
     title: '迷宮競速',
     subtitle: '已開放遊玩',
     description: '在同一座會變形的迷宮裡搶鑰匙，衝進對面的終點。可以斬擊、變牆擋路、打碎捷徑，先拿 5 分獲勝。',
-    route: '/game17'
+    route: '/game17',
+    touch: 'solo'
   },
   17: {
     title: '拔槍反應對決',

@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -14,6 +15,8 @@ const SAND = ['#ffe2c0', '#d0a688', '#9a6a5c', '#5a3a48']
 const STONE = ['#d8daf0', '#8a90b8', '#565c8c', '#2c2f52']
 const VIEW = 572
 const CAM_Y = 0.72
+const NEAR = 380 // 手機鏡頭拉近
+const LOW = 8.6 // 手機鏡頭最低看到迷宮下方幾公尺
 const { PI } = Math
 const ANGLE = { right: 0, up: PI / 2, left: PI, down: -PI / 2 }
 // 揮砍的起訖角度
@@ -304,7 +307,14 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
       }
 
       // 整座迷宮同時入鏡，鏡頭只微微跟著兩人
-      stage.look(((a.x + b.x) / 2) * 0.03, CAM_Y, VIEW, 4)
+      if (isTouch) {
+        // 手機：左右幾乎全入鏡，上下跟著自己；最下排也會抬高，不被搖桿與按鍵蓋住
+        const h = NEAR / 80
+        const w = (h * stage.vw) / stage.vh
+        const room = Math.max(0, 12.3 - w) // 底圖寬 25 公尺
+        const y = a.y + Math.max(-1.2, Math.min(1.2, (keyY - a.y) * 0.25))
+        stage.look(Math.max(-room, Math.min(room, a.x * 0.7 + b.x * 0.3)), Math.max(-LOW + h, Math.min(7.3 - h, y)), NEAR, 4)
+      } else stage.look(((a.x + b.x) / 2) * 0.03, CAM_Y, VIEW, 4)
       fx.update(dt)
       stage.render(dt, real)
     },
