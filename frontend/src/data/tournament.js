@@ -4,7 +4,7 @@
 
 const STORAGE_KEY = 'tournament.json'
 
-export const GAME_ROUTES = Array.from({ length: 20 }, (_, i) => `/game${String(i + 1).padStart(2, '0')}`)
+export const GAME_ROUTES = Array.from({ length: 21 }, (_, i) => `/game${String(i + 1).padStart(2, '0')}`)
 export const TEAMS = ['red', 'blue']
 export const TEAM_NAMES = { red: '紅隊', blue: '藍隊' }
 export const MAX_ROUNDS = GAME_ROUTES.length
