@@ -2,9 +2,11 @@
 // 規則是純函式（可用 Node 測試）；資料只存在這台電腦，不會上傳。
 // 紅隊固定坐玩家 1、藍隊固定坐玩家 2，與遊戲內的紅藍配色一致。
 
+import { gameLobbyCards } from './gameLobby.js'
+
 const STORAGE_KEY = 'tournament.json'
 
-export const GAME_ROUTES = Array.from({ length: 21 }, (_, i) => `/game${String(i + 1).padStart(2, '0')}`)
+export const GAME_ROUTES = gameLobbyCards.map((c) => c.route)
 export const TEAMS = ['red', 'blue']
 export const TEAM_NAMES = { red: '紅隊', blue: '藍隊' }
 export const MAX_ROUNDS = GAME_ROUTES.length

@@ -147,10 +147,17 @@ const games = {
     description: '夕陽沙灘一對一排球：小熊貓對鯊魚，跳起來殺球、網前攔網、飛撲救球，集滿能量轟出必殺球，先得 7 分獲勝。',
     route: '/game21',
     touch: 'solo'
+  },
+  22: {
+    title: '偵探對決',
+    subtitle: '已開放遊玩',
+    description: '12 個嫌疑人、1 個兇手。兩人輪流提出證詞，還能偷偷說假話誤導對方；找出矛盾、拆穿謊言，搶先指認兇手。',
+    route: '/game23',
+    touch: 'solo'
   }
 }
 
-export const gameLobbyCards = Array.from({ length: 21 }, (_, index) => {
+export const gameLobbyCards = Object.keys(games).map(Number).map((index) => {
   const accent = accents[index % accents.length]
   const cardNumber = String(index + 1).padStart(2, '0')
   const game = games[index]

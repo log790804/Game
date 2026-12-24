@@ -41,3 +41,5 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 **節奏大師**：`g06_stage.py`（管風琴、舞台、音箱、燈架、觀眾），輸出到 `frontend/public/assets/G06/pixel/`。
 
 **雙人排球**：`g21_rig.py`（小熊貓與鯊魚的造型）、`g21_moves.py`（動作）、`g21_render.py`（算圖、頭像與手部座標）、`g21_beach.py`（沙灘、看台、竹牆、球網、排球、觀眾），輸出到 `frontend/public/assets/G21/pixel/`。
+
+**偵探對決**：`g23_cast.py`（四種動物嫌疑人與大衣、帽子、眼鏡、圍巾、手持物，分層算圖後在遊戲裡疊起來）、`g23_faces.py`（兩位偵探頭像）、`g23_hall.py`（牆、格子、桌子、證詞紙、測謊機）、`g23_pack.py`（拼圖集），輸出到 `frontend/public/assets/G23/pixel/`。
