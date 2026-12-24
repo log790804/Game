@@ -332,7 +332,8 @@ export function createSim({ seed = 1, stage = null } = {}) {
       if (t.tapT > 0 && t.tapDir === side) { dash = side; t.tapT = 0 } else { t.tapDir = side; t.tapT = RULES.dashTap }
     }
     t.held = side
-    if (dash && x && t.ground && t.dashCd <= 0) {
+    if (inp.dashPress) dash = Math.sign(x) || t.tapDir || (foe.x > t.x ? -1 : 1) // 手機的衝刺鍵，沒推方向就往剛才移動的方向
+    if (dash && (x || inp.dashPress) && t.ground && t.dashCd <= 0) {
       Object.assign(t, { dashT: RULES.dashTime, dashCd: RULES.dashCd, dashDir: dash, dashFrom: t.x, evade: 0.5 })
       emit('dash', { id: t.id, dir: dash, x: t.x, y: t.y })
     }
