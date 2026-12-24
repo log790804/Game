@@ -5,6 +5,9 @@ import App from './App.vue'
 import router from './router'
 
 import './assets/main.css'
+import { isTouch, lockZoom } from './shared/touch/device.js'
+
+if (isTouch) lockZoom()
 
 const app = createApp(App)
 

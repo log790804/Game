@@ -30,3 +30,29 @@ export async function goLandscape(el) {
     await window.screen.orientation?.lock?.('landscape')
   } catch { /* 不支援就維持原狀 */ }
 }
+
+// iPhone 會忽略 viewport 的禁止縮放。連點或兩指同時按到沒擋住的地方，整頁就會放大，
+// 而遊戲畫面又擋住了縮回去的手勢，所以縮放手勢要全部擋掉
+export const isZoomed = () => (window.visualViewport?.scale ?? 1) > 1.02
+
+export function lockZoom() {
+  const stop = (e) => { if (e.cancelable && !isZoomed()) e.preventDefault() }
+  const active = { passive: false }
+  document.documentElement.classList.add('touch')
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(type, stop, active)
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e) }, active)
+
+  // 萬一還是放大了：先重寫 viewport 讓瀏覽器自己縮回原本大小，同時放行縮放手勢，玩家也能自己縮回來
+  const meta = document.querySelector('meta[name=viewport]')
+  const base = meta.content
+  let timer = 0
+  window.visualViewport?.addEventListener('resize', () => {
+    clearTimeout(timer)
+    document.documentElement.classList.toggle('zoomed', isZoomed())
+    if (!isZoomed()) return
+    timer = setTimeout(() => {
+      meta.content = `${base}, minimum-scale=1, maximum-scale=1`
+      setTimeout(() => { meta.content = base }, 300)
+    }, 200)
+  })
+}

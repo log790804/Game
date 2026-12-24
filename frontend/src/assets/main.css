@@ -17,6 +17,15 @@ html {
   min-height: 100%;
 }
 
+/* 手機上只能捲動，不能縮放。用 :where 讓各元件自己的設定優先 */
+:where(html.touch, html.touch *) {
+  touch-action: pan-x pan-y;
+}
+html.zoomed,
+html.zoomed * {
+  touch-action: auto !important;
+}
+
 body {
   min-height: 100vh;
   font-family: 'Segoe UI', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
