@@ -110,7 +110,8 @@ const games = {
     title: '大魚吃小魚',
     subtitle: '已開放遊玩',
     description: '像素深海對決：鏡頭跟著你的魚，從淺水吃到深海，進化五階。連吃進入狂吃模式，搶珍珠、躲巨鯊，比對手大就一口吞掉他。',
-    route: '/game15'
+    route: '/game15',
+    touch: 'solo'
   },
   15: {
     title: '投籃對決',
