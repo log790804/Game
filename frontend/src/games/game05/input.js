@@ -71,3 +71,23 @@ export function createSnakeInput(bindings = BINDINGS, { onBlur, solo, active, ch
     }
   }
 }
+
+// 觸控：搖桿推向哪一邊就轉向哪一邊。斜推時維持原本的方向，明顯偏過去才換，手指不穩也不會亂轉
+const PUSH = 0.35
+const LEAN = 1.25
+let way = ''
+export function fromPad(list) {
+  const p = list[0]
+  const { x = 0, y = 0 } = p
+  const [ax, ay] = [Math.abs(x), Math.abs(y)]
+  if (Math.max(ax, ay) < PUSH) way = ''
+  else {
+    const flat = way === 'left' || way === 'right'
+    const across = way ? (flat ? ax * LEAN > ay : ax > ay * LEAN) : ax > ay
+    way = across ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'down' : 'up')
+    // 每一步都送出：剛復活或暈眩結束時，推著的方向馬上有效
+    p.turns.push(way)
+  }
+  p.bite = !!p.bitePress
+  p.guard = !!p.guardPress
+}

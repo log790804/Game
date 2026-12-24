@@ -42,13 +42,15 @@ const games = {
     title: '雙人貪食蛇對決',
     subtitle: '已開放遊玩',
     description: '搶水果變長，衝刺咬斷對手的尾巴，看準時機硬化反彈，還能踢炸彈、變身狂龍。每人三條命。',
-    route: '/game05'
+    route: '/game05',
+    touch: 'solo'
   },
   5: {
     title: '節奏大師對戰',
     subtitle: '已開放遊玩',
     description: '每小節比誰更準，準的人在重拍出手打掉對手體力；出題對決、接題反擊，還能放干擾技互相搗亂。',
-    route: '/game06'
+    route: '/game06',
+    touch: 'solo'
   },
   6: {
     title: '空氣曲棍球',
