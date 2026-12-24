@@ -10,7 +10,6 @@ const ARROWS = ['left', 'right', 'up', 'down']
 
 test('單人按鍵：移動只用方向鍵，其他功能都在左手', () => {
   for (const [id, src] of views) {
-    if (id === 'game22') continue // 找不同以點擊為主，按鍵寫在自己的 pointer.js
     const m = src.match(/\n  solo: \{[\s\S]*?keys: \{(.*?)\}/)
     assert.ok(m, `${id} 沒有單人按鍵`)
     for (const [, action, list] of m[1].matchAll(/(\w+): '([^']+)'/g)) {
