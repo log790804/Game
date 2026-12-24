@@ -1,5 +1,6 @@
-// 臨場提示：電腦版單人時，在該做某件事的當下用一句話說明。
+// 臨場提示：單人練習時，在該做某件事的當下用一句話說明。
 // 每款回傳目前最該提醒的一件事 [代號, 按鍵, 說明, 急不急]，沒有就不回傳。按鍵可以留空。
+// 說明提到鍵盤時寫成 [電腦版, 手機版]；按鍵在手機上會換成對應的按鈕名稱。
 const near = (a, b, d) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= d
 
 const TIPS = {
@@ -29,12 +30,12 @@ const TIPS = {
     if (s.mode !== 'turn' || s.turn !== 0 || s.used < 0.5) return null
     if (s.danger[0].length) return ['win', '', '你已經連了四顆，補上第五顆就贏']
     if (s.danger[1].length) return ['block', '', '電腦再一顆就連成五顆，快擋住那一格', true]
-    return ['turn', '空白鍵', '輪到你了，用方向鍵選位置再落子']
+    return ['turn', '空白鍵', ['輪到你了，用方向鍵選位置再落子', '輪到你了，點棋盤選位置，再點一次落子']]
   },
   game14: ({ boards: [me] }) => (me.over ? ['line', '', '泡泡超過紅線了，快消掉最下面的', true] : null),
   game17: ({ key }) => (key.holder === 0 ? ['run', '', '你拿到鑰匙了，往右邊的終點跑'] : key.holder === 1 ? ['steal', '空白鍵', '鑰匙在電腦手上，追上去斬他就會掉'] : null),
   game19: ({ fighters: [me, foe] }) => {
-    if (me.respawn <= 0 && !me.out && Math.abs(me.x) > 9.5) return ['back', '空白鍵', '掉出場外了，往島上按方向鍵再跳', true]
+    if (me.respawn <= 0 && !me.out && Math.abs(me.x) > 9.5) return ['back', '空白鍵', ['掉出場外了，往島上按方向鍵再跳', '掉出場外了，搖桿推向島上再跳'], true]
     return foe.damage >= 80 ? ['smash', 'S', '電腦的傷害很高了，靠近後按住蓄力再放開'] : null
   },
   game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null)
@@ -65,7 +66,8 @@ export function createLiveCoach(id) {
       if (now && next?.[0] !== now.id && left < SHOW - LEAST) { now = null; rest = REST }
       if (next && next[0] !== now?.id && (seen.get(next[0]) ?? 0) < TIMES && (next[3] || (!now && rest <= 0))) {
         seen.set(next[0], (seen.get(next[0]) ?? 0) + 1)
-        now = { id: next[0], key: next[1], text: next[2] }
+        const [text, touch] = [next[2]].flat()
+        now = { id: next[0], key: next[1], text, touch: touch ?? text }
         left = SHOW
       }
       return now
