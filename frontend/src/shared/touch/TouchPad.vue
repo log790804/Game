@@ -145,6 +145,7 @@ button.down { transform: scale(0.9); filter: brightness(1.35); }
 .solo .b2 { --x: 120px; --y: 14px; }
 .solo .b3 { --x: 24px; --y: 120px; }
 .solo .b4 { --x: 108px; --y: 98px; }
+.solo .b5 { --x: 198px; --y: 58px; width: 62px; height: 62px; font-size: 15px; }
 .arrows { width: calc(196px + env(safe-area-inset-left)); height: 186px; }
 .arrows i {
   position: absolute; display: grid; place-items: center; width: 84px; height: 78px; color: #fff4e0; font-style: normal; font-size: 26px; font-variant-emoji: text;

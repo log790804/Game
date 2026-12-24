@@ -668,6 +668,7 @@ export function createSim({ seed = 1, arena = seed % ARENAS.length } = {}) {
     if (push && push !== f.lastX) {
       if (push === f.tapDir && f.tapAge < DASH.tap) { dashTo = push; f.tapDir = 0 } else { f.tapDir = push; f.tapAge = 0 }
     }
+    if (inp.dashPress) dashTo = Math.sign(inp.x) || f.facing // 手機的衝刺鍵
     f.lastX = push
 
     if (specialState(f, inp)) return

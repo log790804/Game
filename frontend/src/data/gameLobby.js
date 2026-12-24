@@ -140,7 +140,8 @@ const games = {
     title: '平台爭霸',
     subtitle: '已開放遊玩',
     description: '像素浮空島大亂鬥：騎士對死神，連段、蓄力重斬、完美格擋與必殺技，把對手打飛出場，三條命用完就輸。',
-    route: '/game19'
+    route: '/game19',
+    touch: 'solo'
   },
   19: {
     title: '雙人格鬥',
