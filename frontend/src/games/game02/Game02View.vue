@@ -1,9 +1,10 @@
 <template>
-  <ArcadeGame class="g02" :game="game" />
+  <ArcadeGame class="g02" :class="{ phone: isTouch }" :game="game" />
 </template>
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES, BEAM } from './sim'
 import { createBot } from './bot'
 import { createView } from './render/view'
@@ -57,6 +58,16 @@ const game = {
     '中央軌道的補給機兩邊都打得到，最後一擊的人拿走補給。',
     `${RULES.seconds} 秒後進入驟死戰：血量領先的人剩兩點，另一人剩一點，彗星越下越密。`
   ],
+  touch: {
+    stick: true,
+    blurb: `左邊是你的空域，戰機會自動連射。連環爆炸會把敵機變成彗星，砸向電腦。先贏 ${RULES.wins} 回合的人獲勝。`,
+    help: [['左手滑動', '飛行，會自動開火'], ['翻滾', '無敵，並把子彈彈回去'], ['光束', `能量 ${BEAM.cost} 時出現，貫通整排敵機`], ['母艦', '能量 100 時，派母艦進攻電腦']],
+    buttons: [
+      { keys: ['skill'], text: '翻滾', lit: (sim, i) => sim.players[i].rollCool <= 0 && sim.players[i].roll <= 0 },
+      { keys: ['power'], text: (sim, i) => (sim.players[i].gauge >= 100 ? '母艦' : '光束'), show: (sim, i) => sim.players[i].gauge >= BEAM.cost, lit: () => true }
+    ],
+    map: (list) => { list[0].attack = true } // 手機自動連射，手指只管閃避
+  },
   createSim,
   // 電腦閃得比人準，所以降低實力，讓第一次玩的人也打得贏
   createBot: (id, { level }) => createBot(id, { level: level * 0.5 }),
@@ -147,4 +158,13 @@ const game = {
 .brawl.g02 .stage .clock { top: 1.5cqh; font-size: 6cqh; }
 /* 橫幅縮小並移到上方，不擋住玩家閃子彈的區域 */
 .brawl.g02 .stage .cutin { top: 20%; bottom: auto; padding: 0.4cqh 0; font-size: 6cqh; -webkit-text-stroke-width: 1cqh; border-block-width: 0.5cqh; }
+/* 手機：資訊欄移到上方兩角、避開瀏海，下方留給搖桿與按鍵 */
+.brawl.g02.phone .stage .plate { top: 6px; transform: none; width: 64px; gap: 3px; padding: 5px 4px; }
+.brawl.g02.phone .stage .plate-1 { left: calc(6px + env(safe-area-inset-left)); }
+.brawl.g02.phone .stage .plate-2 { right: calc(6px + env(safe-area-inset-right)); }
+.brawl.g02.phone .portrait { display: none; }
+.brawl.g02.phone .stage .combo { top: 2cqh; }
+.brawl.g02.phone .stage .combo-1 { left: 20%; }
+.brawl.g02.phone .stage .combo-2 { right: 20%; }
+.brawl.g02.phone .pad .b2 { --x: 29px; --y: 118px; }
 </style>
