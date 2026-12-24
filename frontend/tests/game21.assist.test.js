@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advise, LEAD, LESSONS } from '../src/games/game21/assist.js'
+import { advise, LESSONS } from '../src/games/game21/assist.js'
 import { createBot } from '../src/games/game21/bot.js'
 import { createMatch } from '../src/games/game21/match.js'
 import { createSim, DT } from '../src/games/game21/sim.js'
@@ -47,34 +47,53 @@ test('輔助全開：沒推搖桿會自己跑到球下面；推了就聽玩家�
   assert.ok(at(-1) < -6)
 })
 
-// 模擬新手：只有一顆按鈕，看到亮起來才按，反應慢、還會漏按
-function novice(react, miss, seed) {
+// 模擬新手：看到提示亮起，隔一段不準的反應時間才按，還會漏按。每顆球只算一次
+function novice(react, jitter, miss, seed, key) {
   const sim = createMatch({ seed, level: 'full', solo: true, learned: done() })
   const bot = createBot(1, { level: 0.4, seed })
   let r = seed
   const rnd = () => { r = (r * 16807 + 7) % 2147483647; return r / 2147483647 }
+  const n = { tries: 0, hits: 0, won: 0 }
   let due = 9
   let was = ''
+  let open = false
   for (let k = 0; k < 120 * 600 && sim.phase !== 'over'; k += 1) {
-    const a = advise(sim, 0, LEAD)
+    const [a] = sim.guide.tips()
     const tag = a.now ? a.act : ''
-    if (tag && tag !== was && rnd() > miss) due = react
+    if (tag && tag !== was && rnd() > miss) due = Math.max(0.05, react + (rnd() * 2 - 1) * jitter)
     was = tag
     const press = due <= 0
     due = press ? 9 : due - DT
-    sim.step([{ ...noInput(), smart: press, smartPress: press }, bot(sim)])
-    sim.events.length = 0
+    if (press && !open) { open = true; n.tries += 1 }
+    sim.step([{ ...noInput(), [key]: press }, bot(sim)])
+    for (const e of sim.events.splice(0)) {
+      if (!open) continue
+      if (e.id === 0 && ['spike', 'set', 'save', 'block'].includes(e.type)) { open = false; n.hits += 1 }
+      // 自己得分時這一球不用再打
+      if (e.type === 'point') { open = false; if (e.id === 0) n.tries -= 1 }
+    }
   }
-  return sim
+  assert.equal(sim.phase, 'over')
+  n.won = sim.winner === 0 ? 1 : 0
+  return n
 }
-test('新手反應慢又會漏按，也打得完而且贏得了', () => {
-  let wins = 0
-  for (let g = 1; g <= 12; g += 1) {
-    const sim = novice(0.3, 0.25, g * 31)
-    assert.equal(sim.phase, 'over')
-    if (sim.winner === 0) wins += 1
+test('輔助全開：反應慢又按不準，按了也幾乎一定打得到，用哪個鍵都一樣', () => {
+  for (const [react, jitter, miss] of [[0.3, 0.1, 0.05], [0.45, 0.25, 0.15], [0.6, 0.4, 0.25]]) {
+    const sum = { tries: 0, hits: 0, won: 0 }
+    for (let g = 1; g <= 9; g += 1) {
+      const n = novice(react, jitter, miss, g * 31, ['smartPress', 'attackPress', 'jumpPress'][g % 3])
+      for (const k in sum) sum[k] += n[k]
+    }
+    assert.ok(sum.hits / sum.tries > 0.93, `${sum.hits}/${sum.tries}`)
+    assert.ok(sum.won >= 5, `${sum.won}`)
   }
-  assert.ok(wins >= 6, `${wins}`)
+})
+
+test('球還在對手那邊就先按，球過來時照樣打得到', () => {
+  const sim = setup({ x: 3, y: 5, vx: -5.5, vy: 6, by: 1 }, { x: -6 })
+  const seen = []
+  for (let i = 0; i < 360; i += 1) { sim.step([{ ...noInput(), smartPress: i === 0 }, noInput()]); seen.push(...sim.events.splice(0).filter((e) => e.id === 0).map((e) => e.type)) }
+  assert.ok(seen.some((t) => ['spike', 'set', 'save'].includes(t)), `${seen}`)
 })
 
 test('教學會停下來等玩家按對的鍵，按過就不再停', () => {

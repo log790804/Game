@@ -8,6 +8,7 @@
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
+import { onBeforeUnmount, onMounted } from 'vue'
 import AssistOptions from './AssistOptions.vue'
 import { ACTS } from './assist'
 import { createMatch } from './match'
@@ -26,16 +27,30 @@ let easy = false // 這一場是不是單人而且輔助全開
 const told = (sim) => sim.guide?.tips()[0] ?? { act: '', now: false }
 // 只提示時，三顆按鈕各自在該按的時候亮起來
 const lit = (...acts) => (sim) => { const a = told(sim); return a.now && acts.includes(a.act) }
-const ONE = [
-  { keys: ['smart'], text: (sim) => ACTS[told(sim).act]?.text ?? '等球', lit: (sim) => told(sim).now },
-  { keys: ['attack', 'power'], text: '必殺', super: true }
-]
+const ONE = [{ keys: ['smart'], text: (sim) => (told(sim).got ? '好！' : ACTS[told(sim).act]?.text ?? '等球'), lit: (sim) => told(sim).now }]
 const ALL = [
   { keys: ['attack'], text: (sim, i) => (sim.players[i].ground ? '撲球' : '殺球'), lit: lit('spike', 'dive') },
   { keys: ['jump'], text: '跳', lit: lit('jump') },
   { keys: ['power'], text: (sim, i) => (sim.players[i].ground ? '托球' : '攔網'), lit: lit('set', 'block') },
   { keys: ['attack', 'power'], text: '必殺', super: true }
 ]
+
+// 輔助全開時不用找鍵：空白鍵、滑鼠點畫面任何地方、手機點右半邊都算「打」
+let tapAt = -1e9
+const playing = (el) => easy && !document.querySelector('.stage .panel') && !el?.closest?.('button, a, .zone, .panel')
+function onTap(e) {
+  if (e.type === 'keydown' ? e.code !== 'Space' && e.code !== 'Enter' : !e.target.closest?.('.stage')) return
+  if (e.repeat || !playing(e.target)) return
+  e.preventDefault()
+  tapAt = performance.now()
+}
+function tapped() {
+  const hit = performance.now() - tapAt < 150
+  tapAt = -1e9
+  return hit
+}
+onMounted(() => { window.addEventListener('pointerdown', onTap); window.addEventListener('keydown', onTap) })
+onBeforeUnmount(() => { window.removeEventListener('pointerdown', onTap); window.removeEventListener('keydown', onTap) })
 
 const cheer = (audio, k) => {
   audio.hiss({ t: 0.5 + k * 0.6, v: 0.1 + k * 0.12, f: 700, to: 1500, q: 0.6 })
@@ -83,16 +98,15 @@ const game = {
   ],
   createSim: (o) => {
     easy = !!o.solo && settings.level === 'full'
-    return createMatch({ ...o, level: 'solo' in o ? settings.level : 'off', learned: settings.learned, keys: isTouch ? null : KEYS, onLearn: (act) => { settings.learned[act] = true } })
+    return createMatch({ ...o, level: 'solo' in o ? settings.level : 'off', learned: settings.learned, tapped, keys: isTouch ? null : KEYS, onLearn: (act) => { settings.learned[act] = true } })
   },
-  // 輔助全開時電腦也放鬆一點，新手才有來有往
-  createBot: (i, o) => createBot(i, easy ? { ...o, level: 0.4 } : o),
+  createBot,
   createView: createScene,
   touch: {
     stick: true,
     get help() {
       return settings.level === 'full'
-        ? [['大按鈕', '亮起來就按，會自動托球、起跳、殺球、撲球、攔網'], ['搖桿', '可以不碰，會自動跑到球下面；殺球時推上下能改變角度']]
+        ? [['打球', '點右半邊畫面任何地方，每顆球按一下，會自動殺球、托球、撲球、攔網'], ['搖桿', '可以不碰，會自動跑到球下面；殺球時推上下左右能改變角度']]
         : [['搖桿', '左右移動，殺球時推上下改變角度'], ['跳', '跳起來，再按殺球'], ['殺球', '地面變成撲球，救遠處的球'], ['托球', '把球托高；空中變成攔網'], ['必殺', '能量滿時出現，下一球變必殺']]
     },
     get buttons() { return settings.level === 'full' ? ONE : ALL }

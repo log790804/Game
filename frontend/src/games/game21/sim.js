@@ -39,7 +39,7 @@ function newPlayer(id) {
   return {
     id, dir, x: -dir * SERVE_X, y: 0, px: -dir * SERVE_X, py: 0, vx: 0, vy: 0, face: dir, ground: true,
     state: 'free', t: 0, // free | spike | block | set | dive | stun
-    aim: '', lifted: false, holding: false, easy: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
+    aim: '', lifted: false, holding: false, easy: false, sweet: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
     gauge: 0, armed: false, score: 0, streak: 0, stats: newStats()
   }
 }
@@ -193,7 +193,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     if (!touch(p)) return
     const big = p.armed
     // 甜蜜點：剛按下就在頭頂前方的最高處打到，球速更快
-    const crisp = !big && !p.aim.startsWith('up') && p.t <= 0.12 && abs(ball.x - p.x - p.dir * 0.35) < 0.6 && ball.y > p.y + 1.9 && ball.y < p.y + 2.95
+    const crisp = p.easy ? !big && !p.aim.startsWith('up') && p.sweet : !big && !p.aim.startsWith('up') && p.t <= 0.12 && abs(ball.x - p.x - p.dir * 0.35) < 0.6 && ball.y > p.y + 1.9 && ball.y < p.y + 2.95
     ;[ball.vx, ball.vy] = spikeVelocity(ball, p.dir, p.aim, big, crisp)
     ball.kind = big ? 'super' : p.aim.startsWith('up') ? 'free' : 'smash'
     ball.by = p.id
@@ -206,7 +206,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     } else {
       if (crisp) p.stats.crisp += 1
       gain(sim, p, crisp ? 7 : 5)
-      sim.hitstop(crisp ? 0.085 : ball.kind === 'smash' ? 0.055 : 0.02)
+      sim.hitstop(crisp ? 0.065 : ball.kind === 'smash' ? 0.035 : 0)
     }
     emit('spike', { id: p.id, big, crisp, aim: p.aim, soft: ball.kind === 'free', x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy })
   }
@@ -341,7 +341,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       if (p.t >= DIVE.end || (p.t >= DIVE.cancel && (move || p.buf.jump > 0))) setState(p, 'free')
     } else {
       const slow = p.state === 'set' ? 0.5 : 1
-      p.vx = approach(p.vx, move * RUN * slow, (p.ground ? 90 : 46) * DT)
+      p.vx = approach(p.vx, (inp.glide ?? move * RUN) * slow, (p.ground ? 90 : 46) * DT)
       // 托球時自己往球的方向墊一小步
       const off = ball.x - p.x - p.dir * 0.2
       if (p.state === 'set' && !move && live() && abs(off) < 2 && ball.y < 5) p.vx = approach(p.vx, clamp(off * 5, -2.6, 2.6), 60 * DT)
