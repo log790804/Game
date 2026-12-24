@@ -319,3 +319,47 @@ test('每一發都有下落：黏上、撞到搗蛋球或龍息結束，途中�
   }
   assert.ok(landed > 50)
 })
+
+test('飛行途中場地下移，落點仍和瞄準時相同', () => {
+  for (const angle of [-1.1, -0.6, 0, 0.5, 1.15]) {
+    const sim = ready()
+    const b = layout(sim, 0, ['01234012'])
+    b.angle = angle
+    b.current = 3
+    const { cell } = trace(b, angle)
+    const x = cellX(b, ...cell)
+    const fed = b.fed
+    const early = run(sim, 0.1, press(FIRE))
+    b.rowIn = 0
+    const stick = [...early, ...run(sim, 1.5)].find((e) => e.type === 'stick')
+    assert.equal(b.fed, fed + 1)
+    assert.ok(Math.abs(stick.x - x) < 1e-6, `角度 ${angle}`)
+  }
+})
+
+test('搗蛋球移動時，瞄準線仍能預測會不會撞到', () => {
+  for (const vy of [1.5, -1.5]) {
+    for (let angle = 0.3; angle < 1.2; angle += 0.05) {
+      const sim = ready()
+      layout(sim, 0, ['01234012'])
+      const b = sim.boards[0]
+      sim.orb = { x: 0, y: 5, px: 0, py: 5, vy, lane: 0, t: 99 }
+      b.angle = angle
+      sim.step([noInput(), noInput()])
+      const guess = trace(b, angle, { ...sim.orb, y: sim.orb.y + vy * DT })
+      const hit = run(sim, 2, press(FIRE)).some((e) => e.type === 'orbHit')
+      assert.equal(hit, guess.orb, `角度 ${angle}`)
+    }
+  }
+})
+
+test('回合結束時，飛行中的泡泡當場破掉', () => {
+  const sim = ready()
+  run(sim, 0.05, press(FIRE))
+  assert.equal(sim.boards[0].shots.length, 1)
+  sim.boards[1].over = RULES.grace + 1
+  layout(sim, 1, Array(12).fill('0123401').map((l, i) => (i % 2 ? l : `${l}2`)))
+  const events = run(sim, 0.05)
+  assert.ok(events.some((e) => e.type === 'fizzle'))
+  assert.equal(sim.boards[0].shots.length, 0)
+})

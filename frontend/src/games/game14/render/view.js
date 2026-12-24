@@ -173,6 +173,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           stage.shake(0.4)
           break
         case 'save': s.cheer = 1.2; fx.ring(s.cx, 4, 3.2, 'gold', { life: 0.5, thick: 6 }); fx.sparks(s.cx, 4, 40, 'gold', { speed: 11, life: 0.7 }); fx.text('逆轉', s.cx, 4, { size: 30, life: 1.2 }); break
+        case 'fizzle': if (!e.fire) burst(e.x, e.y, e.color); break
         case 'swap': s.hop.push(1.8); fx.ring(s.cx, RULES.muzzleY, 0.5, 'white', { life: 0.18, thick: 3 }); break
         case 'bounce': fx.sparks(e.x, e.y, 5, 'white', { speed: 5, life: 0.2 }); break
         case 'stick':
@@ -308,7 +309,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         let n = 0
         // 瞄到搗蛋球時，輔助線穿過石框接到球上，球也跟著亮
         if (path?.orb && !inked) {
-          path.points.push([sim.orb.x, sim.orb.y])
+          path.points.push([sim.orb.x, path.orbY])
           orb.flash('#ffffff', 0.2 + beat * 0.3)
         }
         if (path) {
