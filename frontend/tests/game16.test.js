@@ -1,52 +1,47 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSim, DT, HOOP_X, RULES, THREE } from '../src/games/game16/sim.js'
+import { createSim, DT, FAR, NEAR, RULES, THREE } from '../src/games/game16/sim.js'
 import { createBot } from '../src/games/game16/bot.js'
 import { noInput } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
 const key = (o) => ({ ...noInput(), ...o })
 
-// 跳過倒數，讓指定玩家在指定位置持球
-function setup({ holder = 0, x = 0, foe = -8 } = {}) {
-  const sim = createSim({ seed: 5 })
+// 跳過倒數，讓兩人站在指定位置（離中線的距離）
+function setup({ a = 5, b = 5, seconds } = {}) {
+  const sim = createSim({ seed: 5, seconds })
   sim.phase = 'play'
-  sim.itemIn = 1e9
-  const p = sim.players[holder]
-  p.x = x
-  sim.players[1 - holder].x = foe
-  sim.ball.holder = holder
-  sim.ball.kind = 'held'
-  sim.events.length = 0
+  sim.players[0].x = -a
+  sim.players[1].x = b
   return sim
 }
-// inputs 可以是固定輸入，或依步數回傳輸入的函式；「按下」只維持一步
-function run(sim, seconds, a = {}, b = {}) {
+function run(sim, seconds, a = () => ({}), b = () => ({})) {
   const events = []
-  const at = (v, i) => {
-    if (typeof v === 'function') return key(v(i))
-    const o = key(v)
-    if (i) for (const k in o) if (k.endsWith('Press')) o[k] = false
-    return o
-  }
   for (let i = 0; i < Math.round(seconds / DT); i += 1) {
-    sim.step([at(a, i), at(b, i)])
+    sim.step([key(a(i)), key(b(i))])
     events.push(...sim.events.splice(0))
   }
   return events
 }
 const has = (events, type) => events.some((e) => e.type === type)
-// 按住集氣，力道到 level 時放開
-const shootAt = (sim, id, level) => (i) => ({ power: i === 0 || sim.players[id].charge < level, powerPress: i === 0 })
+// 按住直到 when 成立才放手，只投一球
+const throwWhen = (sim, id, when) => {
+  let done = false
+  return () => {
+    const p = sim.players[id]
+    if (p.state === 'charge' && when(sim.aim(p))) done = true
+    return { attack: !done }
+  }
+}
 
 test('60、120、144、240Hz 螢幕的移動與投籃結果相同', () => {
   const play = (hz) => {
-    const sim = setup({ x: -2 })
+    const sim = setup()
     let n = 0
     const stepper = createStepper(STEP, () => {
       const i = n
       n += 1
-      sim.step([key({ x: i < 60 ? 1 : 0, power: i >= 60 && i < 127, powerPress: i === 60 }), key({})])
+      sim.step([key({ x: i < 40 ? -1 : 0, attack: i >= 60 && i < 134 }), key({})])
     })
     while (n < 360) stepper.advance(1 / hz)
     return [n, sim.players[0].x, sim.players[0].score, sim.players[0].stats.shots]
@@ -54,207 +49,178 @@ test('60、120、144、240Hz 螢幕的移動與投籃結果相同', () => {
   const base = play(60)
   for (const hz of [120, 144, 240]) {
     const r = play(hz)
-    // 幀邊界可能多跑一兩步，位置仍須一致
     assert.ok(Math.abs(r[0] - base[0]) <= 2)
     assert.deepEqual(r.slice(1), base.slice(1))
   }
   assert.equal(base[3], 1)
 })
 
-test('在綠區放開一定空心進籃，三分線外得 3 分', () => {
-  for (const x of [-6, -2, 0, HOOP_X - THREE + 0.5, 4.5]) {
-    const sim = setup({ x })
-    const events = run(sim, 3.2, shootAt(sim, 0, sim.zone(sim.players[0]).c))
-    const score = events.find((e) => e.type === 'score')
-    assert.ok(score, `x=${x} 沒進`)
-    assert.equal(score.how, 'swish')
-    assert.equal(score.pts, HOOP_X - x > THREE ? 3 : 2)
+test('綠燈時放手一定進，籃框移動時也一樣；站在外側得 3 分', () => {
+  for (const played of [0, 25, 50]) {
+    for (const a of [NEAR, 5, THREE + 0.2, FAR]) {
+      for (const late of [0, 0.12]) {
+        const sim = setup({ a })
+        sim.played = played
+        let green = 0
+        const events = run(sim, 3.2, throwWhen(sim, 0, (aim) => { green = aim.good ? green + DT : 0; return green > late }))
+        const score = events.find((e) => e.type === 'score')
+        assert.ok(score, `距離 ${a}、時間 ${played} 沒進`)
+        assert.equal(score.pts, a > THREE ? 3 : 2)
+      }
+    }
   }
 })
 
-test('太早放開會投不進，而且可以搶籃板', () => {
-  const sim = setup({ x: 0 })
-  const events = run(sim, 3, shootAt(sim, 0, 0.3))
+test('綠燈前放手投不進，而且連進會中斷', () => {
+  const sim = setup()
+  sim.players[0].streak = 2
+  const events = run(sim, 2.5, (i) => ({ attack: i < 12 }))
   assert.ok(!has(events, 'score'))
-  assert.equal(events.find((e) => e.type === 'shoot').early, true)
+  assert.ok(has(events, 'miss'))
+  assert.equal(sim.players[0].streak, 0)
 })
 
-test('距離越遠、被貼身防守時，綠區越窄', () => {
-  const w = (o) => { const s = setup(o); return s.zone(s.players[0]).w }
-  assert.ok(w({ x: 5 }) > w({ x: -1 }))
-  assert.ok(w({ x: 0 }) > w({ x: 0, foe: 1 }))
+test('綠燈至少亮 0.25 秒，離得近時更久', () => {
+  const lit = (a) => {
+    const sim = setup({ a })
+    let t = 0
+    run(sim, 1.4, () => { const p = sim.players[0]; if (p.state === 'charge' && sim.aim(p).good) t += DT; return { attack: true } })
+    return t
+  }
+  assert.ok(lit(FAR) > 0.25, `${lit(FAR)}`)
+  assert.ok(lit(NEAR) > lit(FAR))
 })
 
-test('抄截能拿到球；對手正在過人時出手會被晃倒', () => {
-  const sim = setup({ x: 0, foe: 1.1 })
-  assert.ok(has(run(sim, 0.3, {}, { attackPress: true }), 'steal'))
-  assert.equal(sim.ball.holder, 1)
+test('紅線時放手會砸暈對手並打斷瞄準；走開就閃得掉', () => {
+  const sim = setup()
+  const events = run(sim, 3.5, throwWhen(sim, 0, (aim) => aim.hit), () => ({ attack: sim.players[1].state === 'charge' || sim.players[1].t > 0.2 }))
+  assert.equal(events.find((e) => e.type === 'hit')?.by, 0)
 
-  const dodge = setup({ x: 0, foe: 1.1 })
-  const events = run(dodge, 0.3, (i) => ({ x: 1, attackPress: i === 4 }), { attackPress: true })
-  assert.ok(has(events, 'ankle'))
-  assert.equal(dodge.ball.holder, 0)
-  assert.equal(dodge.players[1].state, 'stun')
+  const dodge = setup()
+  assert.ok(!has(run(dodge, 3.5, throwWhen(dodge, 0, (aim) => aim.hit), () => ({ x: dodge.balls.length ? 1 : 0 })), 'hit'))
 })
 
-test('跳起來能蓋掉剛出手的球', () => {
-  const sim = setup({ x: 0, foe: 0.9 })
-  const c = sim.zone(sim.players[0]).c
-  const events = run(sim, 1.2, shootAt(sim, 0, c), (i) => ({ jump: true, jumpPress: i === 44, attackPress: i === 66 }))
-  assert.ok(has(events, 'block'))
-  assert.ok(!has(events, 'score'))
-})
+test('投進 3 球就能干擾，三種干擾都有效果並會結束', () => {
+  const sim = setup()
+  const events = run(sim, 7, () => { const p = sim.players[0]; return { attack: !(p.state === 'charge' && sim.aim(p).good) } })
+  assert.ok(events.filter((e) => e.type === 'score').length >= 3)
+  assert.ok(sim.players[0].gauge >= 100)
 
-test('集氣中按攻擊是假動作，球還在手上', () => {
-  const sim = setup({ x: 0 })
-  const events = run(sim, 0.4, (i) => ({ power: i < 20, powerPress: i === 0, attackPress: i === 20 }))
-  assert.equal(events.find((e) => e.type === 'cross').fake, true)
-  assert.equal(sim.ball.holder, 0)
-})
-
-const dunk = (i) => ({ x: 1, jump: true, jumpPress: i === 0, power: i >= 20, powerPress: i === 20 })
-test('籃下跳起可以灌籃', () => {
-  const sim = setup({ x: 5 })
-  const events = run(sim, 1, dunk)
-  assert.equal(events.find((e) => e.type === 'score')?.how, 'dunk')
-})
-
-test('空中對決由按得多的人獲勝', () => {
-  for (const winner of [0, 1]) {
-    const sim = setup({ x: 5, foe: 6 })
-    const mash = (id, i) => ({ attackPress: !!sim.clash && i % (id === winner ? 10 : 20) === 0 })
-    const events = run(sim, 2.6,
-      (i) => (sim.clash ? mash(0, i) : dunk(i)),
-      (i) => (sim.clash ? mash(1, i) : { jump: true, jumpPress: i === 16, attackPress: i === 50 }))
-    assert.equal(events.find((e) => e.type === 'clashEnd')?.winner, winner)
-    assert.equal(has(events, 'score'), winner === 0)
+  for (const kind of ['wobble', 'small', 'ice']) {
+    const s = setup()
+    s.players[0].gauge = 100
+    s.players[0].prank = kind
+    const list = run(s, 1.2, (i) => ({ powerPress: i === 0 }))
+    assert.equal(list.find((e) => e.type === 'pranked')?.kind, kind)
+    assert.equal(s.players[0].gauge, 0)
+    const [mine, foe] = s.hoops
+    if (kind === 'small') assert.ok(foe.r < mine.r - 0.1)
+    if (kind === 'wobble') assert.ok(foe.wobble)
+    if (kind === 'ice') assert.equal(s.players[1].state, 'ice')
+    run(s, 6)
+    assert.equal(foe.r, mine.r)
+    assert.equal(foe.wobble, null)
+    assert.equal(s.players[1].state, 'free')
   }
 })
 
-test('必殺技需要滿能量；震地可以跳起來躲', () => {
-  const both = { attackPress: true, powerPress: true, power: true }
-  assert.ok(!has(run(setup({ x: 0 }), 0.3, both), 'super'))
-
-  const slam = setup({ x: -3 })
-  slam.players[0].gauge = 100
-  assert.equal(run(slam, 1.6, both).find((e) => e.type === 'score')?.pts, 3)
-
-  for (const jumps of [false, true]) {
-    const sim = setup({ holder: 1, x: 2, foe: -1 })
-    sim.players[0].gauge = 100
-    const events = run(sim, 1.2, both, (i) => ({ jump: jumps, jumpPress: jumps && i === 84 }))
-    assert.equal(events.find((e) => e.type === 'shock').hit, !jumps)
+test('結冰時連按可以提早掙脫', () => {
+  const thaw = (press) => {
+    const sim = setup()
+    Object.assign(sim.players[1], { state: 'ice', t: 0, stunFor: 2.2 })
+    let n = 0
+    while (sim.players[1].state === 'ice') { sim.step([key({}), key({ attackPress: press && n % 18 === 0 })]); n += 1 }
+    return n * DT
   }
+  assert.ok(thaw(true) < thaw(false) * 0.7)
 })
 
-test('12 秒沒出手就換對手持球', () => {
-  const sim = setup({ x: -4, foe: 8 })
-  const events = run(sim, RULES.shotClock + 0.2)
-  assert.ok(has(events, 'violation'))
-  assert.equal(sim.ball.holder, 1)
+test('連進 3 球變火球，每球多 1 分；最後倒數得分加倍', () => {
+  const sim = setup()
+  sim.players[0].streak = 3
+  assert.equal(run(sim, 3, throwWhen(sim, 0, (a) => a.good)).find((e) => e.type === 'score').pts, 3)
+  const late = setup()
+  late.left = RULES.frenzy
+  assert.equal(run(late, 3, throwWhen(late, 0, (a) => a.good)).find((e) => e.type === 'score').pts, 4)
+})
+
+test('投進對手的籃框，分數算對手的', () => {
+  const sim = setup()
+  const foe = sim.hoops[1]
+  sim.balls.push({ id: 99, by: 0, x: foe.x, y: 4, vx: 0, vy: 0, base: 2, live: true, floor: 0 })
+  const score = run(sim, 0.8).find((e) => e.type === 'score')
+  assert.equal(score.gift, true)
+  assert.equal(sim.players[1].score, 2)
+  assert.equal(sim.players[0].score, 0)
 })
 
 test('時間到時還在空中的球仍算分，平手進入黃金進球', () => {
-  const sim = setup({ x: 0 })
-  sim.left = 0.8
-  const events = run(sim, 4, shootAt(sim, 0, sim.zone(sim.players[0]).c))
-  assert.equal(events.find((e) => e.type === 'score')?.buzzer, true)
+  const sim = setup({ seconds: 1.2 })
+  run(sim, 4, throwWhen(sim, 0, (a) => a.good))
+  assert.equal(sim.phase, 'over')
   assert.equal(sim.winner, 0)
 
-  const tie = setup({ x: 0 })
-  tie.left = 0.1
-  assert.ok(has(run(tie, 0.3), 'sudden'))
-  run(tie, RULES.overtime + 4) // 換球權的準備時間不計時
-  assert.equal(tie.phase, 'over')
-  assert.equal(tie.winner, -1)
+  const tie = setup({ seconds: 0.2 })
+  assert.ok(has(run(tie, 0.5), 'sudden'))
+  run(tie, 3, throwWhen(tie, 0, (a) => a.good))
+  assert.equal(tie.winner, 0)
+
+  const none = setup({ seconds: 0.2 })
+  run(none, RULES.overtime + 2)
+  assert.equal(none.phase, 'over')
+  assert.equal(none.winner, -1)
 })
 
-test('200 場電腦對戰都能打完，兩邊勝率接近，高等級較強', () => {
-  const series = (n, levels) => {
+// 第一次玩的人：看到綠燈才反應，約 0.27 秒後放手，偶爾恍神，不會走位
+function novice(id, seed) {
+  let s = seed * 7919 + 1
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const bell = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r())
+  let rest = 0.8
+  let lag = 0
+  let green = 0
+  let cast = 0
+  return (sim) => {
+    const me = sim.players[id]
+    if (sim.phase !== 'play') return key({})
+    if (me.state === 'ice') return key({ attackPress: r() < 0.03 })
+    cast = me.gauge >= 100 ? cast + DT : 0
+    const power = cast > 3 ? { powerPress: true } : {}
+    if (me.state === 'charge') {
+      green = green > 0 || sim.aim(me).good ? green + DT : 0
+      const attack = green < lag && me.chargeT < 1.6
+      if (!attack) { rest = 0.25 + r() * 0.5; green = 0 }
+      return key({ attack, ...power })
+    }
+    rest -= DT
+    if (rest > 0 || me.reload > 0) return key(power)
+    lag = Math.max(0.03, 0.27 + bell() * 0.09 + (r() < 0.12 ? 0.35 : 0))
+    return key({ attack: true, ...power })
+  }
+}
+
+test('電腦對戰都能打完、兩邊公平；預設難度下新手常常能贏', () => {
+  const series = (n, make) => {
     const wins = [0, 0, 0]
     for (let g = 0; g < n; g += 1) {
       const sim = createSim({ seed: g * 77 + 3 })
-      const bots = [0, 1].map((i) => createBot(i, { level: levels[i], seed: g + 1 + i * 500 }))
+      const bots = make(g)
       let steps = 0
       while (sim.phase !== 'over') {
         sim.step(bots.map((b) => b(sim)))
         sim.events.length = 0
         steps += 1
-        assert.ok(steps < 120 * 600, `第 ${g} 場沒有結束`)
-        assert.ok(Number.isFinite(sim.ball.x + sim.ball.y))
+        assert.ok(steps < 120 * 120, `第 ${g} 場沒有結束`)
+        assert.ok(sim.balls.every((b) => Number.isFinite(b.x + b.y)))
       }
       wins[sim.winner < 0 ? 2 : sim.winner] += 1
     }
     return wins
   }
-  const even = series(200, [0.5, 0.5])
+  const even = series(200, (g) => [0, 1].map((i) => createBot(i, { level: 0.5, seed: g + 1 + i * 500 })))
   assert.ok(Math.abs(even[0] - even[1]) < 56, `${even}`)
-  const skill = series(40, [0.9, 0.3])
-  assert.ok(skill[0] > 30, `${skill}`)
-})
-
-test('空中對決贏的人從原地飛向籃框，不會瞬間移動', () => {
-  const sim = setup({ x: 5, foe: 6 })
-  const d = sim.players[0]
-  const track = []
-  run(sim, 2.6, (i) => {
-    track.push([d.x, d.y])
-    return sim.clash ? { attackPress: i % 10 === 0 } : dunk(i)
-  }, (i) => ({ jump: true, jumpPress: i === 16, attackPress: i === 50 }))
-  assert.equal(d.stats.dunks, 1)
-  const far = Math.max(...track.slice(1).map(([x, y], i) => Math.hypot(x - track[i][0], y - track[i][1])))
-  assert.ok(far < 0.35, `一步移動了 ${far}`)
-})
-
-test('護球剋抄截，衝刺撞人剋護球，過人剋衝刺', () => {
-  const guard = setup({ x: 0, foe: 1 })
-  const a = run(guard, 0.4, { down: true }, (i) => ({ attackPress: i === 6 }))
-  assert.ok(has(a, 'guarded'))
-  assert.equal(guard.ball.holder, 0)
-
-  const bump = setup({ x: 0, foe: 2 })
-  const b = run(bump, 0.4, { down: true }, (i) => ({ x: -1, power: true, powerPress: i === 6 }))
-  assert.equal(b.find((e) => e.type === 'bump')?.broke, true)
-  assert.equal(bump.players[0].state, 'stun')
-
-  // 沒護球時只會被推開，球還在手上
-  const push = setup({ x: 0, foe: 2 })
-  const c = run(push, 0.25, {}, (i) => ({ x: -1, power: true, powerPress: i === 6 }))
-  assert.equal(c.find((e) => e.type === 'bump')?.broke, false)
-  assert.equal(push.ball.holder, 0)
-
-  const pass = setup({ x: 0, foe: 2 })
-  const d = run(pass, 0.4, (i) => ({ x: 1, attackPress: i === 8 }), (i) => ({ x: -1, power: true, powerPress: i === 6 }))
-  assert.ok(!has(d, 'bump'))
-  assert.ok(pass.players[0].x > pass.players[1].x)
-})
-
-test('在籃下空中搶到籃板並按住集氣就補扣，拿 3 分', () => {
-  const sim = setup({ x: 6.2 })
-  const p = sim.players[0]
-  Object.assign(sim.ball, { holder: -1, kind: 'shot', by: 0, x: 6.3, y: 3.1, vx: 0, vy: -0.5, touchedRim: true })
-  Object.assign(p, { y: 0.9, vy: 2, ground: false })
-  const events = run(sim, 0.8, { jump: true, power: true })
-  const score = events.find((e) => e.type === 'score')
-  assert.equal(score?.how, 'tip')
-  assert.equal(score.pts, 3)
-  assert.equal(p.stats.threes, 0)
-})
-
-test('連進 3 球進入火燙手感，對手得分就熄火並多拿能量', () => {
-  const sim = setup({ x: 5, foe: -8 })
-  const p = sim.players[0]
-  p.streak = 2
-  const normal = sim.zone(p).w
-  assert.ok(has(run(sim, 1, dunk), 'fire'))
-  assert.ok(p.fire)
-  p.x = 5
-  assert.ok(sim.zone(p).w > normal)
-
-  const cold = setup({ holder: 1, x: -5, foe: 8 })
-  cold.players[0].fire = true
-  const events = run(cold, 1, {}, (i) => ({ ...dunk(i), x: -1 }))
-  assert.ok(has(events, 'douse'))
-  assert.equal(cold.players[0].fire, false)
-  assert.equal(cold.players[1].gauge, 27)
+  const skill = series(60, (g) => [createBot(0, { level: 0.9, seed: g + 1 }), createBot(1, { level: 0.3, seed: g + 500 })])
+  assert.ok(skill[0] > 42, `${skill}`)
+  const first = series(150, (g) => [novice(0, g + 1), createBot(1, { level: 0.55, seed: g + 500 })])
+  assert.ok(first[0] > 100, `${first}`)
 })

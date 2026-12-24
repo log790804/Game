@@ -1,4 +1,4 @@
-"""python g16_court.py <輸出資料夾> [名稱,名稱]：投籃對決的屋頂球場、籃架、球、道具與觀眾。先算 EXR 再直接打包成 PNG。"""
+"""python g16_court.py <輸出資料夾> [名稱,名稱]：投籃對決的屋頂球場、籃框、球、干擾道具與觀眾。先算 EXR 再直接打包成 PNG。"""
 import sys; from env import *
 import pack,pack_env; from PIL import Image; from scipy.cluster.vq import kmeans2; from scipy.ndimage import binary_dilation
 RED,BLU='#e8283f','#2f7ae0'
@@ -13,12 +13,14 @@ def box(c,s,m,bev=.03,jit=0): o=block(c,s,m,bev=bev,jit=jit,sub=1); o.rotation_e
 def floor():
     base=mat('asph','#45447e',rough=.75,bump=.5,scale=5,col2='#545292'); out=mat('out','#352f6a',rough=.8,bump=.5,scale=4,col2='#443c80'); ln=mat('line','#f2ecff',rough=.7,emit='#c8b8ff',es=.25); cc=mat('conc','#3a3570',rough=.9,bump=.8,scale=3,col2='#4a4488',edge='#8a84c8'); dk=mat('dkc','#241f50',rough=.95,bump=.6,scale=3)
     box((0,.6,-.2),(27,11.4,.38),out,bev=.02); box((0,0,-.2),(18.7,7.4,.4),base,bev=.004)
-    for s,c in((1,RED),(-1,BLU)):
-        k=mat('key'+c,c,rough=.5,bump=.4,scale=5,col2={RED:'#b01c48',BLU:'#2358c0'}[c]); x0,x1=s*4.6,s*9.3; obj('k',[(x0,-1.5,.006),(x1,-1.5,.006),(x1,1.5,.006),(x0,1.5,.006)],[(0,1,2,3) if s>0 else (3,2,1,0)],k,smooth=False)
-        strip([(x1,-1.5),(x0,-1.5),(x0,1.5),(x1,1.5)],.05,.17,ln); strip([(x0+math.cos(a)*1.1*-s,math.sin(a)*1.5) for a in np.linspace(-math.pi/2,math.pi/2,24)],.05,.17,ln)
-        strip([(s*9.3,-3.1),(s*7.1,-3.1)]+[(s*(7.1-math.sin(a)*5.6),-math.cos(a)*3.1) for a in np.linspace(0,math.pi,60)]+[(s*7.1,3.1),(s*9.3,3.1)],.05,.17,ln)
-    for a0,c in((-math.pi/2,RED),(math.pi/2,BLU)): vs=[(0,0,.008)]+[(math.cos(a0+a)*1.35,math.sin(a0+a)*2.1,.008) for a in np.linspace(0,math.pi,24)]; obj('cc',vs,[(0,i,i+1) for i in range(1,24)],mat('cc'+c,{RED:'#c02a58',BLU:'#2a62c8'}[c],rough=.5),smooth=False)
-    strip([(math.cos(a)*1.35,math.sin(a)*2.1) for a in np.linspace(0,math.tau,60,endpoint=False)],.05,.17,ln,loop=True); strip([(0,-3.65),(0,3.65)],.05,.17,ln); strip([(-9.3,-3.65),(9.3,-3.65),(9.3,3.65),(-9.3,3.65)],.05,.17,ln,loop=True)
+    def num(ch,x,m):
+        bpy.ops.object.text_add(location=(x,-.1,.016)); o=bpy.context.object; o.data.body=ch; o.data.align_x='CENTER'; o.data.align_y='CENTER'; o.data.extrude=.002; o.data.offset=.03; o.scale=(1.9,6.4,1); o.data.materials.append(m)
+    # 左半是玩家 1（紅），右半是玩家 2（藍）；外側深色是 3 分區
+    for s,c,lo in((-1,RED,'#a8346e'),(1,BLU,'#3a62c4')):
+        q=lambda n,x0,x1,m:obj(n,[(x0,-3.65,.006),(x1,-3.65,.006),(x1,3.65,.006),(x0,3.65,.006)],[(0,1,2,3) if s>0 else (3,2,1,0)],m,smooth=False)
+        q('near',s*3.2,s*6.4,mat('near'+c,lo,rough=.6,bump=.4,scale=5)); q('far',s*6.4,s*9.3,mat('far'+c,c,rough=.5,bump=.4,scale=5))
+        num('2',s*4.8,mat('n2'+c,{RED:'#d868a0',BLU:'#6c98ec'}[c],rough=.7)); num('3',s*7.85,mat('n3','#fff0d8',rough=.7,emit='#ffe0b0',es=.35)); [strip([(s*x,-3.65),(s*x,3.65)],.05,.17,ln) for x in(3.2,6.4)]
+    strip([(-9.3,-3.65),(9.3,-3.65),(9.3,3.65),(-9.3,3.65)],.05,.17,ln,loop=True)
     # 屋頂邊緣：燈條、水泥女兒牆與通風口
     box((0,-5.2,-.12),(27,.35,.42),cc,bev=.04,jit=.01)
     for i in range(18): x=-12.75+i*1.5; box((x,-5.42,-.2),(1.3,.05,.075),emi('n1','#ff4a9a',2.6) if i%6<3 else emi('n2','#3fd8ff',2.6),bev=.01)
@@ -62,21 +64,12 @@ def stand():
         a,b=V((s*3.2,5.3,4.75)),V((s*10.2,5.6,6.3)); pts=[a.lerp(b,t)+V((0,0,-1.1*4*t*(1-t))) for t in np.linspace(0,1,15)]; tube(pts,.018,dk,res=1)
         for i,p in enumerate(pts[1:-1]): ball(p+V((0,0,-.08)),.075,[yl,pk,cy][i%3],seg=10)
     light('POINT',(0,3.6,4.4),'#ff8a5a',120,.5); light('POINT',(-3.4,3.6,1.6),'#ff4a9a',70,.4); light('POINT',(3.4,3.6,1.6),'#3fd8ff',70,.4)
-def post(c):
-    def f():
-        ir=mat('pole','#5a5e9a',metal=.5,rough=.4); pd=mat('pad'+c,c,rough=.5); dk=mat('dkp','#26224e',rough=.7); wh=mat('whp','#f2ecff',rough=.6)
-        box((1.95,0,.12),(1.05,1.3,.24),dk,bev=.05); limb((2.0,0,.2),(2.0,0,3.3),[(0,.11),(1,.1)],ir,n=14); limb((2.0,-.02,.25),(2.0,-.02,1.95),[(0,.2),(.04,.23),(.96,.23),(1,.2)],pd,n=14)
-        for z in(.6,1.55): limb((2.0,-.02,z),(2.0,-.02,z+.1),[(0,.236),(1,.236)],wh,n=14)
-        tube([V((2.0,0,3.2)),V((2.0,0,3.75)),V((1.75,0,4.05)),V((1.0,0,4.1))],.095,ir); limb((1.95,0,3.0),(1.05,0,3.65),[(0,.05),(1,.05)],ir,n=8)
-    return f
 def board(c):
     def f():
-        M=Matrix.Translation((.93,0,.6))@Matrix.Rotation(D(24),4,'Z'); wh=mat('bw','#e8e4ff',rough=.35,emit='#b8b0f0',es=.18); fr=mat('bf','#8a86d0',metal=.4,rough=.4); tc=emi('bt'+c,c,1.3)
-        def b(p,s,m,bev=.015): o=box((0,0,0),s,m,bev=bev); o.matrix_world=M@Matrix.Translation(p)
-        b((0,0,0),(.07,1.8,1.46),wh); b((-.045,0,.72),(.05,1.84,.08),fr); b((-.045,0,-.72),(.05,1.84,.1),tc); b((-.045,-.9,0),(.05,.07,1.5),fr); b((-.045,.9,0),(.05,.07,1.5),fr)
-        for y in(-.36,.36): b((-.05,y,-.12),(.03,.08,.62),tc,.005)
-        for z in(-.42,.19): b((-.05,0,z),(.03,.8,.07),tc,.005)
-        limb((.5,0,-.02),(.84,0,.0),[(0,.05),(1,.07)],mat('arm','#e0622a',metal=.3,rough=.4),n=8); light('POINT',(-.6,-1.6,1.5),'#fff0e0',30,.4)
+        wh=mat('bw','#e8e4ff',rough=.35,emit='#b8b0f0',es=.18); fr=mat('bf','#8a86d0',metal=.4,rough=.4); tc=emi('bt'+c,c,1.5); ir=mat('iron','#5a5e9a',metal=.5,rough=.4); b=lambda x,z,w,h,m,y=0:box((x,y,z),(w,.07,h),m,bev=.012)
+        b(0,.62,1.62,1.1,wh,.05); [b(0,z,1.7,.08,tc) for z in(.08,1.16)]; [b(s*.82,.62,.08,1.14,tc) for s in(-1,1)]; [b(s*.33,.52,.07,.6,tc) for s in(-1,1)]; [b(0,z,.72,.07,tc) for z in(.25,.79)]
+        for s in(-1,1): limb((s*.5,.1,1.15),(s*.36,.1,1.62),[(0,.045),(1,.045)],ir,n=8)
+        box((0,.1,1.68),(1.0,.2,.17),mat('dkp','#26224e',rough=.7),bev=.04); [ball((s*.3,-.02,1.68),(.075,.05,.075),tc) for s in(-1,1)]; b(0,.02,.34,.14,mat('arm','#e0622a',metal=.3,rough=.4),-.05); light('POINT',(0,-1.8,1.5),'#fff0e0',30,.4)
     return f
 def rim(front):
     def f():
@@ -89,18 +82,25 @@ def bball(i):
         for s in(-1,1): P(lambda t:tuple(V((s*(.62+.22*math.cos(2*t)),math.cos(t)*.85,math.sin(t)*.85)).normalized()*r))
     return f
 def item(k):
-    def big():
-        m=mat('ig','#ffb02a',metal=.4,rough=.3,emit='#ff8a10',es=.3); g=emi('gr','#7affa0',2); tube([V((math.cos(a)*.3,math.sin(a)*.3-.0,.04+math.sin(a)*.09)) for a in np.linspace(0,math.tau,24)],.055,m); wn=mat('wn','#fff6ee',rough=.7)
-        for i in range(5): x=-.24+.12*i; limb((x,-.1,-.04),(x*.55,-.1,-.32),[(0,.024),(1,.024)],wn,n=6)
-        for s in(-1,1): limb((s*.1,-.3,.26),(s*.24,-.3,.26),[(0,.04),(1,.04)],g,n=6); limb((s*.22,-.3,.26),(s*.4,-.3,.26),[(0,.12),(1,.005)],g,n=8)
     def wob():
         m=mat('gh','#a070ff',rough=.4,emit='#7a3cff',es=.35); lathe([(.3,-.28),(.27,-.05),(.28,.1),(.2,.27),(.06,.33)],m); [ball((x,0,-.28),(.1,.12,.11),m) for x in(-.2,0,.2)]
         for s in(-1,1): ball((s*.11,-.26,.09),(.07,.04,.09),emi('gw','#ffffff',1.6)); ball((s*.09,-.31,.08),(.035,.03,.045),mat('gk','#1a0c30')); limb((s*.26,-.05,.0),(s*.42,-.1,.14),[(0,.09),(1,.05)],m)
         ball((0,-.27,-.07),(.06,.04,.05),mat('gk','#1a0c30'))
-    def wind():
-        m=mat('sg','#2fd89a',rough=.4,emit='#10b070',es=.25); w=mat('sw','#fff6ee',rough=.5); limb((-.3,0,-.13),(.34,0,-.17),[(0,.1),(.3,.15),(.75,.13),(1,.04)],m); limb((-.2,0,-.1),(-.17,0,.16),[(0,.15),(1,.15)],m); box((.0,0,-.29),(.68,.26,.08),w); [limb((.02+.09*i,-.13,-.02-.03*i),(.02+.09*i,.05,.0-.03*i),[(0,.025),(1,.025)],w,n=6) for i in range(3)]
-        for i in range(3): limb((-.2,-.16,.06-.08*i),(-.42+.04*i,-.18,.34-.15*i),[(0,.05),(.5,.075),(1,.005)],w,n=7)
-    return dict(big=big,wobble=wob,wind=wind)[k]
+    def small():
+        m=mat('ig','#ffb02a',metal=.4,rough=.3,emit='#ff8a10',es=.3); g=emi('gr','#ff5a7a',2); tube([V((math.cos(a)*.13,math.sin(a)*.13,.02+math.sin(a)*.045)) for a in np.linspace(0,math.tau,20)],.045,m); wn=mat('wn','#fff6ee',rough=.7); [limb((x,-.05,-.04),(x*.6,-.05,-.24),[(0,.022),(1,.022)],wn,n=6) for x in(-.1,0,.1)]
+        for s in(-1,1): limb((s*.46,-.2,.02),(s*.34,-.2,.02),[(0,.045),(1,.045)],g,n=6); limb((s*.36,-.2,.02),(s*.19,-.2,.02),[(0,.14),(1,.005)],g,n=8)
+    def ice():
+        m=mat('ic','#8fe4ff',rough=.25,emit='#3fb8ff',es=.45)
+        for i in range(3):
+            a=i*math.pi/3+math.pi/2; d=V((math.cos(a),0,math.sin(a))); limb(d*-.36,d*.36,[(0,.05),(1,.05)],m,n=6)
+            for s in(-1,1):
+                for t in(-.7,.7): e=V((math.cos(a+t),0,math.sin(a+t))); limb(d*s*.2,d*s*.2+e*s*.14,[(0,.035),(1,.035)],m,n=6)
+        ball((0,-.03,0),.09,mat('icw','#ffffff',rough=.3,emit='#c8f4ff',es=.5))
+    return dict(wobble=wob,small=small,ice=ice)[k]
+def iceblock():
+    m=mat('ib','#6fd0ff',rough=.2,bump=.3,scale=2,col2='#a8ecff',emit='#2f9ae0',es=.3,edge='#f0ffff'); o=block((0,0,1.16),(1.25,.9,2.3),m,bev=.12,jit=.06,sub=2)
+    for x,z,h,t in((-.62,.1,.8,-.25),(.6,.05,1.0,.3),(-.4,2.0,.65,-.2),(.35,2.05,.75,.18),(.02,2.15,.5,0)): limb((x,-.2,z),(x+t*h,-.2,z+h),[(0,.2),(.6,.15),(1,.01)],m,n=5)
+    for x,z,l in((-.3,1.7,.5),(.28,.9,.4),(-.38,.6,.25)): limb((x,-.5,z),(x+l*.45,-.5,z+l),[(0,.02),(.5,.045),(1,.02)],emi('ig2','#ffffff',1.6),n=6)
 def crowd(g,f):
     def go():
         r=random.Random(g*31+5); C=['#6a4a9a','#4a5aa8','#8a4a86','#3f6a9a','#9a5a7a','#5a4ab0']; skin=['#b88aa0','#a07898','#8a6488']; H=['#2a2050','#4a2a5a','#6a3a6a','#8a6ab0','#38306a']
@@ -128,8 +128,8 @@ def cat(f):
         tube([V((x+math.cos(a)*.29,.0,.38+z+math.sin(a)*.27)) for a in np.linspace(.15,math.pi-.15,14)],.03,dk,res=1); ball((x,-.24,.3+z),(.025,.02,.02),dk)
     return go
 B=dict(floor=((1040,170,0,-.8),floor),stand=((1040,310,0,3.7),stand),
-  **{f'post{i+1}':((110,190,1.55,2.25),post(c)) for i,c in enumerate((RED,BLU))},**{f'board{i+1}':((44,78,.86,.62),board(c)) for i,c in enumerate((RED,BLU))},rimF=((52,18,0,0),rim(1)),rimB=((52,18,0,0),rim(0)),
-  **{f'ball{i}':((26,26,0,0),bball(i)) for i in range(8)},**{f'item-{k}':((42,36,0,0),item(k)) for k in('big','wobble','wind')},**{f'crowd{g}{f}':((170,64,0,.72),crowd(g,f)) for g in range(3) for f in range(2)},**{f'cat{f}':((48,56,0,.15),cat(f)) for f in range(2)})
+  iceblock=((84,128,0,1.35),iceblock),**{f'board{i+1}':((76,78,0,.88),board(c)) for i,c in enumerate((RED,BLU))},rimF=((52,18,0,0),rim(1)),rimB=((52,18,0,0),rim(0)),
+  **{f'ball{i}':((26,26,0,0),bball(i)) for i in range(8)},**{f'item-{k}':((42,36,0,0),item(k)) for k in('wobble','small','ice')},**{f'crowd{g}{f}':((170,64,0,.72),crowd(g,f)) for g in range(3) for f in range(2)},**{f'cat{f}':((48,56,0,.15),cat(f)) for f in range(2)})
 def flat(names,png,k=30,line=(.055,.03,.12)):
     """小圖：共用色盤、描邊，橫向排成一張（顏色＋法線）"""
     L=[pack.sprite(f'{TMP}/{n}.exr') for n in names]; w=np.array([.6,.8,.5]); px=np.concatenate([c[a] for c,_,a in L])*w; pal,_=kmeans2(px,k,iter=30,minit='++',seed=3); pal=pal[np.isfinite(pal).all(1)]; A=[];N=[]
@@ -142,6 +142,6 @@ if __name__=='__main__':
         if only and not any(n.startswith(o) for o in only): continue
         MATS.clear(); R.seed(16); render(n,f'{TMP}/{n}.exr',size,fn,key=dict(stand=.75,floor=1.3).get(n,1.7 if not n.startswith(('crowd','cat')) else 1.1))
         if n in('floor','stand'): pack_env.go(f'{TMP}/{n}.exr',out)
-    G=dict(ball=[f'ball{i}' for i in range(8)],crowd=[f'crowd{g}{f}' for g in range(3) for f in range(2)],cat=['cat0','cat1'],**{n:[n] for n in('post1','post2','board1','board2','rimF','rimB','item-big','item-wobble','item-wind')})
+    G=dict(ball=[f'ball{i}' for i in range(8)],crowd=[f'crowd{g}{f}' for g in range(3) for f in range(2)],cat=['cat0','cat1'],**{n:[n] for n in('board1','board2','rimF','rimB','iceblock','item-wobble','item-small','item-ice')})
     for n,l in G.items():
         if not only or any(l[0].startswith(o) for o in only): flat(l,f'{out}/{n}.png',44 if n=='crowd' else 26)
