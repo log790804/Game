@@ -43,7 +43,7 @@
       <template v-if="isTouch && screen === 'playing'">
         <TouchPad
           v-for="(set, i) in padSets" :id="i" :key="`${vsBot}${i}`" :pad="pad" :buttons="set" :state="padState[i]"
-          :stick="game.touch.stick ?? false" :layout="padSets.length > 1 ? 'side' : 'solo'" :class="{ shared: !vsBot }"
+          :stick="game.touch.stick ?? false" :layout="padSets.length > 1 ? 'side' : game.touch.layout ?? 'solo'" :class="{ shared: !vsBot }"
         />
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>
@@ -302,7 +302,7 @@ function start(bot) {
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
   view?.reset?.(sim)
-  bots = [null, bot ? game.createBot(1, { level: 0.55 }) : null]
+  bots = [null, bot ? game.createBot(1, { level: (isTouch && game.touch.level) || 0.55 }) : null]
   callout.text = ''
   cutin.name = ''
   combo.n = 0

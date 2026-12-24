@@ -450,6 +450,9 @@ export function createSim({ seed = 1 } = {}) {
       b.angle = clamp(b.angle + dir * (0.45 + Math.min(1, b.turn / 0.4) * 2.1) * DT, -RULES.maxAngle, RULES.maxAngle)
       b.turn += DT
     }
+    // 觸控：手指指向的角度，或滑動的角度差
+    if (inp.aim != null) b.angle = clamp(inp.aim, -RULES.maxAngle, RULES.maxAngle)
+    if (inp.turn) b.angle = clamp(b.angle + inp.turn, -RULES.maxAngle, RULES.maxAngle)
     b.reload = Math.max(0, b.reload - DT)
     b.ink = Math.max(0, b.ink - DT)
     b.buffer -= DT

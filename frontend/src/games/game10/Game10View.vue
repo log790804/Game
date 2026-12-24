@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame :game="game" class="game10" />
 </template>
 
 <script setup>
@@ -9,6 +9,7 @@ import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { playSfx } from './sfx'
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
 
 const SKILL_KEY = ['H', '/']
 
@@ -49,6 +50,17 @@ const game = {
     'T 方塊靠最後一下旋轉塞進縫裡再消行，攻擊力會加倍。',
     `最後 ${RULES.frenzy} 秒每次消行都多送 1 行，時間到之後地板會不斷上升。`
   ],
+  touch: {
+    stick: 'keys',
+    level: 0.35,
+    help: [['◀ ▶', '移動，按住會連續移動'], ['▼', '加速落下'], ['旋轉', '順時針轉一格'], ['直落', '瞬間落到底'], ['保留', '留著方塊，之後再換回來'], ['絕招', '能量滿時出現，干擾對手']],
+    buttons: [
+      { keys: ['cw'], text: '旋轉' },
+      { keys: ['drop'], text: '直落' },
+      { keys: ['hold'], text: '保留' },
+      { keys: ['skill'], text: (sim, i) => SKILLS[sim.sides[i].skill].name, super: true }
+    ]
+  },
   createSim,
   createBot,
   createView: createScene,
@@ -56,7 +68,7 @@ const game = {
     clock: sim.tide ? '驟死' : Math.ceil(sim.left),
     hurry: sim.frenzy,
     plates: sim.sides.map((s, i) => ({
-      value: s.stats.sent, unit: '攻', heat: dangerOf(s) * 150, gauge: Math.floor(s.gauge), ready: `按 ${SKILL_KEY[i]}：${SKILLS[s.skill].name}`, pips: s.wins, pipsMax: RULES.wins
+      value: s.stats.sent, unit: '攻', heat: dangerOf(s) * 150, gauge: Math.floor(s.gauge), ready: `${isTouch ? '' : `按 ${SKILL_KEY[i]}：`}${SKILLS[s.skill].name}`, pips: s.wins, pipsMax: RULES.wins
     }))
   }),
   result: (sim) => {
@@ -77,7 +89,7 @@ const game = {
       case 'lock': if (e.dropped) rumble(e.id, 0.15, 40); break
       case 'clear': rumble(e.id, 0.2 + e.rows.length * 0.15, 80 + e.rows.length * 40); break
       case 'rise': rumble(e.id, 0.6, 200); break
-      case 'quest': say(`爭奪！${e.text}`, 'small', 1100); break
+      case 'quest': if (!isTouch) say(`爭奪！${e.text}`, 'small', 1100); break
       case 'questWin': rumble(e.id, 0.4, 160); break
       case 'danger': audio.setHot(ctx.sim.frenzy || ctx.sim.sides.some((s) => s.danger)); break
       case 'skillHit': rumble(e.id, 0.8, 260); break
@@ -94,3 +106,13 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 手機：盤面佔滿整個高度，名牌縮小、時間和暫停移到左上，不蓋住盤面 */
+.game10.phone :deep(.plate) { width: 168px; padding: 4px 6px; grid-template-columns: 36px 1fr auto; gap: 1px 6px; }
+.game10.phone :deep(.plate-2) { grid-template-columns: auto 1fr 36px; }
+.game10.phone :deep(.portrait) { width: 36px; height: 36px; }
+.game10.phone :deep(.pct) { font-size: 22px; }
+.game10.phone :deep(.clock) { top: 72px; left: calc(64px + env(safe-area-inset-left)); transform: none; font-size: 26px; }
+.game10.phone :deep(.pause) { top: 64px; left: calc(10px + env(safe-area-inset-left)); }
+</style>

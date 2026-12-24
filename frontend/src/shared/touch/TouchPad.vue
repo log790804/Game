@@ -1,6 +1,9 @@
 <template>
   <div class="pad" :class="[layout, `p${id + 1}`]" @contextmenu.prevent>
-    <div v-if="stick" class="zone" @pointerdown.prevent="grab" @pointermove="move" @pointerup="drop" @pointercancel="drop" @lostpointercapture="drop">
+    <div v-if="stick === 'keys'" class="zone arrows" @pointerdown.prevent="slide" @pointermove="slide" @pointerup="lift" @pointercancel="lift" @lostpointercapture="lift">
+      <i v-for="(sign, k) in ARROWS" :key="k" :class="[k, { held: arrow === k }]">{{ sign }}</i>
+    </div>
+    <div v-else-if="stick" class="zone" @pointerdown.prevent="grab" @pointermove="move" @pointerup="drop" @pointercancel="drop" @lostpointercapture="drop">
       <div class="base" :class="{ on: finger !== null }" :style="origin && { left: `${origin.x}px`, top: `${origin.y}px`, bottom: 'auto' }">
         <i :style="{ transform: `translate(${knob.x}px, ${knob.y}px)` }" />
       </div>
@@ -29,8 +32,8 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 const props = defineProps({
   pad: { type: Object, required: true },
   id: { type: Number, default: 0 },
-  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排
-  stick: { type: [Boolean, String], default: false }, // 'x'：只管左右，拇指上下偏掉也不影響
+  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排｜split：左右各一顆大按鍵
+  stick: { type: [Boolean, String], default: false }, // 'x'：只管左右，拇指上下偏掉也不影響｜'keys'：左右下三顆方向鍵
   buttons: { type: Array, required: true }, // [{ keys: ['attack'], … }]
   state: { type: Array, required: true } // [{ text, icon, lit, show }]，由外殼每格更新
 })
@@ -74,6 +77,33 @@ function drop(e) {
   props.pad.stick(props.id, 0, 0)
 }
 
+// 方向鍵：手指不用離開螢幕，滑到哪一顆就換成哪一顆
+const ARROWS = { left: '◀', right: '▶', down: '▼' }
+const arrow = ref('')
+function hold(k) {
+  if (k === arrow.value) return
+  if (arrow.value) props.pad.release(props.id, [arrow.value])
+  if (k) props.pad.press(props.id, [k])
+  arrow.value = k
+}
+function slide(e) {
+  if (e.type === 'pointerdown' && finger.value === null) {
+    finger.value = e.pointerId
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  if (e.pointerId !== finger.value) return
+  const box = e.currentTarget.getBoundingClientRect()
+  const row = e.currentTarget.querySelector('.down').getBoundingClientRect()
+  const left = e.currentTarget.querySelector('.left').getBoundingClientRect()
+  const right = e.currentTarget.querySelector('.right').getBoundingClientRect()
+  hold(e.clientY > row.top + 6 && e.clientY <= box.bottom + 40 ? 'down' : e.clientX < (left.right + right.left) / 2 ? 'left' : 'right')
+}
+function lift(e) {
+  if (e.pointerId !== finger.value) return
+  finger.value = null
+  hold('')
+}
+
 function press(i, e) {
   if (downs[i] != null) return
   downs[i] = e.pointerId
@@ -114,6 +144,20 @@ button.down { transform: scale(0.9); filter: brightness(1.35); }
 .solo .b2 { --x: 120px; --y: 14px; }
 .solo .b3 { --x: 24px; --y: 120px; }
 .solo .b4 { --x: 108px; --y: 98px; }
+.arrows { width: calc(196px + env(safe-area-inset-left)); height: 186px; }
+.arrows i {
+  position: absolute; display: grid; place-items: center; width: 84px; height: 78px; color: #fff4e0; font-style: normal; font-size: 26px; font-variant-emoji: text;
+  background: rgb(74 58 134 / 0.78); border: 3px solid #120a24; border-radius: 18px; box-shadow: inset 0 0 0 2px rgb(255 244 224 / 0.4);
+}
+.arrows .left { left: calc(10px + env(safe-area-inset-left)); bottom: calc(82px + env(safe-area-inset-bottom) / 2); }
+.arrows .right { left: calc(104px + env(safe-area-inset-left)); bottom: calc(82px + env(safe-area-inset-bottom) / 2); }
+.arrows .down { left: calc(52px + env(safe-area-inset-left)); width: 94px; height: 62px; bottom: calc(10px + env(safe-area-inset-bottom) / 2); }
+.arrows i.held { filter: brightness(1.5); }
+.split button { bottom: calc(8px + env(safe-area-inset-bottom) / 2); width: 100px; height: 100px; font-size: 20px; }
+/* 搶快的遊戲：按到按鍵周圍也算 */
+.split button::before { content: ''; position: absolute; inset: -100px -40px -30px; }
+.split .b1 { right: calc(24px + env(safe-area-inset-right)); }
+.split .b2 { left: calc(24px + env(safe-area-inset-left)); }
 .side .buttons { position: absolute; top: 24%; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .side.p1 .buttons { left: calc(8px + env(safe-area-inset-left)); }
 .side.p2 .buttons { right: calc(8px + env(safe-area-inset-right)); }
