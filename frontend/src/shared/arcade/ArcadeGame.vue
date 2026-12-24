@@ -43,7 +43,7 @@
       <template v-if="isTouch && screen === 'playing'">
         <TouchPad
           v-for="(set, i) in padSets" :id="i" :key="`${vsBot}${i}`" :pad="pad" :buttons="set" :state="padState[i]"
-          :stick="game.touch.stick ?? false" :layout="padSets.length > 1 ? 'side' : game.touch.layout ?? 'solo'" :class="{ shared: !vsBot }"
+          :stick="game.touch.stick ?? false" :layout="padSets.length > 1 ? game.touch.duo.layout ?? 'side' : game.touch.layout ?? 'solo'" :class="{ shared: !vsBot }"
         />
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>

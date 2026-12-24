@@ -1,4 +1,5 @@
 // 把規則狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -371,7 +372,9 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     // 鏡頭：第一回合先給兩人特寫，對峙時慢慢逼近
     let cinema = 0
     // 視窗較窄時拉遠，兩位槍手一定都在畫面裡
-    const fit = (v, half) => Math.max(v, (half * 80 * stage.vh) / stage.vw)
+    // 手機兩側都有按鍵，再拉遠一點，槍手才不會被蓋住
+    const room = isTouch ? 1.16 : 1
+    const fit = (v, half) => Math.max(v, (half * room * 80 * stage.vh) / stage.vw)
     const wide = fit(VIEW, 6.9)
     if (sim.phase === 'intro' && sim.round === 1 && sim.t < 1.75 && !calm) {
       const d = duel[sim.t < 0.87 ? 0 : 1]

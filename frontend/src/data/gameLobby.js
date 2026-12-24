@@ -71,7 +71,7 @@ const games = {
     subtitle: '已開放遊玩',
     description: '敲地鼠集能量，把炸彈打回對手那邊，搶敲地鼠王，用泥巴彈和小雞大軍互相搗蛋，60 秒比分數。',
     route: '/game09',
-    touch: 'solo'
+    touch: 'duo'
   },
   9: {
     title: '俄羅斯方塊對戰',
@@ -130,7 +130,7 @@ const games = {
     subtitle: '已開放遊玩',
     description: '等招牌出現「開槍！」再搶先開火，可用假動作騙對手偷跑、後空翻閃子彈再反擊，子彈相撞時狂按推向對手，先打光對方 6 滴血者勝。',
     route: '/game18',
-    touch: 'solo'
+    touch: 'duo'
   },
   18: {
     title: '平台爭霸',
