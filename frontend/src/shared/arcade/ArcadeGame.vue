@@ -183,6 +183,7 @@ import { createLoop } from './loop'
 import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
+import { soloBot } from './easy'
 import { play, soloBindings, soloHelp } from './solo'
 import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
@@ -350,7 +351,7 @@ function start(bot) {
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
   view?.reset?.(sim)
-  bots = [null, bot ? game.createBot(1, { level: (isTouch && game.touch.level) || 0.55 }) : null]
+  bots = [null, bot ? soloBot(game, 1, streak[1]) : null]
   callout.text = ''
   cutin.name = ''
   combo.n = 0

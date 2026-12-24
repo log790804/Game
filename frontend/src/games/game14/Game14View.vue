@@ -58,8 +58,7 @@ const game = {
     `泡泡越過紅線後有 ${RULES.grace} 秒可以搶救，來不及就輸掉這一回合。`
   ],
   createSim,
-  // 電腦對手調弱：實際表現約為調整前的八成
-  createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.72 }),
+  createBot,
   createView(three, el, opts) {
     canvas = el
     view = createView(three, el, opts)

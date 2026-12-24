@@ -90,7 +90,7 @@ const game = {
       { keys: ['dash'], text: '狂衝', super: true }
     ]
   },
-  createSim: ({ seed }) => createSim({ seed, course, solo: isTouch }),
+  createSim: ({ seed, solo }) => createSim({ seed, course, solo: isTouch, cpuLevel: solo ? 0.3 : 0.75 }),
   createBot,
   createView: createScene,
   hud: (sim) => {
