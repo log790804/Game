@@ -28,6 +28,7 @@ export function createSounds({ tone, hiss }) {
     clash: () => { tone({ f: 150, to: 38, t: 0.35, v: 0.8 }); hiss({ t: 0.22, v: 0.5, f: 2600, to: 400 }); tone({ f: 880, to: 260, t: 0.24, type: 'sawtooth', v: 0.1 }) },
     grab: () => { hiss({ t: 0.08, v: 0.5, f: 1400, to: 250 }); tone({ f: 330, to: 90, t: 0.22, type: 'sawtooth', v: 0.18 }) },
     dodge: () => { hiss({ t: 0.28, v: 0.4, f: 700, to: 4200, q: 1.4 }); [988, 1480].forEach((f, i) => tone({ f, t: 0.16, type: 'triangle', v: 0.16, at: 0.03 + i * 0.05 })) },
+    gorge: () => { [392, 523, 659, 784, 1046].forEach((f, i) => tone({ f, t: 0.14, type: 'square', v: 0.09, at: i * 0.04 })); hiss({ t: 0.35, v: 0.3, f: 600, to: 3600 }) },
     pearl: () => [784, 988, 1175, 1568].forEach((f, i) => tone({ f, t: 0.24, type: 'triangle', v: 0.15, at: i * 0.07 })),
     pearlGet: () => { tone({ f: 880, to: 1320, t: 0.16, type: 'triangle', v: 0.22 }); blub(620, 0.03, 0.16) },
     pearlTick: () => tone({ f: 1318, t: 0.07, type: 'triangle', v: 0.08 }),

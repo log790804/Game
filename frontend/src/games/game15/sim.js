@@ -4,7 +4,7 @@ import { createCore, DT, clamp, damp, gain, chord, noInput } from '../../shared/
 
 export { DT, noInput }
 
-export const RULES = { seconds: 90, frenzy: 20, w: 22, h: 12.2, floor: -5.1, top: 5.5 }
+export const RULES = { seconds: 90, frenzy: 20, w: 36, h: 14, floor: -7, top: 7 }
 const X = RULES.w / 2
 
 // 階級 1~5：升階所需體重、半徑、游速、咬力
@@ -13,20 +13,20 @@ export const LEVELS = [
   { mass: 0, r: 0.42, speed: 8.6 },
   { mass: 16, r: 0.54, speed: 8.1 },
   { mass: 52, r: 0.7, speed: 7.6 },
-  { mass: 120, r: 0.88, speed: 7.1 },
-  { mass: 220, r: 1.08, speed: 6.6 }
+  { mass: 135, r: 0.88, speed: 7.1 },
+  { mass: 255, r: 1.08, speed: 6.6 }
 ]
-const MAX_MASS = 260
+const MAX_MASS = 300
 const HUNGER = 1.3
 
-// 魚種：階級、半徑、游速、分數、體重
+// 魚種：階級、半徑、游速、分數、體重、棲息深度（越深的魚越大，淺水沒有會咬人的魚）
 export const KINDS = {
-  fry: { rank: 1, r: 0.22, speed: 2.6, score: 10, mass: 1 },
-  clown: { rank: 2, r: 0.36, speed: 3, score: 15, mass: 2.4 },
-  puffer: { rank: 3, r: 0.52, speed: 2.4, score: 25, mass: 5 },
-  grouper: { rank: 4, r: 0.76, speed: 3.2, score: 45, mass: 9, hunts: true },
-  cuda: { rank: 5, r: 0.96, speed: 4.2, score: 70, mass: 14, hunts: true },
-  gold: { rank: 1, r: 0.3, speed: 6.4, score: 200, mass: 4 }
+  fry: { rank: 1, r: 0.22, speed: 2.6, score: 10, mass: 1, band: [-1, 6.3] },
+  clown: { rank: 2, r: 0.36, speed: 3, score: 15, mass: 2.4, band: [-2.5, 5.5] },
+  puffer: { rank: 3, r: 0.52, speed: 2.4, score: 25, mass: 5, band: [-5.5, 2.5] },
+  grouper: { rank: 4, r: 0.76, speed: 3.2, score: 45, mass: 9, hunts: true, band: [-6.4, -0.6] },
+  cuda: { rank: 5, r: 0.96, speed: 4.2, score: 70, mass: 14, hunts: true, band: [-6.4, -2.6] },
+  gold: { rank: 1, r: 0.3, speed: 6.4, score: 200, mass: 4, band: [-5, 3] }
 }
 const ORDER = ['fry', 'clown', 'puffer', 'grouper', 'cuda']
 
@@ -40,13 +40,15 @@ export const MOVE = {
   dodge: { window: 0.13, daze: 0.45 } // 對手咬下來的瞬間衝開：完美閃避
 }
 // 珍珠爭奪：含著就持續得分，被咬、被困都會掉
-export const PEARL = { at: [76, 44], time: 15, tick: 0.5, points: 40, bonus: 400, r: 0.34 }
+// 連吃到一定數量就進入狂吃：游得快、嘴巴會把小魚吸過來
+export const GORGE = { chain: 10, time: 3.5, pull: 2.4 }
+export const PEARL = { at: [70, 38], time: 18, tick: 0.5, points: 40, bonus: 400, r: 0.34 }
 export const HOLD = { base: 0.5, holder: 0.07, victim: 0.15 }
 export const SUPER = { rage: 3.5, storm: { charge: 0.5, range: 6.4, stun: 1.8, pull: 3 } }
 // 海葵叢：只有 1、2 階的小魚鑽得進去
-export const REEFS = [{ x: -7.4, y: -4.25, r: 1.35 }, { x: 7.4, y: -4.25, r: 1.35 }]
+export const REEFS = [{ x: -10, y: -6.15, r: 1.35 }, { x: 10, y: -6.15, r: 1.35 }]
 export const REEF_MAX = 2
-export const SHARK = { speed: 13, half: 1.25, len: 3.6, warn: 1.7 }
+export const SHARK = { speed: 13, half: 1.25, len: 3.6, warn: 2.2 }
 
 export function levelOf(p) {
   let l = 1
@@ -61,15 +63,15 @@ export const canSwallow = (p, q) => powerOf(p) > q.level && q.rage <= 0 ? true :
 
 export function createSim(opts = {}) {
   const sim = createCore({ seed: opts.seed ?? 1, seconds: RULES.seconds }, {
-    players: [], fish: [], orbs: [], bubbles: [], shark: null, pearl: null, pearls: [...PEARL.at], frenzy: false, golden: 9, sharks: [64, 34, 12], spawnIn: 0
+    players: [], fish: [], orbs: [], bubbles: [], shark: null, pearl: null, pearls: [...PEARL.at], frenzy: false, golden: 9, sharks: [64, 34, 12], spawnIn: 0, solo: !!opts.solo
   })
   const R = (a, b) => a + sim.rnd() * (b - a)
 
   sim.players = [0, 1].map((id) => ({
-    id, x: id ? 5 : -5, y: 0, px: 0, py: 0, vx: 0, vy: 0, ax: id ? -1 : 1, ay: 0, facing: id ? -1 : 1,
+    id, x: id ? 9 : -9, y: 4, px: 0, py: 0, vx: 0, vy: 0, ax: id ? -1 : 1, ay: 0, facing: id ? -1 : 1,
     mass: 0, level: 1, r: LEVELS[1].r, score: 0, stamina: MOVE.stamina, gauge: 0,
     state: 'free', t: 0, dash: 0, bite: 0, suck: 0, cool: 0, wait: 0, invul: 0, bubble: 0, dizzy: 0, rage: 0, storm: 0, magnet: 0,
-    chain: 0, chainT: 0, struggle: 0, gulp: 0, mouth: 0, sting: 0, lastDir: 0,
+    chain: 0, chainT: 0, gorge: 0, struggle: 0, gulp: 0, mouth: 0, sting: 0, lastDir: 0,
     stats: { eaten: 0, swallows: 0, bites: 0, escapes: 0, dodges: 0, best: 0, chain: 0, supers: 0 }
   }))
   const foe = (p) => sim.players[1 - p.id]
@@ -102,11 +104,20 @@ export function createSim(opts = {}) {
   }
 
   // ---- 魚群 ----
+  // 從兩位玩家都看不到的地方冒出來，附近隨時有東西吃
+  function spot(k) {
+    for (let i = 0; i < 12; i += 1) {
+      const x = R(-X + 1, X - 1)
+      const y = R(k.band[0], k.band[1])
+      if (sim.players.every((p) => Math.abs(p.x - x) > 9.5 || Math.abs(p.y - y) > 7)) return [x, y]
+    }
+    return null
+  }
   function addFish(kind, o = {}) {
     const k = KINDS[kind]
     const side = sim.rnd() < 0.5 ? -1 : 1
     const f = {
-      n: sim.nextId++, kind, rank: k.rank, r: k.r, x: side * (X + 1.4), y: R(RULES.floor + 0.9, RULES.top - 0.6), vx: -side * k.speed, vy: 0, px: 0, py: 0,
+      n: sim.nextId++, kind, rank: k.rank, r: k.r, x: side * (X + 1.4), y: R(k.band[0], k.band[1]), vx: -side * k.speed, vy: 0, px: 0, py: 0,
       facing: -side, dir: 0, turn: R(1, 3), stun: 0, bubble: 0, alert: 0, lunge: 0, calm: R(1, 3), target: -1, life: kind === 'gold' ? 9 : 0, enter: 1.2, ...o
     }
     f.dir = f.vx > 0 ? 0 : Math.PI
@@ -117,34 +128,40 @@ export function createSim(opts = {}) {
   }
   function school(inside) {
     const lead = addFish('fry')
-    if (inside) { lead.x = R(-9, 9); lead.y = R(-3.5, 4.5); lead.enter = 0 }
-    const n = 4 + Math.floor(sim.rnd() * 4)
+    const at = inside ? [R(-X + 2, X - 2), R(0, 6)] : spot(KINDS.fry)
+    if (at) { [lead.x, lead.y] = at; lead.enter = 0 }
+    const n = 7 + Math.floor(sim.rnd() * 5)
     for (let i = 0; i < n; i += 1) addFish('fry', { x: lead.x + R(-1.1, 1.1), y: clamp(lead.y + R(-0.8, 0.8), RULES.floor + 0.6, RULES.top - 0.3), vx: lead.vx, facing: lead.facing, enter: lead.enter, lead: lead.n })
   }
   // 依兩位玩家的階級調整各種魚的數量，永遠有東西吃，也永遠有威脅
   function wanted() {
     const hi = Math.max(sim.players[0].level, sim.players[1].level)
-    const m = sim.frenzy ? 1.35 : 1
-    return { fry: 14 * m, clown: 6 * m, puffer: (hi >= 2 ? 5 : 3) * m, grouper: hi >= 4 ? 4 : hi >= 2 ? 3 : 2, cuda: hi >= 5 ? 3 : hi >= 3 ? 2 : 1 }
+    const m = sim.frenzy ? 1.3 : 1
+    return { fry: 30 * m, clown: 13 * m, puffer: (hi >= 2 ? 10 : 7) * m, grouper: hi >= 3 ? 7 : 5, cuda: hi >= 4 ? 4 : 3 }
   }
   function direct() {
     sim.spawnIn -= DT
     if (sim.spawnIn > 0) return
-    sim.spawnIn = 0.28
+    sim.spawnIn = 0.16
     const want = wanted()
     const have = {}
     for (const f of sim.fish) have[f.kind] = (have[f.kind] ?? 0) + 1
-    if ((have.fry ?? 0) < want.fry - 4) { school(); return }
+    if ((have.fry ?? 0) < want.fry - 6) { school(); return }
     let worst = null
     let gap = 0
     for (const k of ORDER.slice(1)) {
       const g = 1 - (have[k] ?? 0) / want[k]
       if (g > gap + 0.001) { gap = g; worst = k }
     }
-    if (worst) addFish(worst)
+    if (worst) {
+      const at = spot(KINDS[worst])
+      addFish(worst, at ? { x: at[0], y: at[1], enter: 0 } : {})
+    }
   }
-  for (let i = 0; i < 3; i += 1) school(true)
-  for (const [k, n] of [['clown', 5], ['puffer', 3], ['grouper', 1]]) for (let i = 0; i < n; i += 1) addFish(k, { x: R(-9, 9), y: k === 'grouper' ? 4 : R(-3.5, 4), enter: 0 })
+  for (let i = 0; i < 4; i += 1) school(true)
+  // 開場兩人身邊各有一群小魚，馬上就有得吃
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i += 1) addFish('fry', { x: s * R(4.5, 6.5), y: R(3.2, 5), vx: 0, enter: 0 })
+  for (const [k, n] of [['clown', 11], ['puffer', 7], ['grouper', 4], ['cuda', 2]]) for (let i = 0; i < n; i += 1) addFish(k, { x: R(-X + 2, X - 2), enter: 0 })
 
   function orb(x, y, value, by) {
     const a = R(0, Math.PI * 2)
@@ -194,6 +211,9 @@ export function createSim(opts = {}) {
         const l = sim.fish.find((o) => o.n === f.lead)
         if (l) { wx = l.vx / speed + (l.x - f.x) * 0.5; wy = l.vy / speed + (l.y - f.y) * 0.5 } else f.lead = 0
       }
+      // 待在自己的深度
+      if (f.y < k.band[0]) wy += 0.8
+      if (f.y > k.band[1]) wy -= 0.8
       // 遠離牆壁
       if (f.enter <= 0) {
         if (f.x < -X + 1.3) wx = Math.abs(wx) + 0.6
@@ -279,10 +299,14 @@ export function createSim(opts = {}) {
     const k = KINDS[f.kind]
     f.dead = true
     p.chain = p.chainT > 0 ? p.chain + 1 : 1
-    p.chainT = 1.5
+    p.chainT = 1.7
     p.stats.eaten += 1
     p.stats.chain = Math.max(p.stats.chain, p.chain)
     p.gulp = 0.2
+    if (p.chain >= GORGE.chain) {
+      if (!p.gorge) sim.emit('gorge', { id: p.id, x: p.x, y: p.y })
+      p.gorge = GORGE.time
+    }
     const n = award(p, k.score * (1 + Math.min(10, p.chain - 1) * 0.05))
     charge(p, f.kind === 'gold' ? 14 : 0.3 + k.rank * 0.32)
     if (f.rank >= 3 || f.kind === 'gold') sim.hitstop(0.025 + f.rank * 0.008)
@@ -433,7 +457,7 @@ export function createSim(opts = {}) {
   }
 
   function control(p, inp) {
-    for (const k of ['cool', 'wait', 'invul', 'gulp', 'chainT', 'sting', 'magnet', 'bite']) p[k] = Math.max(0, p[k] - DT)
+    for (const k of ['cool', 'wait', 'invul', 'gulp', 'chainT', 'gorge', 'sting', 'magnet', 'bite']) p[k] = Math.max(0, p[k] - DT)
     if (!p.chainT) p.chain = 0
     if (p.rage > 0) { p.rage -= DT; if (p.rage <= 0) { p.rage = 0; sim.emit('rageEnd', { id: p.id, x: p.x, y: p.y }) } }
     // 大塊頭容易餓：四階以上體重會慢慢降到剛好維持該階，被咬一口就會退化
@@ -445,8 +469,8 @@ export function createSim(opts = {}) {
       p.t -= DT
       if (p.t <= 0) {
         p.state = 'free'
-        p.x = foe(p).x > 0 ? -8 : 8
-        p.y = 3.4
+        p.x = clamp(foe(p).x > 0 ? foe(p).x - 14 : foe(p).x + 14, -X + 3, X - 3)
+        p.y = 4.5
         p.px = p.x
         p.py = p.y
         p.facing = -Math.sign(p.x)
@@ -556,7 +580,7 @@ export function createSim(opts = {}) {
       p.dash -= DT
       if (p.dash <= 0) { p.vx *= 0.5; p.vy *= 0.5 }
     } else {
-      const top = LEVELS[p.level].speed * (p.suck > 0 ? 0.5 : p.state === 'hold' ? 0.5 : 1) * (p.rage > 0 ? 1.15 : 1) * (sim.pearl?.by === p.id ? 0.92 : 1)
+      const top = LEVELS[p.level].speed * (p.suck > 0 ? 0.5 : p.state === 'hold' ? 0.5 : 1) * (p.rage > 0 ? 1.15 : p.gorge > 0 ? 1.18 : 1) * (sim.pearl?.by === p.id ? 0.92 : 1)
       const sp = Math.hypot(p.vx, p.vy)
       p.vx += ix * MOVE.accel * DT
       p.vy += iy * MOVE.accel * DT
@@ -646,7 +670,7 @@ export function createSim(opts = {}) {
       let d = Math.hypot(dx, dy) || 0.01
       const ok = canEat(p, f)
       const cone = p.suck > 0.06 && d < MOVE.suck.range + p.r && (dx * p.ax + dy * p.ay) / d > MOVE.suck.cos
-      if ((cone && f.rank <= powerOf(p) + 1) || (p.magnet > 0 && f.stun > 0 && ok)) {
+      if ((cone && f.rank <= powerOf(p) + 1) || (p.magnet > 0 && f.stun > 0 && ok) || (p.gorge > 0 && ok && d < GORGE.pull + p.r)) {
         const pull = MOVE.suck.pull * (ok ? 1 : 0.3) * (1.3 - Math.min(1, d / 6))
         f.vx -= (dx / d) * pull * DT
         f.vy -= (dy / d) * pull * DT
@@ -787,7 +811,7 @@ export function createSim(opts = {}) {
       sim.sharks.shift()
       const lead = sim.players[0].score > sim.players[1].score ? sim.players[0] : sim.players[1].score > sim.players[0].score ? sim.players[1] : sim.players[sim.rnd() < 0.5 ? 0 : 1]
       const dir = sim.rnd() < 0.5 ? 1 : -1
-      const y = clamp(lead.y, -3, 3.8)
+      const y = clamp(lead.y, -4.8, 5.2)
       sim.shark = { x: -dir * (X + 6), y, px: -dir * (X + 6), py: y, dir, warn: SHARK.warn, bitten: 0 }
       sim.emit('warn', { y, dir })
     }
