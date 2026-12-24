@@ -1,5 +1,6 @@
 // 像素介面：血條、防禦值、能量格、勝場、選角與拚招條。
 // 畫在疊在舞台上的低解析畫布，放大倍率固定為整數，字才會銳利。
+import { isTouch } from '@/shared/touch/device'
 import { keyFor, withKey } from '@/shared/arcade/solo'
 import { FIGHTERS, FIGHTER_IDS } from '../moves.js'
 import { RULES } from '../sim.js'
@@ -20,6 +21,7 @@ export function createHud(canvas, cast) {
   let W = 640
   let H = 360
   let last = ''
+  let inset = 0 // 手機瀏海要讓開的寬度
   // 血條分三層：now 快速滑到目前血量，slow 是剛失去的一段，停一下再緩緩收掉；hit 是那一段剛被打掉時的閃白
   const now = [100, 100]
   const slow = [100, 100]
@@ -82,8 +84,8 @@ export function createHud(canvas, cast) {
   function side(f, i, sim, time) {
     const T = TEAM[i]
     const m = i ? -1 : 1
-    const ox = Math.round((i ? W - 8 : 8) + (jolt[i] ? Math.sin(time * 90) * 4 * jolt[i] : 0))
-    const len = Math.round(W / 2 - 92)
+    const ox = Math.round((i ? W - 8 - inset : 8 + inset) + (jolt[i] ? Math.sin(time * 90) * 4 * jolt[i] : 0))
+    const len = Math.round(W / 2 - 92 - inset)
     // 由畫面外側往中央排：頭像、血條
     const box = (x, y, w, h, color) => rect(i ? ox - x - w : ox + x, y, w, h, color)
     const strip = (x, y, w, h, ramp) => bar(i ? ox - x - w : ox + x, y, w, h, ramp)
@@ -114,11 +116,11 @@ export function createHud(canvas, cast) {
       const cx = (i ? ox - 1 : ox) + m * (45 + len - 8 - k * 16)
       for (let j = -5; j <= 5; j += 1) { const w = 5 - Math.abs(j); rect(cx - w - 1, 37 + j, w * 2 + 3, 1, INK); if (w > 0) rect(cx - w, 37 + j, w * 2 + 1, 1, on ? (j < -1 ? '#fffbe0' : j < 2 ? '#ffd45a' : '#ff9a2a') : '#4a3a6a') }
     }
-    if (f.chili > 0) text(`辣勁 ${Math.ceil(f.chili)}`, i ? ox - 2 : ox + 2, 60, 16, '#ffd45a', i, '#ff7a2a')
+    if (f.chili > 0) text(`辣勁 ${Math.ceil(f.chili)}`, i ? ox - (isTouch ? 56 : 2) : ox + 2, isTouch ? 84 : 60, 16, '#ffd45a', i, '#ff7a2a')
 
     // 能量三格放在畫面下方兩角
     const full = f.gauge >= RULES.gauge
-    const y = H - 18
+    const y = isTouch ? 56 : H - 18 // 手機下方是按鍵，能量移到血條下
     for (let k = 0; k < 3; k += 1) {
       const v = Math.max(0, Math.min(1, f.gauge / RULES.bar - k))
       const x = k * 46
@@ -130,7 +132,7 @@ export function createHud(canvas, cast) {
     box(140, y - 9, 24, 21, INK); box(141, y - 8, 22, 19, !f.burst ? '#2a2044' : can && Math.sin(time * 30) > 0 ? '#ffffff' : '#ff7a2a')
     text('爆', i ? ox - 152 : ox + 152, y + 1, 16, f.burst ? '#fffbe0' : '#6a5a8a', 0.5)
     // 提示字墊半透明深色底，不受地面花紋干擾
-    if (f.gauge >= RULES.bar) {
+    if (f.gauge >= RULES.bar && !isTouch) {
       const label = withKey(can ? '爆氣脫身' : full ? '奧義' : '技能', i, full && !can ? ['S + H', '下 + /'] : ['H', '/'], full && !can ? '下 + D' : 'D')
       const size = can ? 20 : full ? 17 : 16
       const w = glyph(label, size, CREAM, CREAM).width + 6
@@ -141,12 +143,14 @@ export function createHud(canvas, cast) {
     }
   }
 
+  let cards = null
   function select(sim, time) {
     text('選擇你的鬥士', W / 2, 22, 26, '#fffbe0', 0.5, '#ffc83a')
     const cw = 92
     const top = 44
     // 畫面偏矮時縮短卡片，角色名才不會壓到下方的按鍵提示
     const ch = Math.max(84, Math.min(124, H - 206))
+    cards = { top, h: ch + 24, w: cw + 10 }
     FIGHTER_IDS.forEach((k, j) => {
       const D = FIGHTERS[k]
       const cx = Math.round(W / 2 + (j - 1.5) * (cw + 10))
@@ -169,10 +173,11 @@ export function createHud(canvas, cast) {
         text(sim.picks[i].ok ? '好' : `${i + 1}P`, lx + w / 2, top + 7, 13, '#ffffff', 0.5)
       })
     })
-    const pw = Math.min(280, W / 2 - 12)
-    for (const i of [0, 1]) {
+    const pw = isTouch ? 280 : Math.min(280, W / 2 - 12)
+    // 手機只顯示自己的介紹，放中間，兩側留給手指
+    for (const i of isTouch ? [0] : [0, 1]) {
       const D = FIGHTERS[sim.kinds[i]]
-      const x = i ? W - 8 - pw : 8
+      const x = isTouch ? Math.round((W - pw) / 2) : i ? W - 8 - pw : 8
       const y = H - 118
       rect(x, y, pw, 110, INK); rect(x + 1, y + 1, pw - 2, 108, TEAM[i].c); rect(x + 3, y + 3, pw - 6, 104, '#1a1038')
       // 半身像放在面板內側，面向對手
@@ -190,7 +195,7 @@ export function createHud(canvas, cast) {
       text(`奧義　${D.ultimate}`, tx, y + 76, 16, '#ffd45a', i)
       text(D.tip, tx, y + 95, 16, '#c8b8e8', i)
       const ok = sim.picks[i].ok
-      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : keyFor(i, ['A D 挑選　F 確定', '方向鍵挑選　, 確定'], '← → 挑選　A 確定') || '挑選中', i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
+      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : keyFor(i, ['A D 挑選　F 確定', '方向鍵挑選　, 確定'], '← → 挑選　A 確定') || (isTouch ? '點角色卡挑選，再按確定' : '挑選中'), i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
     }
   }
 
@@ -216,6 +221,21 @@ export function createHud(canvas, cast) {
       W = el.width = Math.ceil((w * ratio) / k)
       H = el.height = Math.ceil((h * ratio) / k)
       last = ''
+      if (isTouch) {
+        const probe = document.createElement('i')
+        probe.style.cssText = 'position:fixed;visibility:hidden;padding-left:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))'
+        document.body.append(probe)
+        inset = Math.round(((parseFloat(getComputedStyle(probe).paddingLeft) || 0) * ratio) / k)
+        probe.remove()
+      }
+    },
+    cardAt(clientX, clientY) {
+      if (!cards) return ''
+      const b = el.getBoundingClientRect()
+      const x = ((clientX - b.left) / b.width) * W
+      const y = ((clientY - b.top) / b.height) * H
+      if (y < cards.top - 6 || y > cards.top + cards.h) return ''
+      return FIGHTER_IDS[Math.floor((x - W / 2) / cards.w + 2)] ?? ''
     },
     update(sim, dt, time) {
       let live = sim.phase === 'select' || !!sim.duel
@@ -238,6 +258,7 @@ export function createHud(canvas, cast) {
       if (key === last) return
       last = key
       c.clearRect(0, 0, W, H)
+      cards = null
       if (sim.phase === 'select') { select(sim, time); return }
       sim.fighters.forEach((f, i) => side(f, i, sim, time))
       if (sim.duel) tug(sim, time)

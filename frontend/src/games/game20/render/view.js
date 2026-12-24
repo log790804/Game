@@ -1,4 +1,5 @@
 // 像素畫面：把模擬狀態與事件轉成角色動作、特效、鏡頭與光源。規則不依賴這個檔案。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -494,6 +495,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     let tx = (actors[0].x + actors[1].x) / 2
     // 腳底固定在畫面下方約兩成的位置，不被能量格擋住
     let ty = view / 80 - (pick ? 3.4 : view * 0.0047)
+    // 手機：擂台抬高，下方留給搖桿與按鍵
+    if (isTouch && !pick) { view = Math.min(Math.max(view, 290) * 1.08, 1000 / asp); ty = view * (1 / 80 - 0.36 / 40) }
     if (sim.phase === 'over' && sim.winner >= 0) { view = 262; tx = actors[sim.winner].x; ty = view / 80 - 1.1 }
     const lim = Math.max(0, 12.5 - (view * asp) / 80)
     stage.look(Math.max(-lim, Math.min(lim, tx)), ty, view, 5.5)
@@ -505,6 +508,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   return {
     event, frame, stage, ready,
     get hud() { return hud },
+    // 手機：點選角卡，回傳角色代號
+    cardAt: (clientX, clientY) => hud?.cardAt(clientX, clientY) ?? '',
     resize(w, h, ratio) { size = [w, h, ratio]; stage.resize(w, h, ratio); hud?.resize(w, h, ratio) },
     reset() { hud?.reset(); beamOf = -1 },
     dispose() { dead = true; hud?.dispose(); stage.dispose() }
