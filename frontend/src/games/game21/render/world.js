@@ -16,7 +16,7 @@ export function createQuad(stage) {
   return (w, h, z, uniforms, body) => {
     const u = { t: { value: 0 }, a: { value: 1 }, c: { value: new THREE.Color() }, s: { value: new THREE.Vector2(w, h) } }
     let decl = ''
-    for (const [k, v] of Object.entries(uniforms)) { u[k] = { value: v }; decl += `uniform ${v.isVector2 ? 'vec2' : v.isColor ? 'vec3' : 'float'} ${k};` }
+    for (const [k, v] of Object.entries(uniforms)) { u[k] = { value: v }; decl += `uniform ${v.isTexture ? 'sampler2D' : v.isVector2 ? 'vec2' : v.isColor ? 'vec3' : 'float'} ${k};` }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: u,
       vertexShader: 'varying vec2 p; uniform vec2 s; void main(){ p = position.xy*s; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
