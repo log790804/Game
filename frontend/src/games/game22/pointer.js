@@ -44,29 +44,20 @@ export function bindPointer(canvas, stage) {
   return () => on.forEach(([k, f]) => canvas.removeEventListener(k, f))
 }
 
-// 單人時整個鍵盤都是玩家的：右手方向鍵移動，左手圈選與丟卡
-const SOLO = { left: ['ArrowLeft'], right: ['ArrowRight'], down: ['ArrowDown'], up: ['ArrowUp'], attack: ['Space', 'KeyA'], power: ['KeyD', 'KeyS'] }
-
 export function createPointerInput(bindings, options) {
-  const input = createInput([...bindings, SOLO], options)
+  const input = createInput(bindings, options)
   return {
     ...input,
     read() {
-      const [a, b, solo] = input.read()
+      const list = input.read()
+      const [me] = list
       const p = now
       now = fresh()
-      if (!options.solo()) { a.mouse = p.mouse; return [a, b] }
-      // 接上的手把仍算在前兩組，單人時也能用
-      const pads = navigator.getGamepads?.()?.some((g) => g?.connected)
-      if (pads) for (const q of [a, b]) {
-        solo.x ||= q.x
-        solo.y ||= q.y
-        for (const k of ['attackPress', 'powerPress']) solo[k] ||= q[k]
-      }
-      solo.aim = p.aim
-      if (p.tap) solo.attackPress = true
-      if (p.power) solo.powerPress = true
-      return [solo, b]
+      if (!options.solo()) { me.mouse = p.mouse; return list }
+      me.aim = p.aim
+      if (p.tap) me.attackPress = true
+      if (p.power) me.powerPress = true
+      return list
     },
     clear() { input.clear(); now = fresh() }
   }
