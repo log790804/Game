@@ -1,0 +1,74 @@
+// 臨場提示：電腦版單人時，在該做某件事的當下用一句話說明。
+// 每款回傳目前最該提醒的一件事 [代號, 按鍵, 說明, 急不急]，沒有就不回傳。按鍵可以留空。
+const near = (a, b, d) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) <= d
+
+const TIPS = {
+  game01: (s) => (s.incoming(0) < 1.1 ? ['guard', 'S', '攻擊飛過來了，快碰到你時按下格擋', true] : null),
+  game02: ({ players: [me] }) => (me.gauge >= 100 ? ['boss', 'D', '能量滿了，派母艦去打電腦'] : me.gauge >= 50 ? ['beam', 'D', '能量過半，可以放貫通光束'] : null),
+  game03: (s) => {
+    if (s.tug) return ['tug', '空白鍵', '狂按！比電腦快就贏', true]
+    if (s.ball) return s.ball.to === 0 ? ['bat', 'S', '鐵球來了！外圈縮到球的大小時揮錘', true] : null
+    return s.players[0].gauge >= 40 && s.players[0].gauge < 100 ? ['ball', 'S', '能量夠了，丟鐵球砸電腦的樓'] : null
+  },
+  game04: ({ karts: [me] }) => (me.item && me.roll <= 0 ? ['item', 'A', '拿到道具了，按下去用掉'] : null),
+  game05: ({ snakes: [me, foe] }) => {
+    if (!me.alive || !foe.alive) return null
+    if (me.cells.length <= 4) return ['short', '', '身體太短了，再被咬就少一條命，快吃水果', true]
+    return me.pips >= 1 && foe.cells.slice(1).some((c) => near(c, me.cells[0], 3)) ? ['bite', '空白鍵', '電腦的身體就在旁邊，轉向牠再衝刺'] : null
+  },
+  game07: (s) => (s.pucks.some((p) => p.x < -1 && Math.abs(p.vx) < 2) ? ['push', '空白鍵', '圓盤停在你這邊，繞到它左邊再撞出去'] : null),
+  game08: ({ cats: [me] }) => {
+    if (me.bomb) return ['bomb', 'S', '你拿著炸彈，快丟向電腦', true]
+    return me.basket.length >= 5 ? ['bank', '', '籃子有 5 顆了，走回左邊的紅色攤位交貨'] : null
+  },
+  game09: (s) => (s.bombs.some((b) => b.side === 0 && b.air <= 0.05) ? ['bomb', '', '炸彈滾到你這邊了，快敲回去', true] : s.sides[0].gauge >= 100 ? ['prank', '空白鍵', '能量滿了，對電腦搗蛋'] : null),
+  game10: (s) => (s.sides[0].danger ? ['top', '', '快堆到頂了，先把橫排填滿消掉', true] : null),
+  game11: ({ tanks: [me, foe] }) => (me.alive && !foe.alive ? ['siege', '', '電腦正在重生，趁現在去轟右邊的基地'] : null),
+  game12: ({ tanks: [me] }) => (me.charging ? ['charge', '', '按越久飛越遠，差不多了就放開'] : null),
+  game13: (s) => {
+    if (s.mode !== 'turn' || s.turn !== 0 || s.used < 0.5) return null
+    if (s.danger[0].length) return ['win', '', '你已經連了四顆，補上第五顆就贏']
+    if (s.danger[1].length) return ['block', '', '電腦再一顆就連成五顆，快擋住那一格', true]
+    return ['turn', '空白鍵', '輪到你了，用方向鍵選位置再落子']
+  },
+  game14: ({ boards: [me] }) => (me.over ? ['line', '', '泡泡超過紅線了，快消掉最下面的', true] : null),
+  game17: ({ key }) => (key.holder === 0 ? ['run', '', '你拿到鑰匙了，往右邊的終點跑'] : key.holder === 1 ? ['steal', '空白鍵', '鑰匙在電腦手上，追上去斬他就會掉'] : null),
+  game19: ({ fighters: [me, foe] }) => {
+    if (me.respawn <= 0 && !me.out && Math.abs(me.x) > 9.5) return ['back', '空白鍵', '掉出場外了，往島上按方向鍵再跳', true]
+    return foe.damage >= 80 ? ['smash', 'S', '電腦的傷害很高了，靠近後按住蓄力再放開'] : null
+  },
+  game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null)
+}
+
+const TIMES = 2 // 同一句最多出現幾次，看會了就不再打擾
+const SHOW = 2.8
+const LEAST = 1.4
+const REST = 5
+
+// 回傳 (sim, dt) => 要顯示的 { key, text }，沒有就是 null
+export function createLiveCoach(id) {
+  const tip = TIPS[id]
+  const seen = new Map()
+  let now = null
+  let left = 0
+  let rest = 0
+  return {
+    has: !!tip,
+    reset() { now = null; left = rest = 0 },
+    update(sim, dt) {
+      if (!tip || sim.phase === 'ready' || sim.phase === 'over') { now = null; return null }
+      left -= dt
+      rest -= dt
+      if (now && left <= 0) { now = null; rest = REST }
+      const next = tip(sim)
+      // 事情已經過去就提早收掉，但至少留一下讓人看完
+      if (now && next?.[0] !== now.id && left < SHOW - LEAST) { now = null; rest = REST }
+      if (next && next[0] !== now?.id && (seen.get(next[0]) ?? 0) < TIMES && (next[3] || (!now && rest <= 0))) {
+        seen.set(next[0], (seen.get(next[0]) ?? 0) + 1)
+        now = { id: next[0], key: next[1], text: next[2] }
+        left = SHOW
+      }
+      return now
+    }
+  }
+}
