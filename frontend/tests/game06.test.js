@@ -42,9 +42,9 @@ const play = (seed, a, b) => {
 }
 const idle = () => ({})
 
-test('三首曲子都會出現，譜面可以打得到', () => {
+test('每首曲子都會出現，譜面可以打得到', () => {
   const names = new Set()
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 160; seed += 1) {
     const c = buildChart(seed)
     names.add(c.song.name)
     for (const n of c.notes) {
@@ -147,9 +147,9 @@ test('暫停後倒數期間樂曲不前進，也不會漏接', () => {
 
 test('長按中途放開會中斷連擊', () => {
   let seed = 1
-  while (!buildChart(seed).notes.some((n) => n.len)) seed += 1
+  while (!buildChart(seed).notes.some((n) => n.len && !n.roll)) seed += 1
   const sim = ready(seed)
-  const n = sim.players[0].notes.find((o) => o.len)
+  const n = sim.players[0].notes.find((o) => o.len && !o.roll)
   const [a, b] = [ace(0), ace(1)]
   until(sim, n.t + 0.1, (s) => [a(s), b(s)])
   assert.equal(n.state, 'hold')
@@ -187,7 +187,7 @@ test('兩邊都不按不會出錯，平手收場', () => {
 test('開場各選各的：同一首歌，難度可以不同', () => {
   const sim = createSim({ seed: 3 })
   const tap = (i, l) => { const a = [{}, {}]; a[i][`l${l}Press`] = true; sim.step(a) }
-  tap(0, 1); tap(1, 1); tap(0, 0); tap(1, 2)
+  tap(0, 1); tap(0, 2); tap(1, 1); tap(1, 2); tap(0, 0); tap(1, 2)
   while (sim.phase === 'pick') sim.step([{}, {}])
   assert.equal(sim.phase, 'ready')
   assert.equal(sim.chart.song.name, SONGS[1].name)
@@ -203,8 +203,8 @@ test('沒人選歌時，時間到會自動開始', () => {
 })
 
 test('三種難度的譜面都打得到', () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const c = buildChart(seed)
+  for (let seed = 1; seed <= SONGS.length * 3; seed += 1) {
+    const c = buildChart(seed, seed % SONGS.length)
     for (const level of [0, 1, 2]) {
       const list = arrange(c, level, seed)
       for (const n of list) {
@@ -251,4 +251,31 @@ test('讓分有效：新手選輕鬆，對上選狂熱的高手仍有機會贏',
   }
   console.log({ easyWins: wins })
   assert.ok(wins >= 3 && wins <= 27)
+})
+
+test('古典曲的音符落在原曲旋律上，三拍子的小節長度正確', () => {
+  SONGS.forEach((song, i) => {
+    const c = buildChart(5, i)
+    assert.ok(c.total > 50 && c.total < 100, `${song.name} 長度 ${c.total}`)
+    assert.ok(Math.abs(c.bar - (60 / song.bpm) * (song.beats ?? 4)) < 1e-9)
+    if (!song.verse) return
+    const hits = c.notes.filter((n) => !n.roll && !n.duel)
+    const on = hits.filter((n) => c.tune.get(n.bar * c.steps + n.step)?.midi - 12 === n.pitch)
+    assert.ok(on.length / hits.length > 0.65, `${song.name} ${on.length}/${hits.length}`)
+  })
+})
+
+test('連打音符：敲越多下越好，不敲也不算漏接', () => {
+  const sim = ready(2, { song: 2 })
+  const roll = sim.players[0].notes.find((n) => n.roll)
+  sim.players.forEach((p) => { p.notes = p.notes.filter((n) => n.roll) })
+  let k = 0
+  const events = until(sim, roll.t + roll.len + 0.2, (s) => {
+    k += 1
+    return [s.song > roll.t && k % 12 === 0 ? { l1Press: true } : {}, {}]
+  })
+  const end = events.filter((e) => e.type === 'rollEnd')
+  assert.ok(end[0].n >= roll.need && end[0].full, `${end[0].n}/${roll.need}`)
+  assert.equal(end[1].n, 0)
+  assert.ok(!events.some((e) => e.type === 'miss' && !e.echo))
 })
