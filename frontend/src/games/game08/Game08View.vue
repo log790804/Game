@@ -6,7 +6,7 @@
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
-import { createSim, multOf, RULES } from './sim'
+import { createSim, GROUND, multOf, RULES } from './sim'
 import { play } from './sounds'
 import { createView } from './view'
 
@@ -38,6 +38,16 @@ const game = {
     '大西瓜落地後，用衝撞、踩踏或丟水果打破它，會噴出一大堆水果。',
     '最後 20 秒是狂熱果雨，送回攤位的分數加倍。時間到時還在籃子裡的水果不算分。'
   ],
+  touch: {
+    stick: 'x',
+    help: [['左邊滑動', '移動，用籃子接水果'], ['跳', '踩對手的頭能偷走 2 顆'], ['衝撞', '把對手的籃子撞翻'], ['抱緊', '擋下衝撞；在平台上是跳下去'], ['丟出', '丟最上面的水果或炸彈']],
+    buttons: [
+      { keys: ['jump'], text: '跳' },
+      { keys: ['attack'], text: '衝撞' },
+      { keys: ['down'], text: (sim, i) => (sim.cats[i].ground && sim.cats[i].y < GROUND - 1 ? '跳下' : '抱緊') },
+      { keys: ['power'], text: '丟出', show: (sim, i) => sim.cats[i].basket.length > 0 || !!sim.cats[i].bomb, lit: (sim, i) => !!sim.cats[i].bomb }
+    ]
+  },
   createSim,
   createBot,
   createView,
@@ -100,4 +110,11 @@ const game = {
 .game08 :deep(.pct) { font-size: 7.4cqh; }
 .game08 :deep(.gauge), .game08 :deep(.gauge.full) { height: 2cqh; }
 .game08 :deep(.note) { font-size: 2.5cqh; min-height: 1.1em; }
+/* 手機：底部留給搖桿和按鍵，計分牌移到上方兩角 */
+.game08.phone :deep(.plate) { top: 6px; bottom: auto; width: 176px; padding: 4px 8px; grid-template-columns: 34px 1fr auto; gap: 1px 7px; }
+.game08.phone :deep(.plate-2) { grid-template-columns: auto 1fr 34px; }
+.game08.phone :deep(.portrait) { width: 34px; height: 34px; }
+.game08.phone :deep(.pct) { font-size: 24px; }
+.game08.phone :deep(.plate-name) { font-size: 12px; }
+.game08.phone :deep(.note) { font-size: 11px; white-space: nowrap; }
 </style>

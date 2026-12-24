@@ -3,15 +3,21 @@
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createPixelFx, RAMPS } from '@/shared/pixel/fx'
 import { COLS, HIDDEN, ROWS, RULES, SHAPES, landing, pendingOf } from '../sim'
+import { isTouch as SOLO } from '@/shared/touch/device'
 import { createDuel, FLOOR } from './duel'
 import { CELL, COLORS, SKILL_COLOR, createTiles, sheet } from './tiles'
 
+// 手機單人（SOLO）：自己的盤面放大到整個畫面高，對手縮成右側的小盤面
+const MINI = 5
 const W = 1000
 const H = 440
 const VIEW = 420
 const TOP = 104 // 第一個可見列的 y
-const BX = [W / 2 - 250, W / 2 + 90] // 兩個盤面的左緣
 const BW = COLS * CELL
+// 爭奪任務的面板：手機放在右側小盤面上方
+const QUEST = SOLO ? { x: W / 2 + 151, y: TOP + 48, w: 96 } : { x: W / 2, y: TOP + 4, w: 124 }
+const MINI_TOP = TOP + 100
+const BX = SOLO ? [W / 2 - BW / 2, W / 2 + BW / 2 + 28] : [W / 2 - 250, W / 2 + 90] // 兩個盤面的左緣
 const BH = (ROWS - HIDDEN) * CELL
 const TEAM = [['#ffb0a0', '#ff5a5a', '#8c2444'], ['#b8e4ff', '#4aa8ff', '#24489c']]
 const HUE = ['fire', 'ice']
@@ -51,10 +57,16 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   let clock = 0
   let trail = 0
 
-  const cx = (id, col) => wx(BX[id] + (col + 0.5) * CELL)
-  const cy = (row) => wy(TOP + (row - HIDDEN + 0.5) * CELL)
-  const mid = (id) => wx(BX[id] + BW / 2)
-  const gaugeX = (id) => wx(id ? BX[1] - 10 : BX[0] + BW + 10)
+  const small = (id) => SOLO && id === 1
+  const size = (id) => (small(id) ? MINI : CELL)
+  const top = (id) => (small(id) ? MINI_TOP : TOP)
+  const cx = (id, col) => wx(BX[id] + (col + 0.5) * size(id))
+  const cy = (id, row) => wy(top(id) + (row - HIDDEN + 0.5) * size(id))
+  const mid = (id) => wx(BX[id] + (COLS * size(id)) / 2)
+  const midY = (id) => wy(top(id) + ((ROWS - HIDDEN) * size(id)) / 2)
+  const low = (id, up) => wy(top(id) + (ROWS - HIDDEN) * size(id) - (small(id) ? up / 3 : up))
+  const questAt = [wx(QUEST.x), wy(QUEST.y + 20)]
+  const gaugeX = (id) => wx(small(id) ? BX[1] + 25 : id ? BX[1] - 10 : BX[0] + BW + 10)
   const kick = (id, x, y) => { if (calm) return; looks[id].kick.vx += x; looks[id].kick.vy += y }
 
   function drawPiece(x, set, type, rot, px, py, n) {
@@ -225,18 +237,44 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     }
   }
 
+  // 手機上的對手盤面：只看得出堆多高、來襲幾行、絕招集多少
+  function drawMini(x, s) {
+    const { id } = s
+    const ox = BX[id]
+    const w = COLS * MINI
+    const h = (ROWS - HIDDEN) * MINI
+    frameBox(x, id, ox, MINI_TOP, w, h)
+    if (s.danger && floor(clock * 6) % 2) { x.fillStyle = '#5c1830'; x.fillRect(ox, MINI_TOP, w, h) }
+    const cell = (t, c, r) => {
+      if (r < HIDDEN) return
+      const a = ox + c * MINI
+      const b = MINI_TOP + (r - HIDDEN) * MINI
+      x.fillStyle = COLORS[t][2]; x.fillRect(a, b, MINI, MINI)
+      x.fillStyle = COLORS[t][1]; x.fillRect(a, b, MINI - 1, MINI - 1)
+    }
+    for (let r = HIDDEN; r < ROWS; r += 1) for (let c = 0; c < COLS; c += 1) if (s.board[r][c]) cell(s.dead ? 'G' : s.board[r][c], c, r)
+    if (s.piece && !s.dead) for (const [a, b] of SHAPES[s.piece.type][s.piece.rot]) cell(s.piece.type, s.piece.x + a, s.piece.y + b)
+    const n = min(20, pendingOf(s))
+    x.fillStyle = s.incoming[0]?.t <= 0 ? '#ff4a4a' : '#ffc83a'
+    if (n) x.fillRect(ox - 7, MINI_TOP + h - n * MINI, 3, n * MINI)
+    // 右側：絕招與能量
+    const lit = s.gauge >= 100
+    frameBox(x, id, ox + w + 8, MINI_TOP, 24, 24)
+    x.fillStyle = '#33245c'; x.fillRect(ox + w + 8, MINI_TOP + 24 - round(s.gauge * 0.24), 24, round(s.gauge * 0.24))
+    tiles.icon(x, s.skill, ox + w + 12, MINI_TOP + 4, 2, lit ? SKILL_COLOR[s.skill] : '#6a5c94')
+  }
+
   // 中央爭奪任務：左右兩條進度往中間推，下方是剩餘時間
   function drawQuest(x, q) {
     if (!q) return
-    const w = 124
-    const a = W / 2 - w / 2
-    const b = TOP + 4
+    const { w, y: b } = QUEST
+    const a = QUEST.x - w / 2
     x.fillStyle = '#120a24'; x.fillRect(a - 2, b - 2, w + 4, 42)
     x.fillStyle = floor(clock * 4) % 2 ? '#ffe27a' : '#ffb02a'; x.fillRect(a - 1, b - 1, w + 2, 40)
     x.fillStyle = '#1e1238'; x.fillRect(a, b, w, 38)
-    const t = tiles.word(q.text, 14, '#fff3c0')
-    x.drawImage(t, round(W / 2 - t.width / 2), b + 1)
-    const cell = floor(52 / q.goal)
+    const t = tiles.word(q.text, SOLO ? 12 : 14, '#fff3c0')
+    x.drawImage(t, round(QUEST.x - t.width / 2), b + 1)
+    const cell = floor((w / 2 - 10) / q.goal)
     for (const id of [0, 1]) for (let i = 0; i < q.goal; i += 1) {
       const px = id ? a + w - 6 - (i + 1) * cell : a + 6 + i * cell
       x.fillStyle = '#0c0820'; x.fillRect(px, b + 22, cell - 2, 8)
@@ -249,8 +287,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     trail += dt
     for (const o of sim.shots) {
       const u = 1 - o.t / o.dur
-      const ax = o.from ? BX[1] + BW / 2 : BX[0] + BW / 2
-      const bx = o.to ? BX[1] + BW / 2 : BX[0] + BW / 2
+      const middle = (id) => BX[id] + (COLS * size(id)) / 2
+      const ax = middle(o.from)
+      const bx = middle(o.to)
       const px = ax + (bx - ax) * u
       const py = 215 - sin(u * PI) * 60
       x.fillStyle = '#120a24'; x.fillRect(round(px) - 19, round(py) - 19, 38, 38)
@@ -270,7 +309,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const balls = []
   function throwBall(id, n, y0) {
     duel.play(id, n >= 4 ? 'smash' : n >= 2 ? 'slash' : 'jab')
-    balls.push({ x0: duel.at(id)[0], y0, x1: gaugeX(1 - id), y1: wy(TOP + BH - 40), t: 0, dur: 0.34, n, id })
+    balls.push({ x0: duel.at(id)[0], y0, x1: gaugeX(1 - id), y1: low(1 - id, 40), t: 0, dur: 0.34, n, id })
   }
   function flyBalls(dt) {
     for (let i = balls.length - 1; i >= 0; i -= 1) {
@@ -292,6 +331,26 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
   const word = (str, x, y, size, c = 'gold', o = {}) => fx.text(str, x, y, { size, top: (RAMPS[c] ?? c)[1], bottom: (RAMPS[c] ?? c)[2], life: 0.75, vy: 1.6, g: 2, ...o })
 
+  // 小盤面上的特效要跟著縮小，只留看得出攻守的部分
+  function miniEvent(e) {
+    const x = mid(e.id)
+    const y = midY(e.id)
+    const pop = (ramp, r = 0.7) => { fx.ring(x, y, r, ramp, { thick: 3 }); fx.sparks(x, y, 10, ramp, { speed: 5, life: 0.35 }) }
+    switch (e.type) {
+      case 'clear': e.rows.forEach((r) => fx.sparks(x, cy(e.id, r), 6, HUE[e.id], { speed: 5, life: 0.3 })); if (e.big) pop('gold', 1); break
+      case 'send': throwBall(e.id, e.n, FLOOR + 1.2); break
+      case 'cancel': duel.play(e.id, 'parry'); break
+      case 'rise': duel.play(e.id, e.n >= 4 ? 'heavyHurt' : 'hurt'); fx.star(...duel.at(e.id), 0.6 + e.n * 0.12, HUE[1 - e.id]); word(`+${e.n}`, x, y, 15, 'fire'); break
+      case 'skill': duel.play(e.id, 'cast'); pop(SKILL_RAMP[e.skill]); break
+      case 'quake': pop('fire', 1); break
+      case 'bounce': duel.play(e.id, 'smash'); pop(HUE[e.id]); break
+      case 'questWin': duel.play(e.id, 'smash'); word('被搶走！', ...questAt, 16, HUE[e.id], { life: 1 }); break
+      case 'skillHit': duel.play(e.id, 'heavyHurt'); word(LABEL[e.skill], x, y, 16, SKILL_RAMP[e.skill]); pop(SKILL_RAMP[e.skill], 1); break
+      case 'ko': fx.star(x, y, 1.8, 'fire', { n: 16, life: 0.4 }); stage.flash(0.4); stage.shake(0.6); break
+      default:
+    }
+  }
+
   const api = {
     stage,
     ready: stage.loaded(),
@@ -300,10 +359,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     event(e, sim) {
       const l = looks[e.id]
       const s = sim.sides[e.id]
+      if (small(e.id) && e.type !== 'clash') { miniEvent(e); return }
       switch (e.type) {
         case 'round': api.reset(); break
         case 'move': break
-        case 'turn': if (e.spin) { fx.sparks(cx(e.id, s.piece.x + 1), cy(s.piece.y + 1), 10, 'violet', { speed: 6, life: 0.25 }) } break
+        case 'turn': if (e.spin) { fx.sparks(cx(e.id, s.piece.x + 1), cy(e.id, s.piece.y + 1), 10, 'violet', { speed: 6, life: 0.25 }) } break
         case 'drop': kick(e.id, 0, 40 + min(20, e.dist) * 5); break
         case 'lock': {
           l.glow.push({ cells: e.cells, t: 0.14 })
@@ -312,20 +372,20 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           e.cells.forEach(([c, r]) => cols.set(c, [min(cols.get(c)?.[0] ?? 99, r), max(cols.get(c)?.[1] ?? 0, r)]))
           for (const [c, [a, b]] of cols) {
             // 瞬降殘影與落地塵土
-            for (let k = 0; k < min(e.dropped, 12); k += 1) fx.dot({ x: cx(e.id, c) + fx.R(-0.15, 0.15), y: cy(a - k * 0.9), vy: -2, size: 2, streak: 0.12, life: 0.12 + (12 - k) * 0.012, ramp: cellRamp(e.piece) })
-            fx.sparks(cx(e.id, c), cy(b) - 0.18, 3, cellRamp(e.piece), { angle: PI / 2, spread: 1.2, speed: 5, life: 0.25 })
+            for (let k = 0; k < min(e.dropped, 12); k += 1) fx.dot({ x: cx(e.id, c) + fx.R(-0.15, 0.15), y: cy(e.id, a - k * 0.9), vy: -2, size: 2, streak: 0.12, life: 0.12 + (12 - k) * 0.012, ramp: cellRamp(e.piece) })
+            fx.sparks(cx(e.id, c), cy(e.id, b) - 0.18, 3, cellRamp(e.piece), { angle: PI / 2, spread: 1.2, speed: 5, life: 0.25 })
           }
           break
         }
         case 'clear': {
           const c = e.big ? (e.spin ? 'violet' : 'gold') : HUE[e.id]
-          const y = cy((e.rows[0] + e.rows.at(-1)) / 2)
+          const y = cy(e.id, (e.rows[0] + e.rows.at(-1)) / 2)
           for (const r of e.rows) for (let k = 0; k < COLS; k += 1) {
             const side = k < 5 ? -1 : 1
-            for (let q = 0; q < (e.big ? 4 : 2); q += 1) fx.dot({ x: cx(e.id, k), y: cy(r), vx: side * fx.R(1, 7), vy: fx.R(-1, 6), g: 16, drag: 1, size: fx.R(2, 6) | 0, life: fx.R(0.3, 0.7), glow: 0.1, ramp: cellRamp(s.board[r][k]) })
+            for (let q = 0; q < (e.big ? 4 : 2); q += 1) fx.dot({ x: cx(e.id, k), y: cy(e.id, r), vx: side * fx.R(1, 7), vy: fx.R(-1, 6), g: 16, drag: 1, size: fx.R(2, 6) | 0, life: fx.R(0.3, 0.7), glow: 0.1, ramp: cellRamp(s.board[r][k]) })
           }
-          e.rows.forEach((r) => fx.pillar(mid(e.id), cy(r), 2.1, 0.42, 0, c, 0.24))
-          e.rows.forEach((r) => fx.pillar(mid(e.id), cy(r), 2.1, 0.42, PI, c, 0.24))
+          e.rows.forEach((r) => fx.pillar(mid(e.id), cy(e.id, r), 2.1, 0.42, 0, c, 0.24))
+          e.rows.forEach((r) => fx.pillar(mid(e.id), cy(e.id, r), 2.1, 0.42, PI, c, 0.24))
           kick(e.id, 0, 25 * e.rows.length)
           if (e.big) {
             fx.ring(mid(e.id), y, 3.2, c, { thick: 6, life: 0.45 })
@@ -341,7 +401,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (e.perfect) { word('全部清空！', mid(e.id), 0.6, 26, 'gold', { life: 1.6 }); stage.flash(0.35) }
           break
         }
-        case 'spin': fx.star(cx(e.id, e.cells[1][0]), cy(e.cells[1][1]), 0.8, 'violet'); break
+        case 'spin': fx.star(cx(e.id, e.cells[1][0]), cy(e.id, e.cells[1][1]), 0.8, 'violet'); break
         case 'collapse': {
           // 上方的方塊由原位滑下來
           let n = 0
@@ -364,21 +424,21 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'gaugeFull': word(`${LABEL[e.skill]} 就緒`, mid(e.id), 1.2, 15, SKILL_RAMP[e.skill]); fx.ring(wx(e.id ? BX[1] + BW + 35 : BX[0] - 35), wy(TOP + 249), 1.2, SKILL_RAMP[e.skill]); break
         case 'skill': duel.play(e.id, 'cast'); fx.star(mid(e.id), 0, 1.6, SKILL_RAMP[e.skill], { n: 14, life: 0.3 }); fx.ring(mid(e.id), 0, 2.4, SKILL_RAMP[e.skill], { thick: 5 }); break
         case 'quake':
-          for (const r of e.rows) for (let k = 0; k < COLS; k += 1) { fx.dot({ x: cx(e.id, k), y: cy(r), vx: fx.R(-7, 7), vy: fx.R(3, 12), g: 24, size: fx.R(4, 9) | 0, life: fx.R(0.4, 0.8), glow: 0, ramp: cellRamp(s.board[r][k]) }) }
+          for (const r of e.rows) for (let k = 0; k < COLS; k += 1) { fx.dot({ x: cx(e.id, k), y: cy(e.id, r), vx: fx.R(-7, 7), vy: fx.R(3, 12), g: 24, size: fx.R(4, 9) | 0, life: fx.R(0.4, 0.8), glow: 0, ramp: cellRamp(s.board[r][k]) }) }
           fx.crack(mid(e.id), wy(TOP + BH - 20), 4, 'fire', 0.7)
           kick(e.id, 0, 170)
           stage.shake(0.5)
           break
         case 'bounce': duel.play(e.id, 'smash'); word('打回去！', mid(e.id), 0.2, 20, HUE[e.id]); fx.ring(mid(e.id), 0, 2.2, HUE[e.id], { thick: 6 }); break
         case 'chip': word(`再 ${e.need} 行！`, mid(e.id), 0.2, 16, HUE[e.id]); fx.sparks(mid(e.id), 0, 16, HUE[e.id], { speed: 9 }); break
-        case 'quest': fx.ring(0, wy(TOP + 24), 2, 'gold', { thick: 5 }); fx.sparks(0, wy(TOP + 24), 20, 'gold', { speed: 8 }); break
-        case 'questWin': duel.play(e.id, 'smash'); word('搶到！', mid(e.id), 1, 24, 'gold', { life: 1 }); fx.star(0, wy(TOP + 24), 1.8, HUE[e.id], { n: 16, life: 0.3 }); fx.ring(mid(e.id), 0.6, 2.6, 'gold', { thick: 6 }); fx.sparks(0, wy(TOP + 24), 40, 'gold', { speed: 13, life: 0.5 }); stage.shake(0.2); break
+        case 'quest': fx.ring(...questAt, SOLO ? 1.2 : 2, 'gold', { thick: 5 }); fx.sparks(...questAt, 20, 'gold', { speed: 8 }); break
+        case 'questWin': duel.play(e.id, 'smash'); word('搶到！', mid(e.id), 1, 24, 'gold', { life: 1 }); fx.star(...questAt, SOLO ? 1.2 : 1.8, HUE[e.id], { n: 16, life: 0.3 }); fx.ring(mid(e.id), 0.6, 2.6, 'gold', { thick: 6 }); fx.sparks(...questAt, 40, 'gold', { speed: 13, life: 0.5 }); stage.shake(0.2); break
         case 'clash': duel.play(e.id, 'smash'); word('抵銷！', 0, 0.6, 22, 'white'); fx.star(0, 0, 2.4, 'gold', { n: 18, life: 0.35 }); fx.ring(0, 0, 3, 'white', { thick: 6 }); fx.sparks(0, 0, 50, 'gold', { speed: 16 }); stage.shake(0.35); break
         case 'skillHit': duel.play(e.id, 'heavyHurt'); word(LABEL[e.skill], mid(e.id), 0.4, 24, SKILL_RAMP[e.skill]); fx.ring(mid(e.id), 0, 2.8, SKILL_RAMP[e.skill], { thick: 6 }); fx.sparks(mid(e.id), 0, 30, SKILL_RAMP[e.skill], { speed: 12 }); kick(e.id, e.id ? 150 : -150, 0); break
         case 'ko':
           for (let r = HIDDEN; r < ROWS; r += 1) for (let c = 0; c < COLS; c += 1) {
             const t = s.board[r][c]
-            if (t && (r + c) % 2) fx.dot({ x: cx(e.id, c), y: cy(r), vx: fx.R(-8, 8), vy: fx.R(2, 14), g: 26, size: fx.R(4, 10) | 0, life: fx.R(0.7, 1.3), glow: 0, ramp: cellRamp(t) })
+            if (t && (r + c) % 2) fx.dot({ x: cx(e.id, c), y: cy(e.id, r), vx: fx.R(-8, 8), vy: fx.R(2, 14), g: 26, size: fx.R(4, 10) | 0, life: fx.R(0.7, 1.3), glow: 0, ramp: cellRamp(t) })
           }
           fx.star(mid(e.id), 0.5, 3.2, 'fire', { n: 18, life: 0.4 })
           fx.ring(mid(e.id), 0.5, 5, 'fire', { thick: 9, life: 0.6 })
@@ -392,13 +452,14 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       duel.update(sim, dt, clock)
       const { x } = front
       x.clearRect(0, 0, W, H)
-      sim.sides.forEach((s, i) => drawSide(x, s, looks[i], sim, dt))
+      sim.sides.forEach((s, i) => (small(i) ? drawMini(x, s) : drawSide(x, s, looks[i], sim, dt)))
       drawQuest(x, sim.quest)
       flyShots(x, sim, dt)
       flyBalls(dt)
       front.tex.needsUpdate = true
       fx.update(dt)
-      stage.look(0, 0, max(VIEW, 640 / (api.aspect || 1.78)), 60)
+      if (SOLO) stage.look(0, wy(TOP + BH / 2 - 5), BH + 28, 60)
+      else stage.look(0, 0, max(VIEW, 640 / (api.aspect || 1.78)), 60)
       stage.render(dt, real)
     },
     dispose() { front.tex.dispose(); stage.dispose() }

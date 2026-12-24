@@ -15,7 +15,7 @@ import { LEVELS } from './settings'
 
 defineProps({ settings: { type: Object, required: true } })
 const NOTE = {
-  full: isTouch ? '自動跑到球下面，只要在按鈕亮起時按下去。' : '單人練習時自動跑到球下面、球速較慢；時機到了頭上會顯示該按的鍵。',
+  full: isTouch ? '會自己跑到球下面，每顆球按一下就會打回去，早按晚按都算。' : '單人練習時會自己跑到球下面，每顆球按一下空白鍵或點滑鼠就會打回去，早按晚按都算。',
   hint: '只提示該按哪個鍵，跑位和時機都靠自己。',
   off: '沒有提示，球速正常。'
 }

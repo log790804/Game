@@ -5,6 +5,7 @@
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES, TWISTS } from './sim'
 import { createBot } from './bot'
 import { createView } from './view'
@@ -28,6 +29,9 @@ function note(sim, p) {
   return p.last ? `拔槍 ${sec(p.last)}` : ''
 }
 
+// 子彈快到時把閃避鍵點亮
+const incoming = (sim, i) => sim.bullets.some((b) => b.from !== i && b.launched)
+
 const game = {
   id: 'game18',
   title: '拔槍對決',
@@ -50,13 +54,21 @@ const game = {
     '用假動作騙到對手偷跑，會得到大量神射能量。能量滿時，下一槍自動變成三連發。',
     '從第 2 回合起，會隨機遇到特別回合。「暗號對決」換成別的字才是真訊號；「一發入魂」只有一顆子彈，中了扣兩滴血。看不清楚時，用聽的：真訊號是鐘聲。'
   ],
+  touch: {
+    layout: 'split',
+    help: [['右邊：開槍', '看到真訊號才按，太早會卡彈'], ['左邊：假動作', '訊號前按，騙對手偷跑'], ['左邊：閃避', '開打後按，後空翻閃子彈'], ['狂按開槍', '子彈相撞時，推向對手']],
+    buttons: [
+      { keys: ['attack'], text: (sim) => (sim.phase === 'clash' ? '狂按！' : '開槍'), lit: (sim, i) => sim.phase === 'clash' || (sim.phase === 'live' && sim.duel[i].gold > 0) },
+      { keys: ['power'], text: (sim) => (['live', 'clash', 'hit'].includes(sim.phase) ? '閃避' : '假動作'), lit: incoming }
+    ]
+  },
   createSim,
   createBot,
   createView,
   hud: (sim) => ({
     clock: '',
     plates: sim.duel.map((p) => ({
-      value: p.hp, unit: '血', hp: p.hp, hpMax: RULES.hp, hpCells: RULES.hp, heat: (1 - p.hp / RULES.hp) * 150, gauge: Math.floor(p.gauge), ready: '下一槍三連發', pips: p.ammo, pipsMax: RULES.chambers, note: note(sim, p)
+      value: p.hp, unit: '血', hp: p.hp, hpMax: RULES.hp, hpCells: RULES.hp, heat: (1 - p.hp / RULES.hp) * 150, gauge: Math.floor(p.gauge), ready: isTouch ? '三連發' : '下一槍三連發', pips: p.ammo, pipsMax: RULES.chambers, note: note(sim, p)
     }))
   }),
   result: (sim) => {

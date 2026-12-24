@@ -1,5 +1,5 @@
 // 操作提示：角色頭上的「該按什麼」、球上收縮的時機圈，以及教學時的大字說明。
-import { ACTS, LESSONS } from '../assist'
+import { ACTS, EASY, LESSONS } from '../assist'
 
 const FONT = '"Arial Black","Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif'
 const { abs, ceil, max, min, sin } = Math
@@ -45,6 +45,16 @@ export function createPrompts(stage, quad) {
     return r
   }
   const blank = label('', ' ', false, false)
+  const got = label('', '收到！', false, false)
+  // 先把會用到的字都畫好，比賽中才不會卡一下
+  const warm = (keys, full) => {
+    for (const { text, key } of Object.values(ACTS)) for (const i of [0, 1]) {
+      const cap = keys ? (full ? '空白鍵' : keys[i][key]) : ''
+      label(cap, text, false, false)
+      label(cap, `${text}！`, true, false)
+    }
+  }
+  let warmed = null
   const tag = (z) => quad(10, 10, z, { map: blank.tex }, 'void main(){ gl_FragColor = texture2D(map, p/s + .5); }')
   const tags = [0, 1].map(() => tag(40))
   const title = tag(41)
@@ -68,6 +78,7 @@ export function createPrompts(stage, quad) {
   return {
     update(sim, models, ball, real, clock) {
       const { guide } = sim
+      if (guide && warmed !== guide) { warmed = guide; warm(guide.keys, guide.full) }
       const coach = guide?.coach?.act ? guide.coach : null
       const tips = guide && sim.phase === 'fight' ? guide.tips() : []
       dim += ((coach ? 1 : 0) - dim) * min(1, real * 10)
@@ -76,12 +87,14 @@ export function createPrompts(stage, quad) {
       shade.position.set(stage.cam.x, stage.cam.y, 0)
       for (let i = 0; i < 2; i += 1) {
         const a = tips[i]
+        // 已經按過：打勾讓玩家知道有收到，不用再按
+        if (a?.got) { show(tags[i], got, models[i].x, max(models[i].y + 2.95, 3)); ring[i].visible = false; continue }
         const on = !!a?.act && (a.now || a.t < 1.1)
         tags[i].visible = false
         ring[i].visible = false
         if (!on) continue
         const { text, key } = ACTS[a.act]
-        const cap = guide.keys?.[i]?.[key] ?? ''
+        const cap = guide.keys ? (guide.full ? '空白鍵' : guide.keys[i][key]) : ''
         const now = a.now
         const y = max(models[i].y + 2.95, 3) + (now ? abs(sin(clock * 9)) * 0.14 : 0)
         show(tags[i], label(cap, now ? `${text}！` : text, now, !!coach), models[i].x, y)
@@ -94,11 +107,11 @@ export function createPrompts(stage, quad) {
       }
       title.visible = body.visible = false
       if (coach) {
-        const [head, what] = LESSONS[coach.act]
-        const cap = guide.keys?.[0]?.[ACTS[coach.act].key]
+        const [head, what] = (guide.full && EASY[coach.act]) || LESSONS[coach.act]
+        const cap = guide.keys && (guide.full ? '空白鍵或點滑鼠' : guide.keys[0][ACTS[coach.act].key])
         const top = stage.cam.y + stage.vh / 2 / ppm
         show(title, label('', head, true, true), stage.cam.x, top - 2.9)
-        show(body, label('', `${cap ? `按 ${cap}` : '按亮起的按鈕'}，${what}`, false, true), stage.cam.x, top - 4)
+        show(body, label('', `${cap ? `按 ${cap}` : guide.full ? '點右半邊畫面' : '按亮起的按鈕'}，${what}`, false, true), stage.cam.x, top - 4)
       }
     }
   }

@@ -5,6 +5,8 @@
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
+import { createAimInput } from './aim'
 import { createBot } from './bot'
 import { createSim, RULES } from './sim'
 import { play } from './sounds'
@@ -12,6 +14,9 @@ import { createView } from './render/view'
 
 const ITEM_TEXT = { ink: '潑墨！', ice: '冰凍！' }
 const pendingOf = (b) => b.pending.reduce((n, p) => n + p.n, 0)
+
+let canvas = null
+let view = null
 
 const game = {
   id: 'game14',
@@ -43,7 +48,20 @@ const game = {
   ],
   createSim,
   createBot,
-  createView,
+  createView(three, el, opts) {
+    canvas = el
+    view = createView(three, el, opts)
+    return view
+  },
+  createInput: isTouch ? createAimInput(() => canvas, (x, y) => view.at(x, y)) : undefined,
+  touch: {
+    blurb: `手指拖曳瞄準，放開發射，三顆同色就會破裂。先贏 ${RULES.wins} 回合獲勝。`,
+    help: [['拖曳瞄準', '在自己場地指哪瞄哪，放開發射'], ['場外滑動', '左右微調角度，點一下就發射'], ['取消', '從場地拖到砲台下方再放開'], ['交換', '換成下一顆泡泡'], ['震地龍息', '能量過半可震碎石頭，全滿噴龍息']],
+    buttons: [
+      { keys: ['down'], text: '交換' },
+      { keys: ['power'], text: (sim, i) => (sim.boards[i].gauge >= 100 ? '龍息' : '震地'), show: (sim, i) => sim.boards[i].gauge >= RULES.quakeCost, lit: () => true }
+    ]
+  },
   hud: (sim) => ({
     clock: sim.hurry ? '加速' : Math.ceil(RULES.hurryAt - sim.elapsed),
     hurry: sim.hurry,
@@ -51,10 +69,10 @@ const game = {
       value: b.stats.sent,
       unit: '攻擊',
       gauge: Math.floor(b.gauge),
-      ready: i ? '龍息 /' : '龍息 G',
+      ready: isTouch ? '龍息' : i ? '龍息 /' : '龍息 G',
       pips: b.wins,
       pipsMax: RULES.wins,
-      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : b.gauge >= RULES.quakeCost && b.gauge < 100 ? `震地 ${i ? '/' : 'G'}` : ''
+      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : b.gauge >= RULES.quakeCost && b.gauge < 100 ? isTouch ? '可震地' : `震地 ${i ? '/' : 'G'}` : ''
     }))
   }),
   result: (sim) => {
@@ -120,4 +138,17 @@ const game = {
 .game14 :deep(.combo) { top: 12cqh; font-size: 5cqh; }
 .game14 :deep(.combo-1) { left: 1.5%; }
 .game14 :deep(.combo-2) { right: 1.5%; }
+/* 手機：右下角留給按鍵，對手的牌子往上移並縮小 */
+.game14.phone :deep(.plate) { top: 6px; transform: none; width: 78px; padding: 4px; gap: 3px; }
+.game14.phone :deep(.plate-1) { left: calc(4px + var(--safe-left)); }
+.game14.phone :deep(.plate-2) { right: calc(4px + env(safe-area-inset-right)); }
+.game14.phone :deep(.portrait) { width: 34px; height: 34px; }
+.game14.phone :deep(.pct) { font-size: 22px; }
+.game14.phone :deep(.plate-2 .note) { display: none; }
+.game14.phone :deep(.pause) { top: 6px; left: auto; right: calc(88px + env(safe-area-inset-right)); }
+.game14.phone :deep(.combo) { top: 150px; font-size: 18px; }
+.game14.phone :deep(.combo-1) { left: calc(8px + var(--safe-left)); }
+.game14.phone :deep(.combo-2) { right: calc(100px + env(safe-area-inset-right)); }
+/* 第二顆疊在上方，不蓋到對手場地 */
+.game14.phone :deep(.solo .b2) { --x: 29px; --y: 118px; }
 </style>
