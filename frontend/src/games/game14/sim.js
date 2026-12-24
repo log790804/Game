@@ -141,13 +141,21 @@ export function snapCell(b, x, y) {
   return best
 }
 const launch = (x, angle, extra) => ({ x, y: RULES.muzzleY, px: x, py: RULES.muzzleY, vx: Math.sin(angle) * RULES.speed, vy: Math.cos(angle) * RULES.speed, ...extra })
-export function trace(b, angle, orb = null, x = b.cx) {
+// 搗蛋球沿中央通道上下來回；輔助線用同一套公式推算球會移到哪裡
+function driftOrb(o) {
+  o.y += o.vy * DT
+  if (o.y > 7.6) { o.y = 7.6; o.vy = -Math.abs(o.vy) }
+  if (o.y < 3.4) { o.y = 3.4; o.vy = Math.abs(o.vy) }
+}
+export function trace(b, angle, now = null, x = b.cx) {
   const s = launch(x, angle)
+  const orb = now && { y: now.y, vy: now.vy }
   const points = [[s.x, s.y]]
   for (let i = 0; i < 400; i += 1) {
+    if (orb && i) driftOrb(orb)
     const hit = advance(b, s, orb)
     if (hit) points.push([s.x, s.y])
-    if (hit === 'orb') return { points, orb: true, cell: null }
+    if (hit === 'orb') return { points, orb: true, orbY: orb.y, cell: null }
     if (hit === 'stick') return { points, orb: false, cell: snapCell(b, s.x, s.y) }
   }
   return { points, orb: false, cell: null }
@@ -394,9 +402,7 @@ export function createSim({ seed = 1 } = {}) {
     const o = sim.orb
     const before = Math.ceil(o.t)
     o.t -= DT
-    o.y += o.vy * DT
-    if (o.y > 7.6) { o.y = 7.6; o.vy = -Math.abs(o.vy) }
-    if (o.y < 3.4) { o.y = 3.4; o.vy = Math.abs(o.vy) }
+    driftOrb(o)
     o.x += (o.lane * 0.17 - o.x) * (1 - Math.exp(-12 * DT))
     if (o.t <= 0) burstOrb()
     else if (o.t < 3 && Math.ceil(o.t) !== before) emit('orbTick', { n: Math.ceil(o.t) })
@@ -474,8 +480,11 @@ export function createSim({ seed = 1 } = {}) {
     }
   }
   function pressure(b) {
-    b.slide *= Math.exp(-9 * DT)
-    if (b.slide < 0.002) b.slide = 0
+    // 場地下移時，飛行中的泡泡跟著一起移，落點才會和瞄準時相同
+    const slide = b.slide * Math.exp(-9 * DT)
+    const down = b.slide - (slide < 0.002 ? 0 : slide)
+    b.slide -= down
+    for (const s of b.shots) { s.y -= down; s.py -= down }
     b.rowIn -= DT
     if (b.rowIn < 1.5 && !b.warned) { b.warned = true; emit('rowSoon', { id: b.id }) }
     if (b.rowIn <= 0) {
@@ -487,7 +496,8 @@ export function createSim({ seed = 1 } = {}) {
     for (const p of b.pending) p.t -= DT
     b.rainIn = Math.max(0, b.rainIn - DT)
     const p = b.pending[0]
-    if (p && p.t <= 0 && !b.rainIn) {
+    // 有泡泡還在飛就稍等一下，石頭才不會突然擋住已經瞄準的路線
+    if (p && p.t <= 0 && !b.rainIn && (!b.shots.length || p.t < -0.7)) {
       const n = Math.min(RULES.volley, p.n)
       p.n -= n
       b.rainIn = 1.4
@@ -511,6 +521,11 @@ export function createSim({ seed = 1 } = {}) {
     if (winner >= 0) boards[winner].wins += 1
     const final = winner >= 0 && boards[winner].wins >= RULES.wins
     sim.hitstop(0.12)
+    // 還在飛的泡泡就地破掉，不會停在半空再憑空消失
+    for (const b of boards) {
+      for (const s of b.shots) emit('fizzle', { id: b.id, x: s.x, y: s.y, color: s.color, fire: s.fire })
+      b.shots = []
+    }
     for (const b of lost) {
       const cells = []
       eachCell(b, (_, r, c) => cells.push([r, c]))
