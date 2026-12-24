@@ -38,11 +38,11 @@ export function createLanes(stage, id, tint) {
   }
 
   const u = {
-    time: { value: 0 }, beat: { value: 0 }, scroll: { value: 0 }, gap: { value: 60 }, bar: { value: 0 }, combo: { value: 0 }, turn: { value: 0 }, fog: { value: 0 },
+    time: { value: 0 }, beat: { value: 0 }, scroll: { value: 0 }, gap: { value: 60 }, bar: { value: 0 }, combo: { value: 0 }, turn: { value: 0 }, fog: { value: 0 }, beats: { value: 4 },
     flash: { value: new THREE.Vector4() }, held: { value: new THREE.Vector4() }, lc: { value: lanes }, tint: { value: col(tint) }
   }
   const W = LANES * LANE_W + 0.4
-  const board = quad(W, H, 30, u, 'uniform float time, beat, scroll, gap, bar, combo, turn, fog; uniform vec4 flash, held; uniform vec3 lc[4], tint;', `
+  const board = quad(W, H, 30, u, 'uniform float time, beat, scroll, gap, bar, combo, turn, fog, beats; uniform vec4 flash, held; uniform vec3 lc[4], tint;', `
     void main(){ vec2 q = floor(p); float y = q.y + s.y*.5; float x = q.x + s.x*.5 - 8.; float hit = ${((HIT - BOTTOM) * ppm).toFixed(1)};
       float edge = s.x*.5 - abs(q.x + .5);
       if (edge < 8.) { // 金屬外框與隨連擊升高的能量條
@@ -51,7 +51,7 @@ export function createLanes(stage, id, tint) {
       int i = int(clamp(x/40., 0., 3.)); vec3 lane = lc[i]; float f = flash[i], hd = held[i]; float lx = mod(x, 40.); float up = max(0., (y - hit)/(s.y - hit));
       vec3 c = mix(vec3(.045,.03,.11), vec3(.085,.05,.18), mod(float(i), 2.));
       c += lane*.05*(1. + beat*.8);
-      float d = mod(y - hit + scroll, gap); float strong = step(mod(y - hit + scroll, gap*4.), 2.);
+      float d = mod(y - hit + scroll, gap); float strong = step(mod(y - hit + scroll, gap*beats), 2.);
       if (y > hit) c += (d < 1. ? .10 : 0.) + strong*.20;
       c += tint*turn*(.10 + .08*beat);
       float glow = max(f, hd*.75)*pow(1. - up, 1.7)*step(hit - 14., y); c += lane*ditherStep(glow*.85, 6.);
@@ -102,7 +102,8 @@ export function createLanes(stage, id, tint) {
       u.beat.value = time < 0 ? 0 : (1 - (phase % 1)) ** 2
       // 拍線與音符用同一個速度落下
       u.gap.value = chart.beat * speed * ppm
-      u.scroll.value = (time + 8 * chart.beat) * speed * ppm
+      u.scroll.value = (time + 12 * chart.beat) * speed * ppm
+      u.beats.value = chart.beats
       u.combo.value = Math.min(1, p.combo / 40)
       const info = chart.bars[sim.bar]
       u.turn.value += (((sim.mash || (info && has(info.writer, id)) || (sim.phase === 'pick' && sim.pick.step[id] < 2)) ? 1 : 0) - u.turn.value) * (1 - Math.exp(-dt * 10))
@@ -118,12 +119,13 @@ export function createLanes(stage, id, tint) {
       for (const o of p.notes) {
         if (o.t - time > approach) break
         if (o.state === 'done') continue
-        const holding = o.state === 'hold'
+        const holding = o.state === 'hold' || (o.roll && time >= o.t)
         const y = holding ? HIT : HIT + (o.t - time) * speed
         if (y < BOTTOM + 0.2 || n >= POOL) continue
-        const sway = p.jam?.kind === 'sway' ? Math.sin(clock * 5 + o.t * 6) * 0.42 * Math.min(1, Math.max(0, (y - HIT) / 2.2)) : 0
-        const x = o.duel ? 0 : laneX(o.lane) + sway
-        const c = o.duel ? '#ffc83a' : LANE_COLORS[o.lane]
+        const sway = o.roll ? 0 : p.jam?.kind === 'sway' ? Math.sin(clock * 5 + o.t * 6) * 0.42 * Math.min(1, Math.max(0, (y - HIT) / 2.2)) : 0
+        const wide = o.duel || o.roll
+        const x = wide ? 0 : laneX(o.lane) + sway
+        const c = o.roll ? '#ff9a2a' : o.duel ? '#ffc83a' : LANE_COLORS[o.lane]
         if (o.len && h < holds.length) {
           const end = Math.min(TOP, HIT + (o.t + o.len - time) * speed)
           if (end > y) {
@@ -131,8 +133,9 @@ export function createLanes(stage, id, tint) {
             h += 1
             b.visible = true
             b.position.set(stage.snap(x), stage.snap((y + end) / 2), 0)
-            b.scale.set(0.5, end - y, 1)
-            b.material.uniforms.s.value.set(0.5 * ppm, (end - y) * ppm)
+            const bw = o.roll ? LANES * LANE_W - 0.2 : 0.5
+            b.scale.set(bw, end - y, 1)
+            b.material.uniforms.s.value.set(bw * ppm, (end - y) * ppm)
             b.material.uniforms.c.value.copy(col(c))
             b.material.uniforms.on.value = holding ? 1 : 0
           }
@@ -140,13 +143,14 @@ export function createLanes(stage, id, tint) {
         if (holding) continue
         const m = notes[n]
         n += 1
-        const w = o.duel ? LANES * LANE_W - 0.1 : 0.9
+        const w = wide ? LANES * LANE_W - 0.1 : o.big ? 0.98 : 0.9
+        const tall = o.big ? 0.64 : 0.45
         m.visible = true
-        m.scale.set(w, 0.45, 1)
+        m.scale.set(w, tall, 1)
         m.position.set(stage.snap(x), stage.snap(y), 0)
-        m.material.uniforms.s.value.set(w * ppm, 0.45 * ppm)
+        m.material.uniforms.s.value.set(w * ppm, tall * ppm)
         m.material.uniforms.c.value.copy(col(c))
-        m.material.uniforms.kind.value = o.duel ? 2 : o.charged ? 1 : 0
+        m.material.uniforms.kind.value = wide ? 2 : o.charged ? 1 : 0
       }
     }
   }
