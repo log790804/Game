@@ -1,6 +1,6 @@
 // 像素舞台：先把世界畫到低解析畫布（1 公尺 = ppm 像素），再銳利放大到螢幕並加光暈。
 // 座標單位為公尺，y 向上。所有材質都直接輸出 sRGB 顏色，不經過色彩空間轉換。
-import { gpu } from '@/shared/arcade3d/three'
+import { openRenderer } from '@/shared/gl/screen'
 
 const LIGHTS = 8
 // 外殼用畫布找到對應的舞台，開打前先暖機
@@ -24,7 +24,7 @@ export const GLSL = `
   float ditherStep(float v, float n){ return floor(clamp(v,0.,1.)*n + bayer(gl_FragCoord.xy) + .5)/n; }`
 
 export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxView = 500, calm = false, bloom = 0.42, buffer = [1024, 600] } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: gpu.power })
+  const renderer = openRenderer(THREE, canvas)
   renderer.autoClear = false
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100)
@@ -214,7 +214,6 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
       });
       [world, glowA, glowB, quad, blurMat, outMat].forEach((d) => d.dispose())
       renderer.dispose()
-      renderer.forceContextLoss()
     }
   }
   // 光暈貼圖的有效範圍只佔一部分，換算到 0~1

@@ -58,6 +58,8 @@
 - 特效用 `pixel/fx.js` 的 `RAMPS` 色階（白、亮、主色、暗），先亮後暗，不要整片蓋住角色。
 - 每次命中至少要有：頓幀、受擊動作、短閃白、火花、數字、光源。大招再加鏡頭推近、壓暗背景與震動。
 
+**`gl/screen.js`** 全站共用一張 WebGL 畫布。遊戲不要自己 `new WebGLRenderer`，一律用 `openRenderer(THREE, canvas)`（像素舞台已經處理好）；`dispose()` 只清自己的東西，不要呼叫 `forceContextLoss()`。離開時外殼會刪掉所有剩下的貼圖、緩衝與著色器，並拿掉掛在畫布上的監聽。開發模式可用 `__arcade.screenStats()` 看目前數量。
+
 **`pixel/stage.js`** `createPixelStage(THREE, canvas, { calm, buffer? })`（`buffer: [寬, 高]` 是低解析畫布上限，預設 `[1024, 600]`，直式要看得更高才需要加大）
 
 - 每格呼叫 `look(x, y, view, rate)` 設定鏡頭（`view` 是畫面高的像素數），最後呼叫 `render(dt, real)`。
