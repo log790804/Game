@@ -1,5 +1,9 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame :game="game">
+    <template #pc-options>
+      <p class="solo"><b>單人練習</b>直接用滑鼠點，按右鍵丟干擾卡。用鍵盤的話：方向鍵移動，空白鍵圈選，D 丟干擾卡。</p>
+    </template>
+  </ArcadeGame>
 </template>
 
 <script setup>
@@ -36,7 +40,7 @@ const game = {
     ['power', '丟出干擾卡（每找到一處拿一張）']
   ],
   tips: [
-    '兩人對戰時兩邊都用鍵盤；單人練習可以直接用滑鼠點，按右鍵丟干擾卡。',
+    '兩人對戰時兩邊都用鍵盤；單人練習可以直接用滑鼠點，按右鍵丟干擾卡，或用方向鍵、空白鍵與 D。',
     '點錯會暫停一下，連續點錯會停更久，看準再出手。',
     '不同可能是少了東西、換了顏色、樣子變了、左右相反，或是挪了位置。',
     '畫面被霧蓋住時，移動放大鏡就能擦掉。',
@@ -46,7 +50,7 @@ const game = {
     `${RULES.hintAfter} 秒沒人找到，畫面會出現越縮越小的光圈，答案就在裡面。`,
     '輸掉一張圖的人，下一張一開始就有一張干擾卡。'
   ],
-  createSim: (o) => createSim({ ...o, touch: isTouch }),
+  createSim: (o) => Object.assign(createSim({ ...o, touch: isTouch }), { solo: !!o.solo }),
   createBot,
   createView,
   touch: {
@@ -71,7 +75,7 @@ const game = {
     const { tone, hiss } = audio
     switch (e.type) {
       case 'open': hiss({ t: 0.5, v: 0.2, f: 700, to: 4200 }); [392, 523, 659, 784].forEach((f, i) => tone({ f, t: 0.16, type: 'triangle', v: 0.12, at: i * 0.07 })); break
-      case 'hunt': say('找！', 'start', 600); s.go(); audio.setHot(sim.players.some((p) => p.wins === RULES.wins - 1)); break
+      case 'hunt': if (sim.round) say('找！', 'start', 600); s.go(); audio.setHot(sim.players.some((p) => p.wins === RULES.wins - 1)); break
       case 'find':
         ;[659, 880, 1174, 1568].slice(0, 2 + e.n).forEach((f, i) => tone({ f, t: 0.22, type: 'triangle', v: 0.2, at: i * 0.055 }))
         s.hit(0.35)
@@ -105,6 +109,8 @@ const game = {
 </script>
 
 <style scoped>
+.solo { margin: 0; font-size: 14px; }
+.solo b { margin-right: 10px; color: var(--gold); }
 :deep(.note) { grid-area: gauge; justify-self: stretch; white-space: nowrap; color: var(--gold); }
 :deep(.plate-2 .note) { text-align: right; }
 </style>

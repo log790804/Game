@@ -283,7 +283,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const text = sim.mode === 'wait' || (sim.mode === 'open' && open < 0.12)
         if (text) {
           o.text.set(q.side ? `先找到 ${RULES.need} 處就拿下這張圖` : isTouch ? '左右兩張圖有 5 處不同' : '上下兩張圖有 5 處不同', q.x * M, (q.y + 12) * M, { size: 30, color: '#fff4e0' })
-          o.sub.set(q.side ? '點錯會暫停，看準再出手' : isTouch ? '看到不同，直接用手指點' : `找到後按 ${KEY[q.p][0]} 圈起來`, q.x * M, (q.y - 28) * M, { size: 21, color: '#ffd98a' })
+          o.sub.set(q.side ? '點錯會暫停，看準再出手' : isTouch ? '看到不同，直接用手指點' : sim.solo ? (q.p ? '電腦也在找同一張圖' : '直接用滑鼠點，或按空白鍵圈起來') : `找到後按 ${KEY[q.p][0]} 圈起來`, q.x * M, (q.y - 28) * M, { size: 21, color: '#ffd98a' })
         } else { o.text.hide(); o.sub.hide() }
 
         puzzle.diffs.forEach((d, i) => mark(o, i, d, d.by >= 0 ? d.by : ending && sim.t > 0.6 ? -1 : null, dt))
@@ -320,7 +320,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           if (t.had !== card) { if (t.had) t.icons[t.had].show(false); t.had = card }
           if (card) t.icons[card].show(true).at(x * M, y * M)
           if (k) return
-          if (card) { t.name.set(CARDS[card].name, x * M, (c.y - 34) * M, { size: 16, color: '#ffe27a' }); t.key.set(KEY[id][1], (x + dir * 20) * M, (y - 15) * M, { size: 19, color: '#ffffff' }) } else { t.key.hide(); t.name.set('干擾卡', x * M, (c.y - 34) * M, { size: 15, color: '#b8aae0' }) }
+          if (card) { t.name.set(CARDS[card].name, x * M, (c.y - 34) * M, { size: 16, color: '#ffe27a' }); t.key.set(sim.solo ? (id ? ' ' : 'D') : KEY[id][1], (x + dir * 20) * M, (y - 15) * M, { size: 19, color: '#ffffff' }) } else { t.key.hide(); t.name.set('干擾卡', x * M, (c.y - 34) * M, { size: 15, color: '#b8aae0' }) }
         })
       })
 
