@@ -64,7 +64,8 @@ const game = {
   ],
   touch: {
     layout: 'split',
-    help: [['右邊：開槍', '看到真訊號才按，太早會卡彈'], ['左邊：假動作', '訊號前按，騙對手偷跑'], ['左邊：閃避', '開打後按，後空翻閃子彈'], ['狂按開槍', '子彈相撞時，推向對手']],
+    duo: { layout: 'duel' },
+    help: [['右邊：開槍', '看到真訊號才按，太早會卡彈'], ['左邊：假動作', '訊號前按，騙對手偷跑'], ['左邊：閃避', '開打後按，後空翻閃子彈'], ['狂按開槍', '子彈相撞時，推向對手'], ['兩人一起玩', '各按自己那側的兩顆，大的開槍、小的閃避']],
     buttons: [
       { keys: ['attack'], text: (sim) => (sim.phase === 'clash' ? '狂按！' : '開槍'), lit: (sim, i) => sim.phase === 'clash' || (sim.phase === 'live' && sim.duel[i].gold > 0) },
       { keys: ['power'], text: (sim) => (['live', 'clash', 'hit'].includes(sim.phase) ? '閃避' : '假動作'), lit: incoming }

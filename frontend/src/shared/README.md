@@ -93,7 +93,7 @@
 - `layout: 'split'`：兩顆大按鍵分在左右兩側，第一顆在右（搶快的遊戲）。`layout: 'lanes'`：四條音軌加一顆技能（節奏）。`map(list)`：遊戲的輸入格式和共用輸入不同時，在這裡轉換。`level`：手機單人的電腦強度，預設 0.55。
 - `buttons`（最多 4 個）：`{ keys: ['attack'], text, icon?, lit?, show?, super? }`。`icon: (sim, 玩家) => 圖片網址` 會畫在文字上方。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
 - 電腦版開場面板要放遊戲自己的選項，用 `#pc-options` 插槽；手機版用 `#options`。
-- `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
+- `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.layout: 'duel'` 改成一大一小兩顆搶快按鍵；`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
 
 縮放手勢由 `lockZoom()`（`main.js` 啟動）與外殼在比賽中擋下，因為 iPhone 會忽略 viewport 的禁止縮放。比賽中舞台上的 `touchstart` 已被取消，不會產生 `click`，所以遊戲要收 `pointerdown`。
 

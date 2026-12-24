@@ -33,7 +33,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 const props = defineProps({
   pad: { type: Object, required: true },
   id: { type: Number, default: 0 },
-  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排｜split：左右各一顆大按鍵｜lanes：左右各兩條音軌，第五顆在右上
+  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排｜duel：兩人各自靠邊，下面一顆大的、上面一顆小的｜split：左右各一顆大按鍵｜lanes：左右各兩條音軌，第五顆在右上
   stick: { type: [Boolean, String], default: false }, // 'x'：只管左右，拇指上下偏掉也不影響｜'keys'：左右下三顆方向鍵
   buttons: { type: Array, required: true }, // [{ keys: ['attack'], … }]
   state: { type: Array, required: true } // [{ text, icon, lit, show }]，由外殼每格更新
@@ -177,6 +177,17 @@ button.down { transform: scale(0.9); filter: brightness(1.35); }
 .side button { position: static; width: 64px; height: 64px; font-size: 15px; }
 .side.p1 button:not(.lit, .super) { background: rgb(150 40 60 / 0.8); }
 .side.p2 button:not(.lit, .super) { background: rgb(36 84 160 / 0.8); }
+/* 兩人搶快：各自的拇指在自己那側，按鍵外圍也算，但不會碰到對方 */
+.duel .b1 { bottom: calc(8px + env(safe-area-inset-bottom) / 2); width: 104px; height: 104px; font-size: 20px; }
+.duel .b2 { bottom: calc(126px + env(safe-area-inset-bottom) / 2); width: 80px; height: 80px; font-size: 16px; }
+.duel.p1 .b1 { left: calc(10px + env(safe-area-inset-left)); }
+.duel.p1 .b2 { left: calc(22px + env(safe-area-inset-left)); }
+.duel.p2 .b1 { right: calc(10px + env(safe-area-inset-right)); }
+.duel.p2 .b2 { right: calc(22px + env(safe-area-inset-right)); }
+.duel button::before { content: ''; position: absolute; inset: -7px -60px -30px; }
+.duel .b2::before { inset: -30px -60px -7px; }
+.duel.p1 button:not(.lit, .super) { background: rgb(150 40 60 / 0.8); }
+.duel.p2 button:not(.lit, .super) { background: rgb(36 84 160 / 0.8); }
 @media (max-width: 720px) {
   .lanes button { width: 86px; }
   .lanes .b1 { left: calc(6px + env(safe-area-inset-left)); }

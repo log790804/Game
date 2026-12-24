@@ -66,7 +66,7 @@ test('大廳標示與各遊戲的觸控設定一致', () => {
     const duo = has && /^ {4}duo: \{/m.test(src)
     assert.equal(c.touch, duo ? 'duo' : has ? 'solo' : '', c.title)
   }
-  assert.deepEqual(gameLobbyCards.filter((c) => c.touch === 'duo').map((c) => c.title), ['翻牌對決', '空氣曲棍球', '五子棋'])
+  assert.deepEqual(gameLobbyCards.filter((c) => c.touch === 'duo').map((c) => c.title), ['翻牌對決', '空氣曲棍球', '打地鼠對戰', '五子棋', '拔槍反應對決'])
 })
 
 const run = (sim, seconds, a) => {
