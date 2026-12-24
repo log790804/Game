@@ -1,4 +1,4 @@
-// 案件的邏輯：嫌疑人的特徵、線索、誰還有嫌疑。純函式，不碰畫面與時間。
+// 系統出題：嫌疑人的特徵、八句證詞、誰還有嫌疑。純函式，不碰畫面與時間。
 export const COLS = 6
 export const COUNT = 12
 export const SPECIES = ['貓', '兔', '熊', '狐狸']
@@ -26,8 +26,8 @@ export const TOPICS = [
     return topic(`or-${ka}-${kb}`, 'or', ka, `有${na}或${nb}`, `${na}${nb}都沒有`, (l, i) => !!(l[i][ka] || l[i][kb]), 3)
   })
 ]
-export const TOPIC = Object.fromEntries(TOPICS.map((t) => [t.id, t]))
-const alibi = (i) => ({ id: `alibi${i}`, group: 'alibi', icon: 'place', yes: `是 ${i + 1} 號`, no: `不是 ${i + 1} 號`, test: (l, k) => k === i, level: 1 })
+// 談論前面某一句證詞的證詞：「第 3 句是假話」
+const about = (clue, n) => ({ id: `on${n}`, group: 'meta', icon: 'meta', about: n, yes: `第 ${n} 句是假話`, no: `第 ${n} 句是真話`, test: (l, i) => !fits(l, clue, i), level: 3 })
 
 export const sayText = (clue) => (clue.says ? clue.topic.yes : clue.topic.no)
 export const truthText = (clue) => (clue.says !== clue.lie ? clue.topic.yes : clue.topic.no)
@@ -56,78 +56,70 @@ export function createSuspects(rnd) {
   }
 }
 
-// 還有嫌疑的人。
-// me 為 0 或 1：那位玩家知道的一切（自己哪幾句造假）；me 為 -1：任何人都看得到的資訊
-export function openSet(c, me = -1) {
+// 目前公開的資訊下還有嫌疑的人。每句真假不明，但「總共有幾句假話」一開始就公布
+export function openSet(c) {
   const out = []
-  for (let i = 0; i < COUNT; i += 1) if (possible(c, me, i)) out.push(i)
+  for (let i = 0; i < COUNT; i += 1) if (possible(c, i)) out.push(i)
   return out
 }
 
-export function possible(c, me, i) {
-  if (c.cleared.includes(i)) return false
-  if (c.facts.some((f) => !fits(c.list, f, i))) return false
-  return c.clues.every((side, p) => {
-    let wrong = 0
-    for (const clue of side) {
-      const lie = !fits(c.list, clue, i)
-      if ((p === me || clue.open) && lie !== clue.lie) return false
-      if (lie) wrong += 1
-    }
-    return !c.counted || wrong === side.filter((x) => x.lie).length
-  })
+// 假如第 i 位是兇手，已公開的證詞裡有幾句是假話；和公開資訊矛盾時回傳 -1
+export function lieCount(c, i) {
+  if (c.cleared.includes(i)) return -1
+  let n = 0
+  for (const clue of c.clues) {
+    const lie = !fits(c.list, clue, i)
+    if (clue.open && lie !== clue.lie) return -1
+    if (lie) n += 1
+  }
+  return n
 }
 
-// 每回合給一位玩家三個不同種類的問題。
-// 盡量不讓他光靠自己的情報就鎖定兇手，一定要判讀對手的話才行；偶爾例外，免得被反推
-export const FLOOR = [8, 6, 5, 4]
-export function offer(c, p, round, level, rnd, avoid = []) {
-  const used = new Set([...c.clues.flat().map((x) => x.topic.id), ...avoid])
-  const own = openSet(c, p)
-  const rate = (t) => {
-    const yes = own.filter((i) => t.test(c.list, i))
-    const keep = t.test(c.list, c.culprit) ? yes.length : own.length - yes.length
-    // 自己早就知道答案的問題，仍然可以拿來騙對手
-    if (keep === own.length || !keep) return 0.4 + rnd() * 0.4
-    return keep >= FLOOR[round] || rnd() < 0.08 ? 0 : 1
-  }
-  const pool = shuffle(TOPICS.filter((t) => t.level <= level && !used.has(t.id)), rnd)
-    // 新種類的線索一出現就常常碰到
-    .map((t) => ({ t, k: rate(t) - (t.level === level && level > 1 ? 0.5 : 0) }))
-    .sort((a, b) => a.k - b.k)
-  const out = []
-  for (const { t } of pool) {
-    if (out.some((o) => o.group === t.group)) continue
-    out.push(t)
-    if (out.length === 3) break
-  }
-  return shuffle(out, rnd)
+export function possible(c, i) {
+  const n = lieCount(c, i)
+  return n >= 0 && n <= c.lies && c.lies - n <= CLUES - c.clues.length
 }
 
-// 測謊結果公布後，補上一定是真的鑑識線索，直到公開資訊只剩一位符合
-export function closeCase(c, level) {
-  const added = []
-  const push = (topic) => {
-    const f = { topic, says: topic.test(c.list, c.culprit), lie: false }
-    c.facts.push(f)
-    added.push(f)
+export const CLUES = 8
+export const SAY = 2 // 每回合公開幾句
+
+function testify(list, culprit, level, lies, rnd) {
+  const bad = shuffle(Array.from({ length: CLUES }, (_, k) => k < lies), rnd)
+  const pool = shuffle(TOPICS.filter((t) => t.level <= level), rnd)
+  // 複雜的線索不能整案都沒有，也不能太多
+  const hard = pool.filter((t) => t.level > 1).slice(0, level > 1 ? 2 : 0)
+  const talk = level > 2 ? 3 + Math.floor(rnd() * 5) : -1
+  const topics = shuffle([...hard, ...pool.filter((t) => t.level === 1).slice(0, CLUES - hard.length)], rnd)
+  const all = []
+  for (let k = 0; k < CLUES; k += 1) {
+    const n = Math.floor(rnd() * k)
+    const topic = k === talk ? about(all[n], n + 1) : topics[k]
+    all.push({ topic, lie: bad[k], says: topic.test(list, culprit) !== bad[k], open: false })
   }
-  while (openSet(c).length > 1) {
-    const now = openSet(c)
-    const best = TOPICS.filter((t) => t.level <= level).map((t) => {
-      const v = t.test(c.list, c.culprit)
-      const left = now.filter((i) => t.test(c.list, i) === v).length
-      // 單看這條線索剩越多人越好，才需要跟證詞一起推
-      const wide = c.list.filter((_, i) => t.test(c.list, i) === v).length
-      const asked = c.clues.flat().some((x) => x.topic === t) ? 6 : 0
-      return { t, k: left * 100 + asked - wide, left }
-    }).sort((a, b) => a.k - b.k)[0]
-    if (best.left < now.length && added.length < 2) push(best.t)
-    else push(alibi(now.find((i) => i !== c.culprit)))
-  }
-  return added
+  return all
 }
 
-export function createCase(rnd) {
-  return { list: createSuspects(rnd), culprit: Math.floor(rnd() * COUNT), clues: [[], []], facts: [], cleared: [], counted: false }
+// 出一題：八句證詞全部公開後，假話句數剛好對得上的只有兇手一人；
+// 而且前面幾回合不會太早就只剩一個人，要賭還是要等由玩家決定
+export function createCase(rnd, { level = 1, lies = 2 } = {}) {
+  for (let tries = 0; ; tries += 1) {
+    const list = createSuspects(rnd)
+    const culprit = Math.floor(rnd() * COUNT)
+    const all = testify(list, culprit, level, lies, rnd)
+    const left = (n) => openSet({ list, lies, cleared: [], clues: all.slice(0, n) }).length
+    if (left(CLUES) !== 1 || left(4) < 5) continue
+    const late = left(6)
+    if (late < 2 && rnd() > 0.2) continue
+    if (late > 5 && tries < 400) continue
+    return { list, culprit, lies, all, clues: [], cleared: [] }
+  }
+}
+
+// 公開資訊推得出來的：每位嫌疑人是兇手的機率。還沒公開的證詞越多，剩下的假話藏法就越多種
+export function chances(c) {
+  const choose = (n, k) => { let v = 1; for (let i = 0; i < k; i += 1) v = (v * (n - i)) / (i + 1); return v }
+  const rest = CLUES - c.clues.length
+  const w = Array.from({ length: COUNT }, (_, i) => (possible(c, i) ? choose(rest, c.lies - lieCount(c, i)) : 0))
+  const sum = w.reduce((a, b) => a + b, 0) || 1
+  return w.map((v) => v / sum)
 }

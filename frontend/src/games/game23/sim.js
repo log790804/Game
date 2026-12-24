@@ -1,88 +1,87 @@
-// 偵探對決的規則。每件案子四回合：兩人各挑一個問題並暗中決定說真話或假話，
-// 公開後一起推理，隨時可以指認兇手或拆穿對手的假話。
+// 偵探對決的規則。每件案子由系統安排八句證詞，並先公布其中有幾句假話；四回合各公開兩句。
+// 兩人看到的完全一樣，誰先想通誰就搶答：指出兇手，或指出一句假話。答錯就少一回合的搶答權。
 import { createCore, DT } from '../../shared/arcade/core.js'
-import { closeCase, COLS, COUNT, createCase, fits, offer, openSet } from './case.js'
+import { chances, CLUES, COLS, createCase, SAY } from './case.js'
 
 export const RULES = {
-  hp: 5, rounds: 4, cases: 5,
-  early: 3, late: 2, wrong: 1, lie: 1, // 破案、冤枉、拆穿的扣血
-  hold: 0.65, lock: 12
+  hp: 5, rounds: CLUES / SAY, cases: 5,
+  early: 3, late: 2, lie: 1, // 破案（最後一回合前、最後一回合）與拆穿假話，對手扣的血
+  buzz: 7, first: 15, dare: 8, // 搶答、優先牌、被激將時，各有幾秒可以作答
+  cardHold: 0.4
 }
+// 技能牌：每人整場各一張
+export const CARDS = [
+  { id: 'first', name: '優先搶答', text: `插隊作答，有 ${RULES.first} 秒可想`, long: `立刻取得作答權，有 ${RULES.first} 秒可以想（一般搶答只有 ${RULES.buzz} 秒）。對手剛按下搶答時也能插隊` },
+  { id: 'dare', name: '激將', text: `逼對手 ${RULES.dare} 秒內作答`, long: `逼對手在 ${RULES.dare} 秒內作答，答不出來或答錯，他就少一回合搶答權` },
+  { id: 'check', name: '查證', text: '驗游標指的那句證詞', long: '把游標移到一句證詞上再出牌，測謊機當場公布那句是真是假' }
+]
 export const GRADES = [['easy', '新手'], ['normal', '老手'], ['hard', '名偵探']]
 const TIME = {
-  easy: { pick: 20, think: [14, 20, 24, 18], final: 60, level: 0 },
-  normal: { pick: 14, think: [9, 15, 19, 12], final: 45, level: 0 },
-  hard: { pick: 11, think: [8, 13, 17, 11], final: 40, level: 2 }
+  easy: { think: [12, 18, 26, 50], level: 0, lies: [2, 2, 2] },
+  normal: { think: [10, 15, 22, 42], level: 0, lies: [2, 3, 3] },
+  hard: { think: [8, 13, 19, 36], level: 1, lies: [3, 3, 3] }
 }
-export const SHOW = { deal: 2.6, reveal: 3.4, poly: 4.4, accuse: 2.5, expose: 2.3, solved: 6.2, cold: 5.5 }
+export const SHOW = { deal: 2.6, reveal: 2.4, buzz: 1.15, accuse: 2.5, expose: 2.3, check: 3.6, miss: 1.7, solved: 6, cold: 5.5 }
 const FIRST = 0.3
 const NEXT = 0.12
 
-export const thinking = (sim) => sim.mode === 'think' || sim.mode === 'final'
+export const thinking = (sim) => sim.mode === 'think'
+export const answering = (sim) => sim.mode === 'answer'
+// 現在可以按搶答的人
+export const canBuzz = (sim, p) => thinking(sim) && !p.lock
 
 export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
   const time = TIME[grade]
   const sim = createCore({ seed }, {
-    solo, grade, mode: 'deal', modeT: 0, left: 0, n: 0, round: 0, case: null, act: null, beatT: 0, beatN: 0,
+    solo, grade, mode: 'deal', modeT: 0, left: 0, n: 0, round: 0, case: null, act: null, turn: null, beatT: 0, beatN: 0,
     players: [0, 1].map((id) => ({
-      id, hp: RULES.hp, at: { zone: 's', i: id ? COLS - 1 : 0 }, pick: 0, lie: null, sealed: 0, marks: new Set(), doubts: new Set(),
-      hold: 0, spent: true, lock: 0, ready: false, challenged: false, repeat: {}, options: [],
-      stats: { solved: 0, wrong: 0, lies: 0, caught: 0, exposed: 0, fooled: 0 }
+      id, hp: RULES.hp, at: { zone: 's', i: id ? COLS - 1 : 0 }, marks: new Set(), doubts: new Set(),
+      lock: 0, exposed: false, hand: CARDS.map((c) => c.id), card: 0, armed: false, hold: 0, spent: false, repeat: {},
+      stats: { solved: 0, wrong: 0, exposed: 0, cards: 0, dared: 0 }
     }))
   })
 
   const go = (mode, left = SHOW[mode]) => { sim.mode = mode; sim.modeT = 0; sim.left = left }
+  const last = () => sim.round === RULES.rounds - 1
 
   function openCase() {
     sim.n += 1
     sim.round = 0
-    sim.level = Math.min(3, time.level + sim.n)
-    sim.case = createCase(sim.rnd)
+    const k = Math.min(3, sim.n)
+    sim.case = createCase(sim.rnd, { level: Math.min(3, time.level + k), lies: time.lies[k - 1] })
     sim.act = null
+    sim.turn = null
     for (const p of sim.players) {
       p.marks.clear()
       p.doubts.clear()
-      Object.assign(p, { challenged: false, lock: 0, lie: null, sealed: 0, ready: false, hold: 0, at: { zone: 's', i: p.id ? COLS - 1 : 0 } })
+      Object.assign(p, { exposed: false, armed: false, at: { zone: 's', i: p.id ? COLS - 1 : 0 } })
     }
     go('deal')
-    sim.emit('case', { n: sim.n })
+    sim.emit('case', { n: sim.n, lies: sim.case.lies })
   }
 
-  function startPick() {
-    // 先挑問題的人選擇較多，所以每回合隨機決定順序
-    const lead = sim.players[sim.rnd() < 0.5 ? 0 : 1]
-    const foe = sim.players[1 - lead.id]
-    lead.options = offer(sim.case, lead.id, sim.round, sim.level, sim.rnd)
-    foe.options = offer(sim.case, foe.id, sim.round, sim.level, sim.rnd, lead.options.map((t) => t.id))
-    sim.players.forEach((p) => Object.assign(p, { pick: 0, lie: null, sealed: 0, hold: 0, ready: false }))
-    go('pick', time.pick)
-    sim.emit('pick', { round: sim.round })
-  }
-
-  // 沒有按的人視為說真話
   function reveal() {
-    for (const p of sim.players) {
-      const topic = p.options[p.pick]
-      const lie = p.lie === true
-      const fact = topic.test(sim.case.list, sim.case.culprit)
-      sim.case.clues[p.id].push({ topic, says: fact !== lie, lie, open: false })
-      if (lie) p.stats.lies += 1
-    }
+    // 答錯的懲罰：當下這回合剩下的時間，加上接下來一整回合
+    for (const p of sim.players) if (p.lock) { p.lock -= 1; if (!p.lock) sim.emit('free', { id: p.id }) }
+    sim.case.clues = sim.case.all.slice(0, (sim.round + 1) * SAY)
     go('reveal')
     sim.emit('reveal', { round: sim.round })
   }
 
-  function startThink(final = false) {
-    for (const p of sim.players) Object.assign(p, { ready: false, spent: true, hold: 0 })
-    go(final ? 'final' : 'think', final ? time.final : time.think[sim.round])
-    sim.emit('think', { final, round: sim.round })
+  function think(left = time.think[sim.round]) {
+    sim.act = null
+    sim.turn = null
+    go('think', left)
+    sim.emit('think', { round: sim.round, last: last() })
   }
+  // 演出結束後接著想，至少留幾秒給另一個人
+  const resume = () => think(Math.max(sim.turn?.rest ?? 0, 8))
 
-  function polygraph() {
-    sim.case.counted = true
-    const facts = closeCase(sim.case, sim.level)
-    go('poly')
-    sim.emit('poly', { counts: sim.case.clues.map((c) => c.filter((x) => x.lie).length), facts: facts.length })
+  // 取得作答權。kind：buzz 搶答、first 優先牌、dare 被激將
+  function take(id, kind, after = null) {
+    sim.turn = { by: id, kind, after, rest: sim.turn?.rest ?? sim.left }
+    go('buzz')
+    sim.emit('buzz', { id, kind, steal: after !== null })
   }
 
   function hurt(p, n, why) {
@@ -91,62 +90,72 @@ export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
     sim.emit('hurt', { id: p.id, n: was - p.hp, why })
   }
 
-  function accuse(p) {
-    const i = p.at.i
-    if (sim.case.cleared.includes(i)) return deny(p)
-    sim.act = { kind: 'accuse', by: p.id, i, right: i === sim.case.culprit, early: !sim.case.counted, back: sim.mode, left: sim.left, done: false }
-    go('accuse')
-    sim.emit('accuse', { id: p.id, i })
-  }
+  const deny = (p, why) => sim.emit('deny', { id: p.id, why })
 
-  function challenge(p) {
-    const clue = sim.case.clues[1 - p.id][p.at.k]
-    if (p.challenged || clue.open) return deny(p)
-    p.challenged = true
-    sim.act = { kind: 'expose', by: p.id, k: p.at.k, right: clue.lie, back: sim.mode, left: sim.left, done: false }
+  function answer(p) {
+    const { zone, i } = p.at
+    if (zone === 's') {
+      if (sim.case.cleared.includes(i)) return deny(p, 'clear')
+      sim.act = { kind: 'accuse', by: p.id, i, right: i === sim.case.culprit, early: !last(), done: false }
+      go('accuse')
+      sim.emit('accuse', { id: p.id, i })
+      return
+    }
+    const clue = sim.case.clues[i]
+    if (clue.open) return deny(p, 'open')
+    if (p.exposed) return deny(p, 'once')
+    sim.act = { kind: 'expose', by: p.id, i, right: clue.lie, done: false }
     go('expose')
-    sim.emit('expose', { id: p.id, k: p.at.k })
+    sim.emit('expose', { id: p.id, i })
   }
 
-  function deny(p) { p.hold = 0; p.spent = true; sim.emit('deny', { id: p.id }) }
+  function fail(p) {
+    p.lock = 2
+    p.stats.wrong += 1
+    if (sim.turn.kind === 'dare') sim.players[1 - p.id].stats.dared += 1
+  }
 
-  // 演出的最高點才公布結果並扣血
+  // 演出的最高點才公布結果
   function settle() {
     const a = sim.act
     const me = sim.players[a.by]
     const foe = sim.players[1 - a.by]
     a.done = true
+    if (a.kind !== 'accuse') sim.case.clues[a.i].open = true
+    if (a.kind === 'check') { sim.emit('checked', { ...a }); return }
     if (a.kind === 'expose') {
-      sim.case.clues[foe.id][a.k].open = true
-      if (a.right) { me.stats.exposed += 1; foe.stats.caught += 1 }
+      if (a.right) { me.stats.exposed += 1; me.exposed = true } else fail(me)
       sim.emit('exposed', { ...a })
-      hurt(a.right ? foe : me, RULES.lie, 'lie')
+      if (a.right) hurt(foe, RULES.lie, 'lie')
       return
     }
     if (a.right) {
+      const n = a.early ? RULES.early : RULES.late
       me.stats.solved += 1
-      sim.emit('caught', { ...a, n: a.early ? RULES.early : RULES.late })
-      hurt(foe, a.early ? RULES.early : RULES.late, 'case')
+      sim.emit('caught', { ...a, n })
+      hurt(foe, n, 'case')
       return
     }
-    me.stats.wrong += 1
-    me.lock = RULES.lock
-    // 對手的假話剛好指向被冤枉的人，就是中計
-    a.fooled = sim.case.clues[foe.id].some((c) => c.lie && !c.open && fits(sim.case.list, c, a.i))
-    if (a.fooled) foe.stats.fooled += 1
+    fail(me)
     sim.case.cleared.push(a.i)
-    sim.emit('wrong', { ...a })
-    hurt(me, RULES.wrong, 'wrong')
+    sim.emit('wrong', { ...a, dared: sim.turn.kind === 'dare' })
   }
 
   function afterAct() {
     const a = sim.act
+    if (a?.kind === 'accuse' && a.right) { go('solved'); sim.emit('solved', { ...a }); return }
     const dead = sim.players.find((p) => p.hp <= 0)
-    if (a.kind === 'accuse' && a.right) { go('solved'); sim.emit('solved', { ...a }); return }
     if (dead) { sim.finish(1 - dead.id); return }
-    sim.act = null
-    for (const p of sim.players) Object.assign(p, { hold: 0, spent: true, ready: false })
-    go(a.back, Math.max(a.left, 6))
+    // 被插隊的人：對方答錯就輪到他
+    const next = sim.turn?.after
+    if (next !== null && next !== undefined && !(a?.right)) {
+      const { rest } = sim.turn
+      sim.act = null
+      sim.turn = { rest }
+      take(next, 'buzz')
+      return
+    }
+    resume()
   }
 
   function nextCase() {
@@ -155,6 +164,36 @@ export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
     if (dead) sim.finish(1 - dead.id)
     else if (sim.n >= RULES.cases) sim.finish(a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1)
     else openCase()
+  }
+
+  // 查證要指定一句證詞。游標不在證詞上（或用滑鼠點牌）時先舉著牌，等玩家選一句
+  function playCard(p, point = false) {
+    const id = p.hand[p.card]
+    if (!id) return deny(p, 'empty')
+    const foe = sim.players[1 - p.id]
+    // 對手剛按下搶答的那一瞬間，只有優先牌能出
+    const steal = sim.mode === 'buzz' && sim.turn.kind === 'buzz' && sim.turn.by === foe.id
+    if (!thinking(sim) && !(steal && p.hand.includes('first'))) return deny(p, 'late')
+    const use = steal ? 'first' : id
+    if (use === 'first' && p.lock) return deny(p, 'lock')
+    if (use === 'dare' && foe.lock) return deny(p, 'dare')
+    if (use === 'check') {
+      if (point || p.at.zone !== 't') { p.armed = !p.armed; sim.emit('arm', { id: p.id, on: p.armed }); return }
+      if (sim.case.clues[p.at.i].open) return deny(p, 'open')
+    }
+    p.armed = false
+    p.hand.splice(p.hand.indexOf(use), 1)
+    p.card = Math.max(0, Math.min(p.card, p.hand.length - 1))
+    p.stats.cards += 1
+    sim.emit('card', { id: p.id, card: use, steal })
+    if (use === 'first') take(p.id, 'first', steal ? foe.id : null)
+    else if (use === 'dare') take(foe.id, 'dare')
+    else {
+      sim.turn = { rest: sim.left, after: null }
+      sim.act = { kind: 'check', by: p.id, i: p.at.i, right: false, done: false }
+      go('check')
+      sim.emit('check', { id: p.id, i: p.at.i })
+    }
   }
 
   // 按住方向會連續移動
@@ -169,72 +208,62 @@ export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
     return out
   }
 
-  function choose(p, inp) {
-    let to = p.pick
-    for (const d of steps(p, inp)) to = (to + (d === 'up' || d === 'left' ? 2 : 1)) % 3
-    if (inp.aim?.zone === 'o') to = inp.aim.i
-    if (to !== p.pick) { p.pick = to; sim.emit('choose', { id: p.id }) }
-    // 可以一直改，最後一次才算；畫面只顯示「封好了」，不透露按了哪個
-    if (inp.attackPress || inp.powerPress) {
-      p.lie = !!inp.powerPress
-      p.sealed += 1
-      sim.emit('seal', { id: p.id })
+  // 游標在左邊證詞、12 位嫌疑人、右邊證詞之間移動，兩人都能走遍整個畫面
+  function step(at, d) {
+    const n = sim.case.clues.length
+    if (at.zone === 's') {
+      const c = at.i % COLS
+      if (d === 'left') return c ? { zone: 's', i: at.i - 1 } : slip(0, at.i < COLS ? 0 : 2)
+      if (d === 'right') return c < COLS - 1 ? { zone: 's', i: at.i + 1 } : slip(1, at.i < COLS ? 0 : 2)
+      if (d === 'up') return at.i >= COLS ? { zone: 's', i: at.i - COLS } : at
+      return at.i < COLS ? { zone: 's', i: at.i + COLS } : at
     }
+    const side = at.i % SAY
+    const row = (at.i - side) / SAY
+    if (d === 'up') return row ? { zone: 't', i: at.i - SAY } : at
+    if (d === 'down') return at.i + SAY < n ? { zone: 't', i: at.i + SAY } : at
+    if ((d === 'left') === !side) return at
+    return { zone: 's', i: (row > 1 ? COLS : 0) + (side ? COLS - 1 : 0) }
   }
+  const slip = (side, row) => ({ zone: 't', i: Math.min(row, sim.case.clues.length / SAY - 1) * SAY + side })
 
   function move(p, inp) {
-    const foe = sim.case.clues[1 - p.id]
-    const out = p.id ? 'left' : 'right' // 對手證詞所在的方向
     const before = p.at
     let at = before
-    for (const d of steps(p, inp)) {
-      if (at.zone === 's') {
-        const c = at.i % COLS
-        const edge = p.id ? c === 0 : c === COLS - 1
-        if (d === out && edge) at = { zone: 't', k: Math.min(foe.length - 1, at.i < COLS ? 0 : 2), i: at.i }
-        else if (d === 'left' && c > 0) at = { zone: 's', i: at.i - 1 }
-        else if (d === 'right' && c < COLS - 1) at = { zone: 's', i: at.i + 1 }
-        else if (d === 'up' && at.i >= COLS) at = { zone: 's', i: at.i - COLS }
-        else if (d === 'down' && at.i < COLS) at = { zone: 's', i: at.i + COLS }
-      } else if (d === 'up') at = { ...at, k: Math.max(0, at.k - 1) }
-      else if (d === 'down') at = { ...at, k: Math.min(foe.length - 1, at.k + 1) }
-      else if (d !== out) at = { zone: 's', i: (at.k > 1 ? COLS : 0) + (p.id ? 0 : COLS - 1) }
-    }
+    for (const d of steps(p, inp)) at = step(at, d)
     const a = inp.aim
-    if (a?.zone === 's') at = { zone: 's', i: a.i }
-    if (a?.zone === 't' && a.id !== p.id && a.i < foe.length) at = { zone: 't', k: a.i, i: 0 }
-    if (at.zone !== before.zone || at.i !== before.i || at.k !== before.k) {
-      p.at = at
-      p.hold = 0
-      p.spent = p.spent || inp.power
-      sim.emit('move', { id: p.id })
-    }
+    if (a?.zone === 's' || (a?.zone === 't' && a.i < sim.case.clues.length)) at = { zone: a.zone, i: a.i }
+    if (at.zone === before.zone && at.i === before.i) return
+    p.at = at
+    sim.emit('move', { id: p.id })
   }
 
-  function think(p, inp) {
-    move(p, inp)
-    p.lock = Math.max(0, p.lock - DT)
-    if (inp.attackPress) {
-      const set = p.at.zone === 's' ? p.marks : p.doubts
-      const key = p.at.zone === 's' ? p.at.i : p.at.k
-      if (!set.delete(key)) set.add(key)
-      sim.emit('mark', { id: p.id, on: set.has(key), at: p.at })
+  function cards(p, inp) {
+    if (inp.aim?.zone === 'c' && inp.aim.i < p.hand.length && inp.aim.i !== p.card) { p.card = inp.aim.i; p.armed = false; sim.emit('choose', { id: p.id }) }
+    if (inp.playPress || inp.pointPress) { playCard(p, !!inp.pointPress); return }
+    // 點一下換牌，按住出牌
+    if (inp.skip) {
+      if (p.spent) return
+      p.hold = Math.min(1, p.hold + DT / RULES.cardHold)
+      if (p.hold >= 1) { p.hold = 0; p.spent = true; playCard(p) }
+      return
     }
-    if (inp.skipPress) { p.ready = !p.ready; sim.emit('ready', { id: p.id, on: p.ready }) }
-    // 長按出手：對人是指認，對證詞是拆穿
-    if (!inp.power) { p.hold = 0; p.spent = false; return }
-    if (p.spent) return
-    const blocked = p.at.zone === 's' ? p.lock > 0 || sim.case.cleared.includes(p.at.i) : p.challenged || sim.case.clues[1 - p.id][p.at.k].open
-    if (blocked) { deny(p); return }
-    if (!p.hold) sim.emit('aim', { id: p.id, at: p.at })
-    p.hold = Math.min(1, p.hold + DT / RULES.hold)
+    if (!p.spent && (p.hold > 0 || inp.skipPress) && p.hand.length > 1) { p.card = (p.card + 1) % p.hand.length; p.armed = false; sim.emit('choose', { id: p.id }) }
+    p.hold = 0
+    p.spent = false
   }
 
-  // 配樂節拍：測謊後變快
+  function mark(p) {
+    const set = p.at.zone === 's' ? p.marks : p.doubts
+    if (!set.delete(p.at.i)) set.add(p.at.i)
+    sim.emit('mark', { id: p.id, on: set.has(p.at.i), at: p.at })
+  }
+
+  // 配樂節拍：最後一回合變快
   function beat() {
     sim.beatT -= DT
     if (sim.beatT > 0) return
-    const heat = sim.mode === 'final' ? (sim.left < 12 ? 2 : 1) : 0
+    const heat = sim.mode === 'buzz' || sim.mode === 'answer' ? 2 : sim.round === RULES.rounds - 1 ? 1 : 0
     sim.beatT += [0.135, 0.118, 0.1][heat]
     sim.emit('beat', { n: sim.beatN++, heat })
   }
@@ -242,43 +271,54 @@ export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
   sim.update = (inputs) => {
     sim.modeT += DT
     beat()
-    if (thinking(sim) || sim.mode === 'pick') {
+    const live = thinking(sim) || answering(sim)
+    if (live) {
       const was = Math.ceil(sim.left)
       sim.left = Math.max(0, sim.left - DT)
       if (sim.left > 0 && sim.left <= 5 && Math.ceil(sim.left) !== was) sim.emit('hurry')
     }
-    if (sim.mode === 'pick') {
-      sim.players.forEach((p, i) => choose(p, inputs[i]))
-      // 兩人都封好後留一點時間反悔
-      if (sim.players.every((p) => p.sealed) && sim.left > 1.2) sim.left = 1.2
-      if (sim.left <= 0) reveal()
-      return
-    }
+    // 別人作答時，自己還是可以移動、畫記號繼續想
+    if (live || sim.mode === 'buzz') {
+      const mode = sim.mode
+      sim.players.forEach((p, i) => { move(p, inputs[i]); if (inputs[i].attackPress) mark(p) })
+      for (const p of sim.rnd() < 0.5 ? sim.players : [...sim.players].reverse()) { cards(p, inputs[p.id]); if (sim.mode !== mode) return }
+    } else sim.players.forEach((p, i) => { p.hold = 0; if (inputs[i].skip) p.spent = true })
     if (thinking(sim)) {
-      sim.players.forEach((p, i) => think(p, inputs[i]))
-      const full = sim.players.filter((p) => p.hold >= 1)
-      if (full.length) {
-        // 同一瞬間出手時隨機決定誰先
-        const p = full.length > 1 ? full[Math.floor(sim.rnd() * 2)] : full[0]
-        for (const q of sim.players) { q.hold = 0; q.spent = true }
-        if (p.at.zone === 's') accuse(p)
-        else challenge(p)
+      for (const p of sim.players) {
+        if (!p.armed || !inputs[p.id].powerPress) continue
+        // 舉著查證牌：選到證詞就查，選別的就收回
+        if (p.at.zone === 't') { p.card = p.hand.indexOf('check'); playCard(p) } else { p.armed = false; sim.emit('arm', { id: p.id, on: false }) }
         return
       }
-      if (sim.left > 0 && !sim.players.every((p) => p.ready)) return
-      if (sim.mode === 'final') { go('cold'); sim.emit('cold', { i: sim.case.culprit }); return }
-      if (sim.round === RULES.rounds - 1) { polygraph(); return }
+      const list = sim.players.filter((p) => inputs[p.id].powerPress)
+      list.filter((p) => p.lock).forEach((p) => deny(p, 'lock'))
+      const can = list.filter((p) => !p.lock)
+      // 同一瞬間按下時隨機決定誰先
+      if (can.length) { take((can.length > 1 ? can[Math.floor(sim.rnd() * 2)] : can[0]).id, 'buzz'); return }
+      // 兩人都不能搶答就不用等
+      if (sim.players.every((p) => p.lock)) sim.left = Math.min(sim.left, 3)
+      if (sim.left > 0) return
+      if (last()) { go('cold'); sim.emit('cold', { i: sim.case.culprit }); return }
       sim.round += 1
-      startPick()
+      reveal()
+      return
+    }
+    if (answering(sim)) {
+      const p = sim.players[sim.turn.by]
+      if (inputs[p.id].powerPress) answer(p)
+      if (!answering(sim) || sim.left > 0) return
+      fail(p)
+      go('miss')
+      sim.emit('miss', { id: p.id, dared: sim.turn.kind === 'dare' })
       return
     }
     sim.left -= DT
-    if (sim.act && !sim.act.done && sim.modeT > (sim.mode === 'accuse' ? 1.35 : 1.1)) settle()
+    if (sim.act && !sim.act.done && sim.modeT > (sim.mode === 'accuse' ? 1.35 : sim.mode === 'check' ? 2.3 : 1.1)) settle()
     if (sim.left > 0) return
-    if (sim.mode === 'deal') startPick()
-    else if (sim.mode === 'reveal') startThink()
-    else if (sim.mode === 'poly') startThink(true)
-    else if (sim.mode === 'accuse' || sim.mode === 'expose') afterAct()
+    if (sim.mode === 'deal') reveal()
+    else if (sim.mode === 'reveal') think()
+    else if (sim.mode === 'buzz') { go('answer', RULES[sim.turn.kind]); sim.emit('answer', { id: sim.turn.by, kind: sim.turn.kind }) }
+    else if (['accuse', 'expose', 'check', 'miss'].includes(sim.mode)) afterAct()
     else nextCase()
   }
 
@@ -287,15 +327,9 @@ export function createSim({ seed = 1, solo = false, grade = 'normal' } = {}) {
   return sim
 }
 
-// 某位玩家合法知道的資訊；電腦對手只能用這個
-export function known(sim, me) {
+// 兩位玩家與電腦能看到的資訊都一樣：還沒驗過的證詞不知道真假
+export function known(sim) {
   const c = sim.case
-  const foe = 1 - me
-  return {
-    list: c.list, cleared: c.cleared, facts: c.facts, counted: c.counted,
-    mine: c.clues[me],
-    theirs: c.clues[foe].map(({ topic, says, open, lie }) => ({ topic, says, open, lie: open ? lie : null })),
-    lies: c.counted ? c.clues[foe].filter((x) => x.lie).length : null
-  }
+  return { list: c.list, lies: c.lies, cleared: c.cleared, clues: c.clues.map((k) => ({ ...k, lie: k.open ? k.lie : null })) }
 }
-export { COUNT, openSet }
+export { chances }

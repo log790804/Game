@@ -4,10 +4,10 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx, RAMPS } from '@/shared/pixel/fx'
 import { assetUrl } from '@/utils/assetUrl'
 import { isTouch } from '@/shared/touch/device'
-import { COUNT, fits, sayText, truthText } from '../case'
+import { CLUES, COUNT, fits, sayText, truthText } from '../case'
 import { bindPointer, pointer } from '../pointer'
-import { RULES, thinking } from '../sim'
-import { BUTTON, buttonPos, cellPos, CELL, DESK, HERO, ROW, rowPos, SLIP, slipPos, VIEW, WIDE } from '../layout'
+import { answering, CARDS, RULES, SHOW, thinking } from '../sim'
+import { CARD, cardPos, cellPos, CELL, DESK, HERO, SLIP, slipPos, VIEW, WIDE } from '../layout'
 import { createHero } from './hero'
 import { createSuspect } from './suspect'
 import { createText } from './text'
@@ -22,10 +22,13 @@ const SIDE = ['紅方', '藍方']
 const INK = '#2c1838'
 // 操作提示：[按鍵, 說明]
 const HELP = [
-  { pick: [['W S', '選問題'], ['F', '真話'], ['G', '假話']], think: [['F', '記號'], ['G', '長按指認'], ['R', '好了']] },
-  { pick: [['▲▼', '選問題'], ['.', '真話'], ['/', '假話']], think: [['.', '記號'], ['/', '長按指認'], [',', '好了']] }
+  { think: [['F', '記號'], ['G', '搶答'], ['R', '換牌、按住出']], answer: [['G', '就是這個！']] },
+  { think: [['.', '記號'], ['/', '搶答'], [',', '換牌、按住出']], answer: [['/', '就是這個！']] }
 ]
-const SOLO = { pick: [['1~3', '選問題'], ['空白', '說真話'], ['S', '說假話'], ['', '也可以用滑鼠點']], think: [['空白', '或按住左鍵指認'], ['S', '或右鍵畫記號'], ['F', '好了']] }
+const SOLO = { think: [['空白', '搶答'], ['S', '記號'], ['1~3', '出牌'], ['', '滑鼠：左鍵搶答、右鍵記號']], answer: [['空白', '或點左鍵：就是這個！']] }
+const CARD_OF = Object.fromEntries(CARDS.map((c) => [c.id, c]))
+const CARD_RAMP = { first: 'gold', dare: 'fire', check: 'ice' }
+const live = (s) => thinking(s) || answering(s) || s.mode === 'buzz'
 const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3
 const back = (t) => { const u = Math.min(1, Math.max(0, t)) - 1; return 1 + u * u * (2.7 * u + 1.7) }
 const RAIN = [-368, 368]
@@ -83,42 +86,42 @@ export function createScene(THREE, canvas, { calm, sim }) {
     bool line = e > 2. || e < -1.; gl_FragColor = vec4(line ? vec3(.07,.04,.14) : run ? mix(c, vec3(1., .95, .6), .7) : c, 1.);`).color(TEAM[id]))
 
   // ---- 證詞 ----
-  const slot = (id, k) => {
-    const [x, y] = slipPos(id, k)
+  const slips = Array.from({ length: CLUES }, (_, i) => {
+    const [x, y] = slipPos(i)
     return {
-      x, y,
+      x, y, side: i % 2,
       hole: quad(SLIP.w, SLIP.h, 6, { on: 0 }, `
         vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (e < 1.) discard; bool d = e < 3. && mod(p.x + p.y, 10.) < 6.;
-        gl_FragColor = d ? vec4(c, .35 + .6*on) : vec4(.06,.03,.13, .5);`).color(TEAM[id]).at(x, y).show(true),
+        gl_FragColor = d ? vec4(c, .35 + .6*on) : vec4(.06,.03,.13, .5);`).color('#b894e8').at(x, y).show(true),
       paper: kit.image(art('slip'), SLIP.w, SLIP.h, { z: 8 }).show(false),
       letter: kit.image(art('letter'), SLIP.w, SLIP.h, { z: 9 }).show(false),
-      wax: quad(20, 20, 10, {}, 'float r = length(p); if (r > 9.5) discard; float v = r > 8. ? .25 : r > 5.5 ? 1. : r > 4.5 ? .6 : .85; gl_FragColor = vec4(c*v, 1.);').color(TEAM[id]),
+      wax: quad(20, 20, 10, {}, 'float r = length(p); if (r > 9.5) discard; float v = r > 8. ? .25 : r > 5.5 ? 1. : r > 4.5 ? .6 : .85; gl_FragColor = vec4(c*v, 1.);').color('#c070ff'),
       icon: kit.sprite(cast, { z: 10, lit: false }).show(false),
-      no: label(11), text: label(11), note: label(11), stamp: label(13), doubt: label(13),
+      meta: label(11), no: label(11), text: label(11), note: label(11), stamp: label(13),
+      doubt: [0, 1].map((p) => label(13 + p)),
       miss: [0, 1].map((p) => label(12 + p)),
       pop: 0
     }
-  }
-  const slips = [0, 1].map((id) => Array.from({ length: RULES.rounds }, (_, k) => slot(id, k)))
+  })
+
+  // ---- 技能牌 ----
+  const hands = [0, 1].map(() => Object.fromEntries(CARDS.map((c) => [c.id, {
+    glow: quad(CARD.w + 10, CARD.h + 10, 35, { hold: 0, on: 0 }, `
+      vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (e < 0. || (a.x < 2. && a.y < 2.)) discard; bool full = p.y < -s.y*.5 + s.y*hold;
+      gl_FragColor = full ? vec4(1., .95, .6, 1.) : vec4(e < 1. ? vec3(.07,.04,.14) : c, on);`).color('#ffc83a'),
+    face: kit.image(art(`card_${c.id}`), CARD.w, CARD.h, { z: 36, normal: true }).show(false),
+    num: label(37), lift: 0
+  }])))
+  const shown = Object.fromEntries(CARDS.map((c) => [c.id, kit.image(art(`card_${c.id}_big`), 102, 132, { z: 62, normal: true }).show(false)]))
+  let played = null // 剛打出、正在飛的牌
 
   // ---- 桌面 ----
-  const rows = [0, 1].map((id) => Array.from({ length: 3 }, (_, k) => {
-    const [x, y] = rowPos(id, k)
-    return {
-      x, y,
-      box: quad(ROW.w, ROW.h, 32, { on: 0 }, `
-        vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); vec3 k = e < 1. ? vec3(.07,.04,.14) : e < 3. ? c*(.35 + .65*on) : mix(vec3(.17,.13,.32), c*.42, on); gl_FragColor = vec4(k, 1.);`).color(TEAM[id]).at(x, y),
-      icon: kit.sprite(cast, { z: 33, lit: false }).show(false),
-      text: label(34), arrow: label(34)
-    }
-  }))
   const desk = Array.from({ length: 14 }, () => label(34))
   const caps = Array.from({ length: 7 }, () => ({
     box: quad(20, 17, 40, {}, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (e < 0. || (a.x < 1.5 && a.y < 1.5)) discard; gl_FragColor = vec4(e < 1. ? vec3(.07,.04,.14) : p.y < -s.y*.5 + 4. ? vec3(.72,.62,.7) : vec3(1.,.96,.88), 1.);'),
     key: label(41), text: label(41)
   }))
   const touchHint = label(40)
-  const buttons = [0, 1].map((k) => { const [x, y] = buttonPos(k); return { x, y, box: quad(BUTTON.w, BUTTON.h, 32, {}, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); gl_FragColor = vec4(e < 1. ? vec3(.07,.04,.14) : e < 3. ? c : c*(.42 + .1*step(0., p.y)), 1.);').color(k ? '#c070ff' : '#4ad08a').at(x, y) } })
   const states = [label(40), label(40)]
   let deskAt = 0
   const write = (text, x, y, o) => { if (deskAt < desk.length) desk[deskAt++].set(text, x, y, o) }
@@ -144,9 +147,7 @@ export function createScene(THREE, canvas, { calm, sim }) {
   let look = { x: 0, y: 0 }
   const flash = people.map(() => 0)
   const jail = people.map(() => 9)
-  const sealPop = [0, 0]
   const wrongT = people.map(() => 9)
-  let revealAt = 9
   const done = new Set() // 每個階段只觸發一次的小特效
 
   function reset(s) {
@@ -156,6 +157,7 @@ export function createScene(THREE, canvas, { calm, sim }) {
     jail.fill(9)
     wrongT.fill(9)
     heroes.forEach((h) => h.reset())
+    played = null
   }
   const once = (key, fn) => { if (!done.has(key)) { done.add(key); fn() } }
 
@@ -169,25 +171,54 @@ export function createScene(THREE, canvas, { calm, sim }) {
     for (let i = 0; i < n; i += 1) fx.dot({ x: px(x + fx.R(-60, 60)), y: px(y + fx.R(-16, 16)), vx: fx.R(-3, 3), vy: fx.R(1, 5), g: 7, sway: 9, life: fx.R(0.6, 1.3), size: 4, glow: 0, ramp: ['#ffffff', '#fff0d2', '#e2bf92', '#a87a6a'] })
   }
 
+  // 答錯：鎖鏈落在偵探身上，下一回合不能搶答
+  function lockFx(id, extra = '') {
+    const hx = heroes[id].x
+    fx.bolt(px(hx), px(VIEW / 2), px(hx), px(HERO.y + 40), '#d9a0ff', { w: 5, life: 0.3 })
+    burst(hx, HERO.y + 20, 'violet', 0.9)
+    fx.text('少一回合搶答', px(hx), px(HERO.y + 116), { size: 15, top: '#ffd0e0', bottom: '#ff5a7a', life: 1.6 })
+    if (extra) { heroes[1 - id].play('win', 1.9); fx.text(extra, px(-hx), px(HERO.y + 80), { size: 20, life: 1.5 }) }
+  }
+
   function event(e, s) {
     const c = s.case
     switch (e.type) {
       case 'case': reset(s); break
-      case 'choose': rows[e.id][s.players[e.id].pick].kick = 1; break
-      case 'seal': {
-        sealPop[e.id] = 1
-        const [x, y] = slipPos(e.id, s.round)
-        fx.sparks(px(x), px(y), 10, TEAM_RAMP[e.id], { speed: 5, life: 0.3 })
-        heroes[e.id].nudge(1.2)
-        break
-      }
-      case 'reveal': revealAt = 0; break
       case 'mark': {
-        const [x, y] = e.at.zone === 's' ? cellPos(e.at.i) : slipPos(1 - e.id, e.at.k)
+        const [x, y] = e.at.zone === 's' ? cellPos(e.at.i) : slipPos(e.at.i)
         if (e.on) fx.sparks(px(x + (e.at.zone === 's' ? (e.id ? 24 : -24) : 0)), px(y + (e.at.zone === 's' ? 42 : 0)), 8, TEAM_RAMP[e.id], { speed: 4, life: 0.25 })
         break
       }
-      case 'aim': heroes[e.id].nudge(-1.5); break
+      case 'buzz': {
+        const hx = heroes[e.id].x
+        heroes[e.id].play(e.kind === 'dare' ? 'hurt' : 'point', 1.4)
+        stage.shake(0.5)
+        stage.flash(0.25, TEAM[e.id])
+        burst(hx, HERO.y + 30, TEAM_RAMP[e.id], 1.2)
+        fx.pillar(px(hx), px(HERO.y - 40), 7, 1.5, Math.PI / 2, TEAM_RAMP[e.id], 0.6)
+        fx.crack(px(hx), px(HERO.y - 38), 3, TEAM_RAMP[e.id], 0.7)
+        if (e.steal) { stage.split(4); fx.text('插隊！', px(hx), px(HERO.y + 96), { size: 22, life: 1.2 }) }
+        break
+      }
+      case 'answer': fx.ring(px(heroes[e.id].x), px(HERO.y), 3, TEAM_RAMP[e.id], { life: 0.5, thick: 5 }); break
+      case 'card': {
+        const k = Math.max(0, played ? 0 : s.players[e.id].card)
+        const [x, y] = cardPos(e.id, k)
+        played = { id: e.card, by: e.id, x, y, t: 0 }
+        heroes[e.id].play('point', 1.2)
+        fx.sparks(px(x), px(y), 20, CARD_RAMP[e.card], { speed: 7, life: 0.4 })
+        fx.glow(px(x), px(y), 2, CARD_RAMP[e.card], { life: 0.4 })
+        break
+      }
+      case 'free': { const hx = heroes[e.id].x; fx.sparks(px(hx), px(HERO.y), 18, 'gold', { speed: 6, life: 0.5 }); fx.text('恢復搶答', px(hx), px(HERO.y + 80), { size: 15, life: 1.1 }); break }
+      case 'miss': {
+        const hx = heroes[e.id].x
+        heroes[e.id].play('hurt', 1.6)
+        heroes[e.id].flash(1)
+        stage.shake(0.4)
+        lockFx(e.id, e.dared ? '激將成功！' : '')
+        break
+      }
       case 'accuse': {
         const [x, y] = cellPos(e.i)
         heroes[e.id].play('point', 2)
@@ -222,18 +253,14 @@ export function createScene(THREE, canvas, { calm, sim }) {
         fx.sparks(px(x), px(y), 22, 'leaf', { speed: 6, life: 0.7, g: 3 })
         heroes[e.by].play('hurt', 1.9)
         heroes[e.by].flash(1)
-        const hx = heroes[e.by].x
-        fx.bolt(px(hx), px(VIEW / 2), px(hx), px(HERO.y + 40), '#d9a0ff', { w: 5, life: 0.3 })
-        burst(hx, HERO.y + 20, 'violet', 0.9)
-        fx.text(`冤枉 -${RULES.wrong}`, px(hx), px(HERO.y + 74), { size: 18, top: '#ffd0e0', bottom: '#ff5a7a', life: 1.2 })
-        if (e.fooled) { heroes[1 - e.by].play('win', 1.9); fx.text('中計！', px(-hx), px(HERO.y + 80), { size: 22, life: 1.5 }) }
+        lockFx(e.by, e.dared ? '激將成功！' : '')
         break
       }
       case 'expose': heroes[e.id].play('think', 1.1); stage.shake(0.2); break
       case 'exposed': {
         const foe = 1 - e.by
-        const [x, y] = slipPos(foe, e.k)
-        slips[foe][e.k].pop = 1
+        const [x, y] = slipPos(e.i)
+        slips[e.i].pop = 1
         if (e.right) {
           stage.shake(0.75); stage.flash(0.35, '#ffb0a0'); stage.split(4)
           burst(x, y, 'fire', 1.2)
@@ -249,22 +276,27 @@ export function createScene(THREE, canvas, { calm, sim }) {
           fx.sparks(px(x), px(y), 16, 'leaf', { speed: 5 })
           heroes[e.by].play('hurt', 1.8)
           heroes[e.by].flash(1)
-          fx.text(`看錯 -${RULES.lie}`, px(heroes[e.by].x), px(HERO.y + 74), { size: 18, top: '#ffd0e0', bottom: '#ff5a7a', life: 1.2 })
+          lockFx(e.by)
         }
         break
       }
-      case 'poly': stage.shake(0.3); break
+      case 'checked': {
+        const lie = c.clues[e.i].lie
+        const [x, y] = slipPos(e.i)
+        slips[e.i].pop = 1
+        stage.shake(0.55)
+        stage.flash(0.25, lie ? '#ffb0a0' : '#c8ffc0')
+        burst(x, y, lie ? 'fire' : 'leaf', 1)
+        fx.bolt(0, px(20), px(x), px(y), lie ? '#ff8a6a' : '#a8f0a0', { w: 4, life: 0.35 })
+        break
+      }
+      case 'check': stage.shake(0.2); break
       case 'cold': {
         const [x, y] = cellPos(e.i)
         for (let i = 0; i < 14; i += 1) fx.puff(px(x + fx.R(-30, 30)), px(y + fx.R(-46, 46)), fx.R(0.3, 0.6), 'dust', { life: fx.R(0.5, 1.1), vy: 0.8 })
         fx.text('逃走了！', px(x), px(y + 20), { size: 20, life: 1.6 })
         heroes.forEach((h) => h.play('hurt', 2.4))
         stage.shake(0.5)
-        break
-      }
-      case 'solved': {
-        const lies = c.clues.flat().filter((k) => k.lie).length
-        done.add(`lies${lies}`)
         break
       }
       default:
@@ -288,11 +320,12 @@ export function createScene(THREE, canvas, { calm, sim }) {
     }
   }
 
-  const aided = (s) => s.grade !== 'hard'
+  // 新手才會標出矛盾的證詞；其他難度要自己比對
+  const aided = (s) => s.grade === 'easy'
 
   function drawPeople(s, dt) {
     const c = s.case
-    const live = thinking(s)
+    const on = live(s)
     const acting = s.mode === 'accuse' ? s.act : null
     const truth = s.mode === 'solved' || s.mode === 'cold'
     dealT += dt
@@ -300,7 +333,7 @@ export function createScene(THREE, canvas, { calm, sim }) {
       const [x, y] = cellPos(i)
       const t = (dealT - 0.15 - i * 0.09) / 0.42
       const u = ease(t)
-      const eyed = live ? s.players.filter((p) => p.at.zone === 's' && p.at.i === i) : []
+      const eyed = on ? s.players.filter((p) => p.at.zone === 's' && p.at.i === i) : []
       const cleared = c.cleared.includes(i)
       const mine = s.players.filter((p) => p.marks.has(i)).length
       jail[i] += dt
@@ -310,7 +343,7 @@ export function createScene(THREE, canvas, { calm, sim }) {
       if (t > 0.9 && dealT < 3) once(`land${s.n}.${i}`, () => { flash[i] = 0.5; fx.dust(px(x), px(y - 50), 3, 0.5) })
       const caught = truth && i === c.culprit
       const gone = s.mode === 'cold' && caught && s.modeT > 0.25
-      const held = eyed.some((p) => p.hold > 0.1)
+      const held = answering(s) && eyed.some((p) => p.id === s.turn.by)
       const mood = caught ? (s.mode === 'cold' ? 'sly' : 'jailed') : acting?.i === i && !cleared ? 'accused' : wrongT[i] < 1.6 ? 'happy' : held ? 'held' : eyed.length ? 'eyed' : ''
       const out = s.solo ? s.players[0].marks.has(i) : mine === 2
       const dim = cleared ? 0.5 : truth && !caught ? 0.42 : out && !eyed.length ? 0.55 : 1
@@ -319,221 +352,222 @@ export function createScene(THREE, canvas, { calm, sim }) {
         hop: eyed.length ? Math.max(0, Math.round(Math.sin(clock * 6) * 2)) : 0
       }, dt)
       cells[i].u.mul.value.setScalar(cleared ? 0.55 : eyed.length || caught ? 1.12 : truth ? 0.5 : out ? 0.62 : 0.94)
-      const on = u > 0.95
-      if (on) tags[i].set(String(i + 1), x - 30, y - 47, { size: 13, color: caught ? '#ffe27a' : '#fff4e0' })
+      const down = u > 0.95
+      if (down) tags[i].set(String(i + 1), x - 30, y - 47, { size: 13, color: caught ? '#ffe27a' : '#fff4e0' })
       else tags[i].hide()
       if (cleared) stamps[i].set('清白', x, y - 8 + Math.round((1 - ease(wrongT[i] / 0.2)) * 20), { size: 22, color: '#9af08a' })
       else stamps[i].hide()
-      cross.forEach((set, id) => set[i].at(x + (id ? 25 : -25), y + 44).show(on && !truth && !cleared && s.players[id].marks.has(i)))
+      cross.forEach((set, id) => set[i].at(x + (id ? 25 : -25), y + 44).show(down && !truth && !cleared && s.players[id].marks.has(i)))
       const locked = jail[i] < 9 && s.case.culprit === i && (truth || s.phase === 'over' || s.mode === 'accuse')
       bars[i].show(locked)
       if (locked) bars[i].at(px(x), px(y + Math.round((1 - ease(jail[i] / 0.13)) * 130 + (jail[i] > 0.13 && jail[i] < 0.3 ? Math.sin((jail[i] - 0.13) * 37) * 5 : 0))))
     })
   }
 
-  // 游標停在某人身上時，和他矛盾的證詞會出現 ✗
+  // 游標停在某人身上時，和他矛盾的證詞會出現 ✗（只有新手難度）
   function drawSlips(s, dt) {
     const c = s.case
     const truth = s.mode === 'solved' || s.mode === 'cold' || s.phase === 'over'
-    revealAt += dt
-    for (let id = 0; id < 2; id += 1) {
-      const p = s.players[id]
-      sealPop[id] = Math.max(0, sealPop[id] - dt * 4)
-      slips[id].forEach((o, k) => {
-        const clue = c.clues[id][k]
-        const now = k === s.round
-        const picking = s.mode === 'pick' && now
-        o.hole.u.on.value = picking ? 0.5 + Math.sin(clock * 6) * 0.5 : 0
-        o.pop = Math.max(0, o.pop - dt * 3)
-        // 公開：先紅後藍，信封翻面變成證詞
-        const t = s.mode === 'reveal' && now ? s.modeT - 0.25 - id * 0.8 : 9
-        const flip = t < 0 ? 1 : t < 0.36 ? Math.abs(Math.cos((t / 0.36) * Math.PI)) : 1
-        const open = !!clue && t > 0.18
-        const sealed = (picking && p.sealed > 0) || (!!clue && !open)
-        const bump = sealed && picking ? Math.round(sealPop[id] * 5) : 0
-        o.letter.show(sealed)
-        o.wax.show(sealed && flip > 0.6)
-        if (sealed) {
-          const sh = t > -0.4 && t < 0 ? Math.round(Math.sin(clock * 60) * 2) : 0
-          o.letter.at(px(o.x + sh), px(o.y + bump)).u.scale.value.set(1, flip)
-          o.wax.at(o.x + sh, o.y + bump - 3)
-        }
-        if (open && t < 1) once(`open${s.n}.${id}.${k}`, () => { o.pop = 1; paperBits(o.x, o.y, 14); fx.ring(px(o.x), px(o.y), 1.8, TEAM_RAMP[id], { life: 0.35 }); stage.shake(0.22); heroes[id].nudge(2.4) })
-        const y = o.y + Math.round(Math.sin(o.pop * Math.PI) * 5)
-        o.paper.show(open)
-        if (!open) {
-          for (const n of ['icon', 'no', 'text', 'note', 'stamp', 'doubt']) (n === 'icon' ? o.icon.show(false) : o[n].hide())
-          o.miss.forEach((m) => m.hide())
-          if (picking && !sealed) o.text.set('等待證詞', o.x, o.y, { size: 13, color: '#b8a8d8' })
-          return
-        }
-        const tellAll = truth && s.modeT > 0.9 + (id * 4 + k) * 0.16
-        const known = clue.open || tellAll
-        if (tellAll && !clue.open && s.mode !== 'cold') once(`tell${s.n}.${id}.${k}`, () => { o.pop = 1; if (clue.lie) fx.sparks(px(o.x), px(o.y), 12, 'fire', { speed: 5, life: 0.35 }) })
-        const mineLie = s.solo && id === 0 && clue.lie
-        const eyes = thinking(s) ? s.players.filter((q) => q.at.zone === 's') : []
-        const conflict = aided(s) ? eyes.filter((q) => (!s.solo || !q.id) && !fits(c.list, clue, q.at.i)) : []
-        o.paper.at(px(o.x), px(y)).u.scale.value.set(1, flip)
-        const tone = known && clue.lie ? '#ff8a8a' : known ? '#a8f0a0' : conflict.length ? TEAM[conflict[0].id] : mineLie ? '#c89aff' : ''
-        o.paper.flash(tone || '#ffffff', tone ? 0.34 : o.pop * 0.5)
-        const icon = `i-${clue.topic.icon}`
-        o.icon.frame(icon).at(px(o.x - 51), px(y)).show(flip > 0.6)
-        o.no.set(String(k + 1), o.x - 62, y + 13, { size: 11, color: TEAM[id] })
-        const under = mineLie || (known && clue.lie)
-        const ink = { size: 14, color: INK, ink: null, align: -1 }
-        o.text.set(sayText(clue), o.x - 36, y + (under ? 7 : 0), ink)
-        if (under) o.note.set(`其實${truthText(clue)}`, o.x - 36, y - 10, { ...ink, size: 11, color: known ? '#a01838' : '#6a2aa8' })
-        else o.note.hide()
-        const z = 1 + (o.pop > 0.7 ? 1 : 0)
-        if (known) o.stamp.set(clue.lie ? '假' : '真', o.x + 55, y - 2, { size: 17 + z * 3, color: clue.lie ? '#e01f3c' : '#1f9a4a', ink: '#fff4e0' })
-        else if (mineLie) o.stamp.set('騙', o.x + 56, y + 1, { size: 16, color: '#7a2ac8', ink: '#fff4e0' })
-        else o.stamp.hide()
-        for (const q of [0, 1]) {
-          if (!known && conflict.some((w) => w.id === q)) o.miss[q].set('✗', o.x + (id ? -SLIP.w / 2 - 1 : SLIP.w / 2 + 1), y + (conflict.length > 1 ? (q ? -9 : 9) : 0), { size: 20, color: TEAM[q] })
-          else o.miss[q].hide()
-        }
-        if (!known && s.players[1 - id].doubts.has(k)) o.doubt.set('可疑', o.x + 48, y - 15, { size: 12, color: '#ffe27a' })
-        else o.doubt.hide()
-      })
+    const eyes = live(s) ? s.players.filter((q) => q.at.zone === 's' && (!s.solo || !q.id)) : []
+    slips.forEach((o, i) => {
+      const clue = c.clues[i]
+      const now = s.mode === 'reveal' && i >= s.round * 2
+      o.hole.u.on.value = now ? 0.5 + Math.sin(clock * 6) * 0.5 : 0
+      o.pop = Math.max(0, o.pop - dt * 3)
+      // 公開：信封飛到定位，翻面變成證詞
+      const t = now ? s.modeT - 0.4 - o.side * 0.75 : 9
+      const flip = t < 0 ? 1 : t < 0.36 ? Math.abs(Math.cos((t / 0.36) * Math.PI)) : 1
+      const open = !!clue && t > 0.18
+      const sealed = !!clue && !open
+      o.letter.show(sealed)
+      o.wax.show(sealed && flip > 0.6)
+      if (sealed) {
+        const sh = t > -0.25 ? Math.round(Math.sin(clock * 60) * 2) : 0
+        const slide = Math.round((1 - back((t + 0.75 + o.side * 0.75) / 0.35)) * 170) * (o.side ? 1 : -1)
+        o.letter.at(px(o.x + sh + slide), px(o.y)).u.scale.value.set(1, flip)
+        o.wax.at(o.x + sh + slide, o.y - 3)
+      }
+      if (open && t < 1) once(`open${s.n}.${i}`, () => { o.pop = 1; paperBits(o.x, o.y, 14); fx.ring(px(o.x), px(o.y), 1.8, 'violet', { life: 0.35 }); stage.shake(0.22); heroes[o.side].nudge(2.4) })
+      const y = o.y + Math.round(Math.sin(o.pop * Math.PI) * 5)
+      o.paper.show(open)
+      if (!open) {
+        o.icon.show(false)
+        for (const n of ['meta', 'no', 'text', 'note', 'stamp']) o[n].hide()
+        for (const m of [...o.miss, ...o.doubt]) m.hide()
+        return
+      }
+      const tellAll = truth && s.modeT > 0.9 + i * 0.16
+      const known = clue.open || tellAll
+      if (tellAll && !clue.open && s.mode !== 'cold') once(`tell${s.n}.${i}`, () => { o.pop = 1; if (clue.lie) fx.sparks(px(o.x), px(o.y), 12, 'fire', { speed: 5, life: 0.35 }) })
+      const conflict = aided(s) ? eyes.filter((q) => !fits(c.list, clue, q.at.i)) : []
+      o.paper.at(px(o.x), px(y)).u.scale.value.set(1, flip)
+      const tone = known ? (clue.lie ? '#ff8a8a' : '#a8f0a0') : conflict.length ? TEAM[conflict[0].id] : ''
+      o.paper.flash(tone || '#ffffff', tone ? 0.34 : o.pop * 0.5)
+      const meta = clue.topic.icon === 'meta'
+      o.icon.show(!meta && flip > 0.6)
+      if (meta) o.meta.set('？', o.x - 49, y, { size: 22, color: '#7a2ac8', ink: '#fff4e0' })
+      else { o.icon.frame(`i-${clue.topic.icon}`).at(px(o.x - 51), px(y)); o.meta.hide() }
+      o.no.set(String(i + 1), o.x - 61, y + 13, { size: 12, color: '#ffe27a' })
+      const under = known && clue.lie
+      const ink = { size: 14, color: INK, ink: null, align: -1 }
+      o.text.set(sayText(clue), o.x - 36, y + (under ? 7 : 0), ink)
+      if (under) o.note.set(meta ? '這句說錯了' : `其實${truthText(clue)}`, o.x - 36, y - 10, { ...ink, size: 11, color: '#a01838' })
+      else o.note.hide()
+      if (known) o.stamp.set(clue.lie ? '假' : '真', o.x + 55, y - 2, { size: 20 + (o.pop > 0.7 ? 3 : 0), color: clue.lie ? '#e01f3c' : '#1f9a4a', ink: '#fff4e0' })
+      else o.stamp.hide()
+      for (const q of [0, 1]) {
+        if (!known && conflict.some((w) => w.id === q)) o.miss[q].set('✗', o.x + (o.side ? -SLIP.w / 2 - 1 : SLIP.w / 2 + 1), y + (conflict.length > 1 ? (q ? -9 : 9) : 0), { size: 20, color: TEAM[q] })
+        else o.miss[q].hide()
+        if (!known && s.players[q].doubts.has(i)) o.doubt[q].set('假？', o.x + (q ? 54 : 26), y - 15, { size: 12, color: TEAM[q] })
+        else o.doubt[q].hide()
+      }
+    })
+  }
+
+  function drawCards(s, dt) {
+    s.players.forEach((p, id) => {
+      for (const c of CARDS) {
+        const o = hands[id][c.id]
+        const k = p.hand.indexOf(c.id)
+        const have = k >= 0
+        o.face.show(have)
+        o.glow.show(have && k === p.card && thinking(s) && !(s.solo && id))
+        if (!have) { o.num.hide(); continue }
+        const on = k === p.card && !(s.solo && id)
+        o.lift += ((on && live(s) && !answering(s) ? 4 + p.hold * 8 + (p.armed ? 8 : 0) : 0) - o.lift) * Math.min(1, dt * 16)
+        const [x, y] = cardPos(id, k, p.hand.length)
+        o.x = o.x === undefined ? x : o.x + (x - o.x) * Math.min(1, dt * 12)
+        const sh = p.hold > 0.1 ? Math.round(Math.sin(clock * 55) * p.hold * 2) : 0
+        o.face.at(px(Math.round(o.x) + sh), px(Math.round(y + o.lift)))
+        o.face.u.mul.value.setScalar(on ? 1.15 : 0.8)
+        o.glow.at(o.x + sh, y + o.lift)
+        o.glow.u.hold.value = p.hold
+        o.glow.u.on.value = 0.65 + Math.sin(clock * 5) * 0.35
+        if (s.solo && !id && !isTouch) o.num.set(String(k + 1), o.x, y - 20 + Math.round(o.lift), { size: 12 })
+        else o.num.hide()
+      }
+    })
+    // 打出的牌飛到畫面中央翻開，再化成光
+    for (const k in shown) shown[k].show(false)
+    if (!played) return
+    played.t += dt
+    const t = played.t
+    const out = 0.95
+    if (t > out) {
+      burst(0, 30, CARD_RAMP[played.id], 1.5)
+      stage.flash(0.2, '#fff3c0')
+      played = null
+      return
     }
+    const u = back(t / 0.38)
+    const m = shown[played.id].show(true).at(px(Math.round(played.x * (1 - u))), px(Math.round(played.y + (30 - played.y) * u + Math.sin(Math.min(1, t / 0.38) * Math.PI) * 40)))
+    const z = 0.34 + 0.66 * ease(t / 0.38) + (t > 0.8 ? (t - 0.8) * 1.6 : 0)
+    m.u.scale.value.set(z * Math.max(0.06, Math.abs(Math.cos(Math.min(1, t / 0.42) * Math.PI * 2))), z)
+    m.u.rot.value = (1 - Math.min(1, t / 0.4)) * (played.by ? -0.7 : 0.7)
+    m.flash('#ffffff', t > 0.8 ? (t - 0.8) * 5 : 0)
+    if (Math.random() < 0.7) fx.gather(0, px(30), CARD_RAMP[played.id], 3, 2)
   }
 
   function drawDesk(s) {
     const c = s.case
     deskAt = 0
-    const picking = s.mode === 'pick'
-    for (let id = 0; id < 2; id += 1) {
-      const p = s.players[id]
-      rows[id].forEach((r, k) => {
-        const t = picking ? p.options[k] : null
-        const hide = !t || (s.solo && id === 1)
-        r.box.show(!hide)
-        r.icon.show(!hide)
-        if (hide) { r.text.hide(); r.arrow.hide(); return }
-        const on = p.pick === k
-        r.kick = Math.max(0, (r.kick ?? 0) - 0.08)
-        const x = r.x + Math.round((r.kick ?? 0) * 4)
-        r.box.at(x, r.y).u.on.value = on ? 1 : 0
-        r.icon.frame(`i-${t.icon}`).at(px(x - 74), px(r.y)).u.mul.value.setScalar(on ? 1.1 : 0.75)
-        r.text.set(`${t.yes}？`, x + 8, r.y, { size: 14, dim: on ? 1 : 0.72 })
-        if (on) r.arrow.set('▶', x - 95 + Math.round(Math.sin(clock * 8)), r.y, { size: 12, color: '#ffe27a' })
-        else r.arrow.hide()
-      })
-    }
-    const mid = { size: 14 }
-    const click = picking && s.solo && !isTouch
-    buttons.forEach((b) => b.box.show(click))
-    if (click) buttons.forEach((b, k) => write(k ? '說假話' : '說真話', b.x, b.y, { size: 18 }))
-    if (click) write(s.players[1].sealed ? '電腦已經封好證詞了' : '電腦正在想要不要騙你…', 112, DESK.y - 30, { size: 12, color: TEAM[1] })
-    else if (picking && s.solo) {
-      write('電腦也在暗中決定', 112, DESK.y + 14, { ...mid, color: TEAM[1] })
-      write(s.players[1].sealed ? '已經封好證詞了' : '正在想要不要騙你…', 112, DESK.y - 12, mid)
-    }
-    if (thinking(s) || s.mode === 'accuse' || s.mode === 'expose') {
+    const gold = '#ffe27a'
+    if (thinking(s)) {
+      write(`第 ${s.round + 1} / ${RULES.rounds} 回合`, 0, DESK.y + 24, { size: 13, color: '#d8c8f0' })
+      write(`${CLUES} 句有 ${c.lies} 句假話`, 0, DESK.y + 1, { size: 15, color: gold })
+      write(s.round < RULES.rounds - 1 ? `現在破案扣 ${RULES.early}` : `最後機會，扣 ${RULES.late}`, 0, DESK.y - 22, { size: 13 })
       s.players.forEach((p, id) => {
-        if (s.solo && id) return
         const x = (id ? 1 : -1) * 146
-        const o = { size: 13, color: TEAM[id] }
-        if (p.at.zone === 't') {
-          write(`${SIDE[1 - id]}第 ${p.at.k + 1} 句`, x, DESK.y + 24, o)
-          write(p.challenged ? '這案已經拆穿過了' : '覺得是假話？', x, DESK.y, mid)
-          write(p.challenged ? '' : '長按就能當場拆穿', x, DESK.y - 23, { size: 13 })
+        if (s.solo && id) {
+          write('想通就搶答', x, DESK.y + 14, { size: 13, color: TEAM[1] })
+          write('答錯少一回合', x, DESK.y - 10, { size: 13 })
           return
         }
-        const i = p.at.i
-        if (c.cleared.includes(i)) { write(`${i + 1} 號是清白的`, x, DESK.y, o); return }
-        write(`如果兇手是 ${i + 1} 號`, x, DESK.y + 24, o)
-        if (s.grade !== 'easy') {
-          write(aided(s) ? '✗ 的證詞就是假話' : '哪幾句會變成假話？', x, DESK.y + 1, { size: 13 })
-          write(c.counted ? '句數和測謊對得上嗎' : '', x, DESK.y - 22, { size: 13 })
+        const card = CARD_OF[p.hand[p.card]]
+        if (p.armed) {
+          write('選一句證詞查證', x, DESK.y + 14, { size: 14, color: gold })
+          write('選其他地方就收回', x, DESK.y - 10, { size: 12 })
           return
         }
-        c.clues.forEach((side, q) => {
-          const n = side.filter((k) => !fits(c.list, k, i)).length
-          const bad = c.counted && n !== side.filter((k) => k.lie).length
-          write(`${SIDE[q]}有 ${n} 句假話${bad ? ' ✗' : c.counted ? ' ✓' : ''}`, x, DESK.y + 1 - q * 23, { size: 13, color: bad ? '#ff9a9a' : c.counted ? '#b8f0a0' : '#fff4e0' })
-        })
+        write(card ? `技能牌：${card.name}` : '技能牌用完了', x, DESK.y + 14, { size: 13, color: TEAM[id] })
+        if (card) write(card.text, x, DESK.y - 10, { size: 12 })
       })
-      const x = s.solo ? 100 : 0
-      if (c.counted) {
-        write(`測謊：紅方 ${c.clues[0].filter((k) => k.lie).length} 句假・藍方 ${c.clues[1].filter((k) => k.lie).length} 句假`, x, DESK.y + 24, { size: s.solo ? 14 : 11, color: '#ffe27a' })
-        c.facts.forEach((f, k) => { if (k < 2) write(`鑑識：${sayText(f)}`, x, DESK.y - (s.solo ? 1 : 1) - k * 23, { size: s.solo || c.facts.length < 2 ? 14 : 13, color: '#a8f0ff' }) })
-        if (!c.facts.length) write('線索已經齊全', x, DESK.y - 8, { size: 14, color: '#a8f0ff' })
-      } else {
-        write(`第 ${s.round + 1} / ${RULES.rounds} 回合`, x, DESK.y + 24, { size: 14, color: '#ffe27a' })
-        const say = s.solo ? ['現在就指認：電腦扣 3', '等測謊後指認：電腦扣 2'] : ['現在破案扣 3', '測謊後扣 2']
-        say.forEach((w, k) => write(w, x, DESK.y - k * 23, { size: 13 }))
-      }
     }
-    if (s.mode === 'reveal') write('公開證詞！裡面可能有假話', 0, DESK.y, { size: 17, color: '#ffe27a' })
-    if (s.mode === 'deal') write(`第 ${s.n} 案：兇手就在這 12 人之中`, 0, DESK.y, { size: 17, color: '#ffe27a' })
-    if (s.mode === 'poly') write('測謊機正在分析所有證詞…', 0, DESK.y, { size: 17, color: '#ffe27a' })
+    if (s.mode === 'buzz') write(s.turn.kind === 'dare' ? `${SIDE[s.turn.by]}被激將，馬上作答！` : `${SIDE[s.turn.by]}搶到作答權！`, 0, DESK.y, { size: 18, color: TEAM[s.turn.by] })
+    if (answering(s)) {
+      write(`${SIDE[s.turn.by]}作答`, 0, DESK.y + 18, { size: 18, color: TEAM[s.turn.by] })
+      write(s.players[s.turn.by].exposed ? '這案拆穿過了，只能指出兇手' : '指出兇手，或指出一句假話', 0, DESK.y - 11, { size: 14 })
+    }
+    if (s.act?.done && (s.mode === 'accuse' || s.mode === 'expose')) write(s.act.right ? '答對了！' : `答錯！${SIDE[s.act.by]}下一回合不能搶答`, 0, DESK.y, { size: 17, color: s.act.right ? '#a8f0a0' : TEAM[s.act.by] })
+    if (s.mode === 'miss') write('來不及作答，少一回合搶答', 0, DESK.y, { size: 17, color: TEAM[s.turn.by] })
+    if (s.mode === 'reveal') write(`新證詞！${CLUES} 句裡總共有 ${c.lies} 句假話`, 0, DESK.y, { size: 17, color: gold })
+    if (s.mode === 'deal') { write(`第 ${s.n} 案：兇手就在這 12 人之中`, 0, DESK.y + 14, { size: 17, color: gold }); write(`證人會說 ${CLUES} 句話，其中 ${c.lies} 句是假話`, 0, DESK.y - 14, { size: 14 }) }
+    if (s.mode === 'check') write(s.act.done ? '' : `測謊機正在查證第 ${s.act.i + 1} 句…`, 0, DESK.y, { size: 17, color: gold })
     if (s.mode === 'solved' || s.mode === 'cold') {
-      write(s.mode === 'cold' ? `時間到！兇手是 ${c.culprit + 1} 號，沒有人破案` : `${SIDE[s.act.by]}破案！兇手是 ${c.culprit + 1} 號`, 0, DESK.y + 16, { size: 18, color: '#ffe27a' })
-      write('兩側蓋上「假」的，就是被動過手腳的證詞', 0, DESK.y - 14, { size: 13 })
+      write(s.mode === 'cold' ? `時間到！兇手是 ${c.culprit + 1} 號，沒有人破案` : `${SIDE[s.act.by]}破案！兇手是 ${c.culprit + 1} 號`, 0, DESK.y + 16, { size: 18, color: gold })
+      write(`蓋上「假」的就是證人說的假話`, 0, DESK.y - 14, { size: 13 })
     }
     for (let k = deskAt; k < desk.length; k += 1) desk[k].hide()
 
-    const step = picking ? 'pick' : thinking(s) ? 'think' : ''
     let used = 0
     const row = (list, mid) => {
       const wide = list.map(([k, t]) => [k ? Math.max(18, k.length * (k === '空白' ? 13 : 9) + 8) : 0, t.length * 13 + 4])
       let x = mid - wide.reduce((n, [a, b]) => n + a + b + 12, -12) / 2
       list.forEach(([k, t], i) => {
-        const c = caps[used++]
+        const cap = caps[used++]
         const [a, b] = wide[i]
-        c.box.show(!!k)
-        if (k) { c.box.at(x + a / 2, -200).u.s.value.set(a, 17); c.key.set(k, x + a / 2, k === '.' || k === ',' ? -196 : -199, { size: k === '.' || k === ',' ? 22 : 13, color: INK, ink: null }) } else c.key.hide()
-        c.text.set(t, x + a + 3, -200, { size: 13, align: -1 })
+        cap.box.show(!!k)
+        if (k) { cap.box.at(x + a / 2, -200).u.s.value.set(a, 17); cap.key.set(k, x + a / 2, k === '.' || k === ',' ? -196 : -199, { size: k === '.' || k === ',' ? 22 : 13, color: INK, ink: null }) } else cap.key.hide()
+        cap.text.set(t, x + a + 3, -200, { size: 13, align: -1 })
         x += a + b + 12
       })
     }
     touchHint.hide()
-    if (step) {
-      if (isTouch) touchHint.set(picking ? '點選問題，再決定說真話或假話' : '點嫌疑人比對證詞，長按「指認」出手', 0, -201)
-      else if (s.solo) row(SOLO[step], 0)
-      else HELP.forEach((h, id) => row(h[step], id ? 116 : -116))
-    }
+    const mine = answering(s) ? s.turn.by : -1
+    if (isTouch) {
+      if (thinking(s)) touchHint.set('點嫌疑人或證詞移動游標，想通了就按「搶答」', 0, -201)
+      else if (mine === 0) touchHint.set('點選兇手或假話，再按「確定」', 0, -201)
+    } else if (s.solo) { if (thinking(s) || mine === 0) row(SOLO[thinking(s) ? 'think' : 'answer'], 0) } else HELP.forEach((h, id) => { if (thinking(s) || mine === id) row(h[thinking(s) ? 'think' : 'answer'], id ? 118 : -118) })
     for (let k = used; k < caps.length; k += 1) { caps[k].box.show(false); caps[k].key.hide(); caps[k].text.hide() }
   }
 
   // 偵探頭上的狀態
   function stateOf(s, p) {
-    if (s.mode === 'pick') return p.sealed ? '封好了，還能改' : '選擇證詞中'
-    if (!thinking(s)) return ''
-    if (p.lock > 0) return `${Math.ceil(p.lock)} 秒後才能指認`
-    if (p.ready) return '推理好了'
-    return p.challenged ? '' : '可拆穿 1 次'
+    if (s.mode === 'solved' || s.mode === 'cold') return ''
+    if (p.lock) return p.lock > 1 ? '下回合不能搶答' : '這回合不能搶答'
+    if (answering(s) && s.turn.by === p.id) return `作答中 ${Math.ceil(s.left)}`
+    return ''
   }
 
   function drawCursors(s) {
-    s.players.forEach((p, id) => states[id].set(stateOf(s, p), HERO.x * (id ? 1 : -1), -58, { size: 12, color: p.lock > 0 ? '#ff9a9a' : p.ready || p.sealed ? '#ffe27a' : '#d8c8f0' }))
+    s.players.forEach((p, id) => states[id].set(stateOf(s, p), HERO.x * (id ? 1 : -1), -45, { size: 12, color: p.lock ? '#ff9a9a' : '#ffe27a' }))
     s.players.forEach((p, id) => {
-      const on = thinking(s)
+      const on = live(s)
+      const mine = answering(s) && s.turn.by === id
       const q = cursors[id]
       q.show(on)
       if (!on) return
       const at = p.at
-      const [x, y] = at.zone === 's' ? cellPos(at.i) : slipPos(1 - id, at.k)
+      const [x, y] = at.zone === 's' ? cellPos(at.i) : slipPos(at.i)
       const w = at.zone === 's' ? CELL.w : SLIP.w
       const h = at.zone === 's' ? CELL.h : SLIP.h
       const o = q.o ??= { x, y, w, h }
       // 游標滑過去，而不是瞬間跳過去
       for (const [k, v] of [['x', x], ['y', y], ['w', w], ['h', h]]) o[k] += (v - o[k]) * 0.34
-      const shake = p.hold > 0.05 ? Math.round(Math.sin(clock * 50) * p.hold * 2) : 0
-      q.at(o.x + shake, o.y)
+      q.at(o.x, o.y)
       q.u.s.value.set(o.w + 14, o.h + 14)
       q.u.box.value.set(Math.round(o.w), Math.round(o.h))
       q.u.off.value = id ? 4 : 0
-      q.u.hold.value = p.hold
-      if (p.hold > 0.05) {
-        stage.light(px(x), px(y), TEAM[id], 3, p.hold * 0.8)
-        if (Math.random() < 0.6) fx.gather(px(x), px(y), TEAM_RAMP[id], 2.2, 1)
+      // 作答時外框就是倒數
+      q.u.hold.value = mine ? s.left / RULES[s.turn.kind] : 0
+      if (mine) {
+        stage.light(px(x), px(y), TEAM[id], 3, 0.6 + Math.sin(clock * 9) * 0.2)
+        if (Math.random() < 0.3) fx.gather(px(x), px(y), TEAM_RAMP[id], 2.2, 1)
       }
     })
   }
 
-  // 指認、拆穿與測謊的大場面
+  // 搶答、指認、拆穿與查證的大場面
   function drawActs(s, dt) {
     const m = s.mode
     let a = 0
@@ -553,7 +587,7 @@ export function createScene(THREE, canvas, { calm, sim }) {
       if (s.act.done && T > 1.5) once(`x${s.n}.${s.act.i}`, () => {})
       for (let k = 0; k < 4; k += 1) if (T < 0.05) done.delete(`drum${s.n}.${s.act.i}.${k}`)
     } else if (m === 'expose') {
-      ;[tx, ty] = slipPos(1 - s.act.by, s.act.k)
+      ;[tx, ty] = slipPos(s.act.i)
       a = 0.74 * ease(T / 0.2) * (s.act.done ? Math.max(0, 1 - (T - 1.1) * 1.8) : 1)
       r = 74
       const u = Math.min(1, T / 1.05)
@@ -564,34 +598,36 @@ export function createScene(THREE, canvas, { calm, sim }) {
       lens.show(T < 1.2).at(px(lx), px(ly))
       lens.u.rot.value = Math.sin(T * 7) * 0.16 * (s.act.by ? -1 : 1)
       if (T < 1.1) { stage.light(px(lx), px(ly + 18), '#bff2ff', 2.6, 0.9); if (Math.random() < 0.5) fx.dot({ x: px(lx + fx.R(-20, 20)), y: px(ly + 18 + fx.R(-20, 20)), life: 0.25, size: 2, vy: 1, ramp: 'ice' }) }
-    } else if (m === 'poly') {
-      a = 0.82 * ease(T / 0.3) * Math.min(1, (4.4 - T) * 3)
-      const x = 0
-      const y = 46 - Math.round((1 - back(T / 0.45)) * 260) + (T > 0.5 && T < 1.9 ? Math.round(Math.sin(clock * 55) * 1.5) : 0) - Math.round(ease((T - 4) / 0.4) * 300)
-      machine.at(px(x), px(y))
-      c2.forEach((_, id) => {
-        const n = s.case.clues[id].filter((k) => k.lie).length
-        const stop = 1.5 + id * 0.55
-        const to = -0.9 + n * 0.45
-        needles[id].u.ang.value = T < stop ? Math.sin(clock * (17 + id * 5)) * 0.9 : to + Math.exp(-(T - stop) * 7) * Math.sin((T - stop) * 34) * 0.5
-        needles[id].at(x + (id ? 30 : -30), y - 21)
-        if (T > stop) {
-          once(`poly${s.n}.${id}`, () => { burst(id ? 120 : -120, 0, TEAM_RAMP[id], 0.9); stage.shake(0.45); fx.glow(px(id ? 44 : -44), px(y + 40), 1.5, TEAM_RAMP[id], { life: 0.6 }) })
-          big[id].set(`${SIDE[id]} ${n} 句假話`, (id ? 1 : -1) * 112, -44, { size: T < stop + 0.08 ? 34 : 26, color: TEAM[id] })
-        }
+    } else if (m === 'buzz') {
+      ;[tx, ty] = [heroes[s.turn.by].x, HERO.y + 6]
+      a = 0.62 * ease(T / 0.12) * Math.min(1, (SHOW.buzz - T) * 5)
+      r = 62
+    } else if (m === 'check') {
+      const { i, done: told } = s.act
+      const { lie } = s.case.clues[i]
+      const V = T - 0.75
+      a = 0.7 * ease(V / 0.3) * Math.min(1, (SHOW.check - T) * 3)
+      ;[tx, ty] = slipPos(i)
+      r = 74
+      const y = 46 - Math.round((1 - back(V / 0.4)) * -260) + (V > 0.4 && !told ? Math.round(Math.sin(clock * 55) * 1.5) : 0) + Math.round(ease((T - 3.25) / 0.35) * 300)
+      machine.at(0, px(y))
+      needles.forEach((n, k) => {
+        n.at(k ? 30 : -30, y - 21)
+        n.u.ang.value = told ? (lie ? 0.9 : -0.9) + Math.exp(-(T - 2.3) * 7) * Math.sin((T - 2.3) * 34) * 0.5 : Math.sin(clock * (17 + k * 5)) * 0.9
       })
-      slab.show(true).at(0, -56)
-      slab.u.s.value.set(Math.round(440 * ease((T - 1.35) / 0.2)) || 1, 76)
-      slab.u.a.value = Math.min(1, (4.4 - T) * 4)
-      if (T > 2.7) {
-        const f = s.case.facts
-        big[2].set(f.length ? `鑑識：兇手${f.map(sayText).slice(0, 2).join('、')}` : '線索已經齊全，找出唯一的兇手！', 0, -76, { size: 17, color: '#a8f0ff' })
+      if (V > 0.4 && !told && Math.random() < 0.5) fx.dot({ x: px(fx.R(-60, 60)), y: px(y + 30), vy: fx.R(1, 4), vx: fx.R(-2, 2), life: 0.3, size: 2, ramp: 'ice' })
+      if (told) {
+        slab.show(true).at(0, -50)
+        slab.u.s.value.set(Math.round(330 * ease((T - 2.3) / 0.15)) || 1, 54)
+        slab.u.a.value = Math.min(1, (SHOW.check - T) * 4)
+        big[0].set(`第 ${i + 1} 句是${lie ? '假話' : '真話'}！`, 0, -50, { size: T < 2.38 ? 34 : 27, color: lie ? '#ff8a8a' : '#a8f0a0' })
       }
-    } else if (m === 'pick' || m === 'think' || m === 'final') {
+    } else if (m === 'think') {
       if (T < 0.05) for (const k of [...done]) if (k.startsWith('drum')) done.delete(k)
     }
-    machine.show(m === 'poly')
-    needles.forEach((n) => n.show(m === 'poly'))
+    const up = m === 'check' && T > 0.75
+    machine.show(up)
+    needles.forEach((n) => n.show(up))
     veil.show(a > 0.01)
     veil.u.a.value = a
     veil.u.r.value = r
@@ -602,8 +638,6 @@ export function createScene(THREE, canvas, { calm, sim }) {
       if (Math.random() < dt * 24) fx.dot({ x: px(x + fx.R(-34, 34)), y: px(y - 50), vy: fx.R(1, 3), life: 0.8, size: 2, ramp: 'gold' })
     }
   }
-  const c2 = [0, 1]
-
   const unbind = bindPointer(canvas, stage)
   let aspect = 16 / 9
   const viewH = () => Math.max(VIEW, WIDE / aspect)
@@ -618,14 +652,14 @@ export function createScene(THREE, canvas, { calm, sim }) {
     resize(w, h, ratio) { aspect = w / h; stage.resize(w, h, ratio); stage.cam.view = viewH() },
     frame(s, dt, alpha, real) {
       clock += dt
-      pointer.picking = s.mode === 'pick'
+      pointer.cards = s.players[0].hand.length
       drawPeople(s, dt)
       drawSlips(s, dt)
+      drawCards(s, dt)
       drawDesk(s)
       drawCursors(s)
       drawActs(s, dt)
-      const busy = s.mode === 'pick' || thinking(s)
-      heroes.forEach((h) => h.draw(dt, busy, 1))
+      heroes.forEach((h, id) => h.draw(dt, live(s), s.players[id].lock ? 0.6 : 1))
       weather(dt)
       // 鏡頭微微跟著呼吸，畫面不會死板
       look = calm ? look : { x: Math.sin(clock * 0.31) * 0.05, y: Math.sin(clock * 0.43) * 0.03 }
