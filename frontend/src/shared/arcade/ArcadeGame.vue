@@ -10,7 +10,7 @@
     </header>
 
     <section ref="stageRef" class="stage" :class="{ sides: game.plates === 'sides' }">
-      <canvas :key="canvasKey" ref="canvasRef" :aria-label="`${game.title}對戰畫面`" />
+      <div ref="hostRef" class="host" />
 
       <template v-if="screen !== 'intro' && !error">
         <div v-show="screen !== 'result' && hud.clock !== ''" class="clock" :class="{ hurry: hud.hurry }">{{ hud.clock }}</div>
@@ -161,7 +161,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
 import { finishMatch, openMatch } from '@/data/tournament'
-import { gpu, loadThree } from '@/shared/arcade3d/three'
+import { loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
 import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
@@ -169,6 +169,7 @@ import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
 import { warmStage } from '@/shared/pixel/stage'
+import { dropCanvas, releaseCanvas, screenStats, takeCanvas } from '@/shared/gl/screen'
 import WinnerBurst from './WinnerBurst.vue'
 import TouchPad from '@/shared/touch/TouchPad.vue'
 import { createPad } from '@/shared/touch/pad'
@@ -197,14 +198,13 @@ const standing = ref(null)
 const store = createRecordsStoreApi(`${game.id}.json`)
 const rootRef = ref(null)
 const stageRef = ref(null)
-const canvasRef = ref(null)
+const hostRef = ref(null)
 const resumeRef = ref(null)
 const againRef = ref(null)
 const screen = ref('intro') // intro | playing | paused | result
 const ready = ref(false)
 const error = ref(blocked ? { title: '這款還不能用手機玩', text: '手機版會一批一批開放，這款請先用電腦玩。' } : null)
 const booting = ref(false)
-const canvasKey = ref(0)
 const vsBot = ref(false)
 const names = computed(() => match?.names ?? [isTouch && vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
@@ -227,6 +227,7 @@ const shown = reactive([0, 1].map((i) => ({ text: hud.plates[i].value, jolt: '' 
 const roll = [0, 1].map((i) => ({ v: hud.plates[i].value, to: hud.plates[i].value, t: 0 }))
 let bots = demoBots()
 let view = null
+let canvas = null // 全站共用的 WebGL 畫布，離開時歸還
 let input = null
 let loop = null
 let observer = null
@@ -537,36 +538,46 @@ let slowTimer = 0
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const reload = () => location.reload()
 
-function dropView() {
+function dropView(failed = false) {
   ready.value = false
   loop?.stop()
   try { view?.dispose() } catch (err) { console.warn('畫面清除失敗', err) }
   view = null
+  input?.dispose()
+  input = null
+  // 失敗或中斷過的畫布整張丟掉；正常離開就清空後留給下一款
+  if (failed) dropCanvas(true)
+  else releaseCanvas()
+  canvas?.remove()
+  canvas = null
 }
 
 // 建立一次畫面；中途顯示卡中斷也算失敗
-async function build(canvas) {
+async function build() {
+  const mine = canvas = game.three === false ? document.createElement('canvas') : takeCanvas()
+  mine.setAttribute('aria-label', `${game.title}對戰畫面`)
+  hostRef.value.prepend(mine)
   let reported = ''
   let onLost
+  const here = () => alive && mine === canvas
   const lost = new Promise((_, bad) => { onLost = () => bad(new Error(LOST)) })
-  canvas.addEventListener('webglcontextcreationerror', (e) => { reported = e.statusMessage })
-  canvas.addEventListener('webglcontextlost', () => {
-    if (!alive || canvas !== canvasRef.value) return
+  mine.addEventListener('webglcontextcreationerror', (e) => { reported = e.statusMessage })
+  mine.addEventListener('webglcontextlost', () => {
+    if (!here()) return
     onLost()
     if (ready.value) recover()
   })
-  const here = () => alive && canvas === canvasRef.value
   const work = async () => {
     // three: false 代表這款遊戲用 Canvas 2D 自己畫，不載入 Three.js
     const THREE = game.three === false ? null : await loadThree()
     if (!here()) return
-    const made = game.createView(THREE, canvas, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
+    const made = game.createView(THREE, mine, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
     view = made
     // 有圖檔的畫面等載入完再開放開始
     await made.ready
     if (!here()) return
     // 先編好所有特效的著色器，第一次出招與中招才不會卡住
-    await (made.warm ? made.warm() : warmStage(canvas))
+    await (made.warm ? made.warm() : warmStage(mine))
   }
   try {
     await Promise.race([work(), lost])
@@ -583,24 +594,20 @@ async function boot(slow = 0) {
   booting.value = true
   for (let n = 0; ; n += 1) {
     try {
-      await build(canvasRef.value)
+      await build()
       if (!live()) return
       break
     } catch (err) {
       if (!live()) return
       console.error(err)
-      dropView()
-      gpu.power = 'default'
+      dropView(true)
       if (slow || n >= QUICK_WAITS.length) {
         error.value = explain(err, err.reported)
         booting.value = false
         if (slow < SLOW_TRIES && error.value.kind !== 'code') slowTimer = setTimeout(() => boot(slow + 1), SLOW_WAIT)
-        await freshCanvas()
         return
       }
       await wait(QUICK_WAITS[n])
-      if (!live()) return
-      await freshCanvas()
       if (!live()) return
     }
   }
@@ -609,23 +616,15 @@ async function boot(slow = 0) {
   begin()
 }
 
-// 失敗過的畫布不能再用，換一張新的
-function freshCanvas() {
-  // 畫面建立到一半就出錯時，沒有 view 可以清除，要自己放掉
-  if (game.three !== false) canvasRef.value.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
-  canvasKey.value += 1
-  return nextTick()
-}
-
 // 開啟後顯示卡才中斷：先暫停，換一張畫布重建畫面，比賽進度不變
-async function recover() {
+function recover() {
   pause()
-  dropView()
-  await freshCanvas()
-  if (alive) boot()
+  dropView(true)
+  boot()
 }
 
 function begin() {
+  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad, solo: () => vsBot.value })
   if (loop) {
     view.reset?.(sim)
     fit()
@@ -636,7 +635,6 @@ function begin() {
   observer = new ResizeObserver(fit)
   observer.observe(stageRef.value)
   fit()
-  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad, solo: () => vsBot.value })
   if (isTouch) {
     portrait.addEventListener('change', onTurn)
     stageRef.value.addEventListener('touchstart', onTouch, { passive: false })
@@ -646,7 +644,7 @@ function begin() {
   ready.value = true
   if (import.meta.env.DEV) {
     window.__arcade = {
-      get sim() { return sim }, get view() { return view }, loop, start, game,
+      get sim() { return sim }, get view() { return view }, loop, start, game, screenStats,
       setBots: (b) => { bots = b },
       tick(n) { for (let i = 0; i < n; i += 1) step(); frame(n / 120, 1, n / 120) }
     }
@@ -657,11 +655,9 @@ onBeforeUnmount(() => {
   alive = false
   clearTimeout(slowTimer)
   timers.forEach(clearTimeout)
-  loop?.stop()
-  input?.dispose()
   observer?.disconnect()
   audio.dispose()
-  view?.dispose()
+  dropView()
   document.removeEventListener('fullscreenchange', onFull)
   window.removeEventListener('keydown', onKey)
   portrait.removeEventListener('change', onTurn)
@@ -697,7 +693,8 @@ onBeforeUnmount(() => {
   position: relative; overflow: hidden; max-width: min(1500px, calc((100vh - 84px) * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; max-height: calc(100vh - 84px); width: 100%;
   border: 4px solid var(--ink); border-radius: 18px; background: var(--page, #6b4f9c); container-type: size;
 }
-canvas { display: block; width: 100%; height: 100%; }
+.host { display: contents; }
+.host :deep(canvas) { display: block; width: 100%; height: 100%; }
 
 /* HUD 用墨線貼紙風格，尺寸跟著舞台縮放 */
 .clock, .pct, .callout, .combo, .plate-name { -webkit-text-stroke: var(--w, 0.9cqh) var(--ink); paint-order: stroke fill; font-weight: 900; line-height: 1; }
@@ -865,7 +862,7 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 /* 手機版：舞台佔滿整個螢幕，選單改成大按鈕 */
 .brawl.phone { --safe-left: env(safe-area-inset-left, 0px); position: fixed; inset: 0; min-height: 0; padding: 0; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .phone .stage, .pixel.phone .stage { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: 0; box-shadow: none; }
-.phone.live, .phone.live :is(.stage, canvas) { touch-action: none; }
+.phone.live, .phone.live .stage, .phone.live .stage :deep(canvas) { touch-action: none; }
 .pixel.phone .plate-1 { left: calc(8px + env(safe-area-inset-left)); }
 .pixel.phone .plate-2 { right: calc(8px + env(safe-area-inset-right)); }
 .pixel.phone .plate { width: min(58cqh, 36cqw); }
