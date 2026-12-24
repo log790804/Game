@@ -68,8 +68,9 @@ const game = {
   result: (sim) => {
     const [a, b] = sim.players
     const row = (label, key) => ({ label, a: a.stats[key], b: b.stats[key] })
-    const fast = (p) => (p.stats.fast ? `${p.stats.fast} 秒` : '沒有')
-    return { scores: [a.wins, b.wins], rows: [{ label: '拿下圖片', a: a.wins, b: b.wins }, row('找到', 'finds'), row('點錯', 'misses'), { label: '最快一處', a: fast(a), b: fast(b) }, row('丟出干擾', 'casts'), row('上當', 'fooled')] }
+    // 結算表把數字大的標亮，所以每一列都用「越大越好」的項目
+    const sure = (p) => Math.round((p.stats.finds / Math.max(1, p.stats.finds + p.stats.misses)) * 100)
+    return { scores: [a.wins, b.wins], rows: [{ label: '拿下圖片', a: a.wins, b: b.wins }, row('找到', 'finds'), { label: '準確率 %', a: sure(a), b: sure(b) }, row('丟出干擾', 'casts'), { label: '騙到對手', a: b.stats.fooled, b: a.stats.fooled }] }
   },
   onEvent(e, { say, sfx: s, audio, combo, cutin, slowMo, rumble, names, sim }) {
     const { tone, hiss } = audio
