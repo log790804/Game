@@ -236,7 +236,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         }
         const aim = drawAim(p, i, sim)
         // 剛開始玩的人：頭上提示按哪顆鍵、什麼時候放手
-        const mine = !(play.solo && i)
+        const mine = !i || !(play.solo || isTouch) // 手機只有單人，電腦不用提示
         if (nag && sim.phase === 'play' && mine && p.stats.made < 2) {
           const key = isTouch ? '投籃' : keyFor(i, ['F', '「.」鍵'], '空白鍵')
           if (aim?.good) say('放開！', sim.hoops[i].x, 5.7, 22, '#3fe07a', still)
