@@ -99,6 +99,16 @@ function touching(b, x, y, dist) {
   }
   return false
 }
+// 掉落中的泡泡只在自己的場地內彈跳，不穿出石框（只影響畫面）
+export function bounceInside(id, g) {
+  const cx = centerOf(id)
+  const reach = (RULES.cols * D) / 2 - R
+  const off = g.x - cx
+  if (Math.abs(off) <= reach) return false
+  g.x = cx + Math.sign(off) * reach
+  g.vx = -Math.sign(off) * Math.abs(g.vx) * 0.7
+  return true
+}
 // 前進一步。回傳 'stick'、'orb'、'bounce' 或 ''
 function advance(b, s, orb) {
   s.x += s.vx * DT
@@ -359,7 +369,7 @@ export function createSim({ seed = 1 } = {}) {
     o.vy = -o.vy * 1.08
     b.stats.orbs += 1
     gain(sim, b, 8)
-    emit('orbHit', { id: b.id, x: o.x, y: o.y, lane: o.lane })
+    emit('orbHit', { id: b.id, x: o.x, y: o.y, lane: o.lane, color: s.color, fire: s.fire, from: { x: s.x, y: s.y } })
     if (Math.abs(o.lane) >= RULES.orbSteps) burstOrb()
   }
   function burstOrb() {

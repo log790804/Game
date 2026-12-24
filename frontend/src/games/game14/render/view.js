@@ -4,7 +4,7 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createSway } from '@/shared/pixel/swing'
 import { assetUrl } from '@/utils/assetUrl'
-import { cellX, cellY, D, eachCell, floating, preview, RAINBOW, RULES, settle, STONE, trace } from '../sim'
+import { bounceInside, cellX, cellY, D, eachCell, floating, preview, RAINBOW, RULES, settle, STONE, trace } from '../sim'
 import { COLORS, createAtlas, STONE_RAMP } from './art'
 import ember from './d1.json'
 import frost from './d2.json'
@@ -172,7 +172,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           fx.glow(s.cx, 0.8, 3, TEAM[e.id], { life: 0.4, light: 1 })
           stage.shake(0.4)
           break
-        case 'save': s.cheer = 1.2; fx.ring(s.cx, 4, 3.2, 'gold', { life: 0.5, thick: 6 }); fx.sparks(s.cx, 4, 40, 'gold', { speed: 11, life: 0.7 }); fx.text('逆轉！', s.cx, 4, { size: 30, life: 1.2 }); break
+        case 'save': s.cheer = 1.2; fx.ring(s.cx, 4, 3.2, 'gold', { life: 0.5, thick: 6 }); fx.sparks(s.cx, 4, 40, 'gold', { speed: 11, life: 0.7 }); fx.text('逆轉', s.cx, 4, { size: 30, life: 1.2 }); break
         case 'swap': s.hop.push(1.8); fx.ring(s.cx, RULES.muzzleY, 0.5, 'white', { life: 0.18, thick: 3 }); break
         case 'bounce': fx.sparks(e.x, e.y, 5, 'white', { speed: 5, life: 0.2 }); break
         case 'stick':
@@ -190,7 +190,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           break
         }
         case 'drop':
-          for (const c of e.cells) ghosts.push({ ...c, kind: 'drop', delay: 0.08, vx: R(-1.6, 1.6), vy: R(1.5, 3.4), spr: loose.get(nameOf(c.color)) })
+          for (const c of e.cells) ghosts.push({ ...c, side: e.id, kind: 'drop', delay: 0.08, vx: R(-1.6, 1.6), vy: R(1.5, 3.4), spr: loose.get(nameOf(c.color)) })
           if (e.cells.length >= 4) { stage.shake(0.2); s.jump = 1; fx.text(`+${e.cells.length}`, s.cx, 3.4, { size: 24, life: 1 }) }
           break
         case 'item': {
@@ -219,11 +219,15 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         case 'fireEnd': fx.star(e.x, e.y, 1.8, 'fire', { n: 16, life: 0.35 }); fx.ring(e.x, e.y, 2.6, 'fire', { life: 0.45, thick: 6 }); fx.glow(e.x, e.y, 4, 'fire', { life: 0.5, light: 1.2 }); stage.shake(0.5); stage.split(1.4); break
         case 'allClear': fx.ring(e.x, e.y, 4, 'gold', { life: 0.7, thick: 8 }); fx.sparks(e.x, e.y, 70, 'gold', { speed: 14, life: 0.9 }); fx.glow(e.x, e.y, 5, 'gold', { life: 0.7 }); s.cheer = 2; break
         case 'orb': fx.ring(e.x, e.y, 1.6, 'violet', { life: 0.5 }); fx.star(e.x, e.y, 1.2, 'violet'); break
-        case 'orbHit': fx.star(e.x, e.y, 1.1, TEAM[e.id]); fx.ring(e.x, e.y, 1.3, TEAM[e.id]); fx.sparks(e.x, e.y, 18, TEAM[e.id], { angle: e.id ? Math.PI : 0, spread: 0.7, speed: 12 }); fx.glow(e.x, e.y, 2.4, TEAM[e.id]); stage.shake(0.25); orb.flash('#ffffff', 1); break
+        case 'orbHit':
+          // 泡泡從石框的缺口衝出去撞球，在球上碎開，看得出去了哪裡
+          if (!e.fire) ghosts.push({ kind: 'strike', t: 0, x0: e.from.x, y0: e.from.y, x: e.x, y: e.y, color: e.color, delay: 0, spr: loose.get(nameOf(e.color)) })
+          fx.text('命中', e.x, e.y + 0.7, { size: 20, life: 0.8 })
+          fx.star(e.x, e.y, 1.1, TEAM[e.id]); fx.ring(e.x, e.y, 1.3, TEAM[e.id]); fx.sparks(e.x, e.y, 18, TEAM[e.id], { angle: e.id ? Math.PI : 0, spread: 0.7, speed: 12 }); fx.glow(e.x, e.y, 2.4, TEAM[e.id]); stage.shake(0.25); orb.flash('#ffffff', 1); break
         case 'orbTick': fx.text(String(e.n), 0, sim.orb ? sim.orb.y + 0.7 : 5, { size: 24, top: '#ffffff', bottom: '#ff7ac0' }); break
         case 'orbBurst': fx.star(e.x, e.y, 2.4, 'fire', { n: 16, life: 0.4 }); fx.ring(e.x, e.y, 3, 'violet', { life: 0.5, thick: 7 }); fx.glow(e.x, e.y, 4, 'fire', { life: 0.5, light: 1.3 }); fx.sparks(e.x, e.y, 40, 'fire', { speed: 14 }); stage.shake(0.6); stage.split(1.6); break
         case 'danger': stage.shake(0.3); s.hurt = 1; break
-        case 'collapse': for (const c of e.cells) ghosts.push({ ...c, kind: 'drop', delay: R(0, 0.5), vx: R(-3, 3), vy: R(1, 5), spr: loose.get(nameOf(c.color)) }); s.hurt = 3; break
+        case 'collapse': for (const c of e.cells) ghosts.push({ ...c, side: e.id, kind: 'drop', delay: R(0, 0.5), vx: R(-3, 3), vy: R(1, 5), spr: loose.get(nameOf(c.color)) }); s.hurt = 3; break
         case 'roundEnd': if (e.winner >= 0) { sides[e.winner].cheer = 3; for (let i = 0; i < 5; i += 1) fx.ring(sides[e.winner].cx, 5, 3, TEAM[e.winner], { delay: i * 0.15, life: 0.6 }) } stage.shake(0.8); stage.flash(0.4); break
         case 'roundStart': reset(); break
         default:
@@ -302,6 +306,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const limit = inked ? 1.6 : Infinity
         let walked = -((clock * 1.6) % 0.36) + 0.8
         let n = 0
+        // 瞄到搗蛋球時，輔助線穿過石框接到球上，球也跟著亮
+        if (path?.orb && !inked) {
+          path.points.push([sim.orb.x, sim.orb.y])
+          orb.flash('#ffffff', 0.2 + beat * 0.3)
+        }
         if (path) {
           for (let i = 1; i < path.points.length; i += 1) {
             const [x0, y0] = path.points[i - 1]
@@ -391,8 +400,17 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           g.spr.at(g.x, g.y).u.scale.value.set(k, k)
           if (g.delay > 0) return true
           burst(g.x, g.y, g.color)
+        } else if (g.kind === 'strike') {
+          g.t += dt / 0.1
+          const u = Math.min(1, g.t)
+          const x = g.x0 + (g.x - g.x0) * u
+          const y = g.y0 + (g.y - g.y0) * u
+          g.spr.at(x, y)
+          fx.dot({ x, y, life: 0.2, size: 9, ramp: rampOf(g.color), glow: 0.5 })
+          if (g.t < 1) return true
+          burst(g.x, g.y, g.color, true)
         } else {
-          if (g.delay <= 0) { g.vy -= 26 * dt; g.x += g.vx * dt; g.y += g.vy * dt }
+          if (g.delay <= 0) { g.vy -= 26 * dt; g.x += g.vx * dt; g.y += g.vy * dt; bounceInside(g.side, g) }
           g.spr.at(g.x, g.y)
           if (g.y > 0.2) return true
           burst(g.x, 0.25, g.color, true)
