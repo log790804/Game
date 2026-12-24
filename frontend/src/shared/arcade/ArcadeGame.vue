@@ -86,17 +86,23 @@
           </section>
         </div>
         <div v-if="!isTouch && screen === 'intro' && $slots['pc-options']" class="options"><slot name="pc-options" /></div>
-        <div v-if="screen === 'paused'" class="actions">
-          <button ref="resumeRef" type="button" class="go" :disabled="!ready" @click="resume">{{ ready ? '繼續對戰' : '畫面恢復中' }}</button>
-          <button type="button" class="go second" :disabled="!ready" @click="start(vsBot)">重新開始</button>
-        </div>
-        <div v-else-if="isTouch" class="actions">
-          <button type="button" class="go" :disabled="!ready" @click="start(true)">{{ ready ? '單人對電腦' : '載入中' }}</button>
-          <button v-if="game.touch.duo" type="button" class="go second" :disabled="!ready" @click="start(false)">兩人一起玩</button>
-        </div>
-        <div v-else class="actions">
-          <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
-          <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
+        <div class="launch">
+          <div v-if="screen === 'paused'" class="actions">
+            <button ref="resumeRef" type="button" class="go" :disabled="!ready" @click="resume">{{ ready ? '繼續對戰' : '畫面恢復中' }}</button>
+            <button type="button" class="go second" :disabled="!ready" @click="start(vsBot)">重新開始</button>
+          </div>
+          <div v-else-if="isTouch" class="actions">
+            <button type="button" class="go" :disabled="!ready" @click="start(true)">{{ ready ? '單人對電腦' : '載入中' }}</button>
+            <button v-if="game.touch.duo" type="button" class="go second" :disabled="!ready" @click="start(false)">兩人一起玩</button>
+          </div>
+          <div v-else class="actions">
+            <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
+            <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
+          </div>
+          <div v-if="hasStrength && (screen === 'intro' || vsBot)" class="mode strength" role="group" aria-label="單人時的電腦強度">
+            <span>電腦強度</span>
+            <button v-for="[k, name] in STRENGTHS" :key="k" type="button" :aria-pressed="strength === k" @click="setStrength(k)">{{ name }}</button>
+          </div>
         </div>
         <p v-if="canInstallHint" class="install">想要全螢幕：在 Safari 按「分享」，選「加入主畫面」，再從主畫面開啟。</p>
         <div v-if="isTouch" class="extras">
@@ -186,7 +192,7 @@ import { createLoop } from './loop'
 import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
-import { soloBot } from './easy'
+import { loadStrength, saveStrength, soloBot, STRENGTHS } from './easy'
 import { adviceFor } from './advice'
 import { createLiveCoach } from './coach'
 import { play, soloBindings, soloHelp } from './solo'
@@ -264,6 +270,15 @@ const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
 const records = ref([])
 const streak = reactive([0, 0])
+// 電腦強度所有遊戲共用；有自己難度的遊戲（soloLapse）不顯示。暫停時換強度會立刻換一個電腦
+const hasStrength = !!game.createBot && !match && !game.soloLapse
+const strength = ref(loadStrength())
+const makeBot = () => soloBot(game, 1, streak[1], Math.random, strength.value)
+function setStrength(v) {
+  strength.value = v
+  saveStrength(v)
+  if (screen.value === 'paused' && vsBot.value) bots = [null, makeBot()]
+}
 const result = reactive({ winner: -1, title: '', rows: [], tip: '', advice: false })
 const burst = ref(false) // 分出勝負後的慶祝，直到離開結算畫面
 const callout = reactive({ text: '', kind: '', key: 0 })
@@ -398,7 +413,7 @@ function start(bot) {
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
   view?.reset?.(sim)
-  bots = [null, bot ? soloBot(game, 1, streak[1]) : null]
+  bots = [null, bot ? makeBot() : null]
   callout.text = ''
   cutin.name = ''
   combo.n = 0
@@ -938,6 +953,9 @@ onBeforeUnmount(() => {
 .mode button { min-height: 36px; padding: 4px 18px; border: 2px solid var(--ink); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .mode button + button { border-left: 0; }
 .mode button[aria-pressed='true'] { background: var(--gold); color: var(--ink); }
+.launch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 28px; }
+.strength { align-items: center; margin: 14px 0 0; }
+.strength span { margin-right: 10px; font-size: 15px; font-weight: 700; }
 .mode button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .keys-1 { background: #ffd7e3; }
 .keys-2 { background: #d3e8ff; }
@@ -1038,6 +1056,10 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .how b { color: var(--gold); }
 .options { margin-top: 10px; }
 .phone .actions { margin-top: 12px; align-items: center; }
+.phone .launch { gap: 0 14px; }
+.phone .strength { margin-top: 10px; }
+.phone .strength button { min-height: 40px; padding: 4px 11px; }
+.phone .strength span { margin-right: 6px; }
 .phone .go { min-height: 48px; padding: 10px 24px; }
 .phone .panel .install { margin: 10px 0 0; font-size: 13px; }
 .extras { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }

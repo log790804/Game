@@ -29,6 +29,20 @@ export const TUNE = {
 }
 const BASE = { level: 0.2, lapse: 0.3 }
 
+// 玩家可以自己調強。輕鬆就是上面的數值（預設）；其他兩段往 HARD 靠近 REACH 的比例。
+export const STRENGTHS = [['easy', '輕鬆'], ['normal', '普通'], ['hard', '挑戰']]
+const HARD = { level: 0.6, lapse: 0.04 }
+const REACH = { easy: 0, normal: 0.33, hard: 0.72 }
+const KEY = 'arcade.strength'
+export function loadStrength() {
+  let saved = null
+  try { saved = localStorage.getItem(KEY) } catch { /* 讀不到就用預設 */ }
+  return STRENGTHS.some(([k]) => k === saved) ? saved : 'easy'
+}
+export function saveStrength(v) {
+  try { localStorage.setItem(KEY, v) } catch { /* 存不下就只在這次有效 */ }
+}
+
 const blank = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === 'bot' ? v : typeof v === 'number' ? 0 : typeof v === 'boolean' ? false : Array.isArray(v) ? [] : undefined]))
 
 // 讓電腦每隔一陣子恍神。恍神時完全不思考，也不碰按鍵
@@ -50,8 +64,11 @@ export function distract(bot, lapse, rnd = Math.random) {
 }
 
 // losses 是玩家目前連輸幾場：每輸一場電腦再放鬆一點，最多三次；玩家贏了就回到原本的強度
-export function soloBot(game, id, losses = 0, rnd = Math.random) {
-  const { level, lapse } = TUNE[game.id] ?? BASE
+export function soloBot(game, id, losses = 0, rnd = Math.random, strength = 'easy') {
+  const base = TUNE[game.id] ?? BASE
+  const k = REACH[strength]
+  const level = base.level + (HARD.level - base.level) * k
+  const lapse = base.lapse + (HARD.lapse - base.lapse) * k
   const relief = Math.min(3, losses)
   const pause = game.soloLapse?.() ?? lapse
   return distract(game.createBot(id, { level: Math.max(Math.min(level, -0.2), level - relief * 0.07) }), Math.min(0.75, pause + relief * 0.07), rnd)

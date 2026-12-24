@@ -30,6 +30,17 @@ test('連輸時電腦等級只會更低，恍神更多', () => {
   assert.equal(levels[3], levels[4])
 })
 
+test('電腦強度一段比一段高，預設就是輕鬆', () => {
+  const level = (strength) => {
+    let got = 0
+    soloBot({ id: 'game09', createBot: (_, o) => { got = o.level; return () => ({}) } }, 1, 0, Math.random, strength)
+    return got
+  }
+  assert.equal(level(undefined), TUNE.game09.level)
+  assert.equal(level('easy'), TUNE.game09.level)
+  assert.ok(level('normal') > level('easy') && level('hard') > level('normal'))
+})
+
 test('每款單人電腦在最放鬆時也能正常運作，不會丟出錯誤或壞掉的輸入', async () => {
   for (const d of readdirSync(root).filter((x) => /^game\d+$/.test(x))) {
     const id = d.slice(4)
