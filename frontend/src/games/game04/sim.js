@@ -34,7 +34,7 @@ function makeKart(id, track) {
   }
 }
 
-export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2, solo = false } = {}) {
+export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2, cpuLevel = 0.75, solo = false } = {}) {
   const track = buildTrack(course)
   const sim = createCore({ seed, ready: 2.4 }, {
     solo, // 只有一位真人，畫面不分割
@@ -48,7 +48,7 @@ export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2, 
   sim.karts.forEach((k) => {
     k.total = gapS(track, 0, k.s)
     k.i = Math.floor(k.s / track.step) % track.n
-    k.cpu = k.human ? null : { level: 0.75, state: {} }
+    k.cpu = k.human ? null : { level: cpuLevel, state: {} }
     // 尾巴一開始就排在車後
     for (let j = 1; j < 30; j += 1) { const q = place(track, k.s - j * 0.4, k.d); k.trail.push([q.x, q.y, q.z]) }
     layTail(k)

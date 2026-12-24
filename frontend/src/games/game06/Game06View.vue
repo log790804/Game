@@ -109,8 +109,7 @@ const game = {
     ]
   },
   createSim,
-  // 電腦對手調弱：實際表現約為調整前的八成
-  createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.73 }),
+  createBot,
   createInput: (bindings, options) => createRhythmInput(bindings, options, (id, key) => {
     const sim = shell?.sim
     if (key[0] === 'l' && sim?.phase === 'fight' && !(sim.hold > 0)) music.tap(id, Number(key[1]))
