@@ -85,7 +85,8 @@ const games = {
     title: '坦克大戰',
     subtitle: '已開放遊玩',
     description: '擊毀對手坦克並攻破基地；蓄力重砲、衝刺反彈砲彈、搶空投武器，還有流星轟炸必殺技。',
-    route: '/game11'
+    route: '/game11',
+    touch: 'solo'
   },
   11: {
     title: '砲彈對決',
