@@ -3,6 +3,7 @@
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
+import { isTouch } from '@/shared/touch/device'
 import { assetUrl } from '@/utils/assetUrl'
 import { FIELD_H, FIELD_W, TILE } from '../maps.js'
 import { RULES } from '../sim.js'
@@ -15,6 +16,7 @@ export const HEART = 100 // 一格血顯示為 100 點傷害
 const VIEW = 573 // 整個戰場加上緣 HUD 剛好同時入鏡
 const CX = FIELD_W / TILE / 2
 const CY = -FIELD_H / TILE - 0.02 + VIEW / 80
+const NEAR = 350 // 手機畫面小，鏡頭拉近跟著自己
 const WORDS = { charged: '轟！', pierce: '貫！', ram: '撞！', mine: '炸！', barrel: '炸！', meteor: '隕！' }
 const SMOKE = ['#b8a0b8', '#7a6484', '#4c3c5a', '#2a2038']
 const { PI } = Math
@@ -369,6 +371,19 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
     shells.end()
   }
 
+  // 手機鏡頭跟著自己，稍微偏向對手；左右可以超出場地，角落的坦克才不會被按鍵蓋住
+  function follow(s) {
+    const [me, foe] = s.tanks
+    const lean = (a, b, k, max) => a + Math.max(-max, Math.min(max, (b - a) * k))
+    const h = NEAR / 80
+    const w = (h * stage.vw) / stage.vh
+    const roomX = Math.max(0, FIELD_W / TILE / 2 + 3.4 - w)
+    const x = lean(mx(me.x), mx(foe.x), 0.3, 3)
+    const y = lean(my(me.y), my(foe.y), 0.25, 1.4)
+    const over = s.phase === 'over'
+    stage.look(over ? CX : Math.max(CX - roomX, Math.min(CX + roomX, x)), over ? CY : Math.max(-FIELD_H / TILE - 2 + h, Math.min(1.1 - h, y)), over ? VIEW : NEAR, 5)
+  }
+
   function frame(s, dt, alpha, real) {
     if (s !== sim || s.level !== level) setup(s)
     now += dt
@@ -395,6 +410,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
       mote += 0.12
       fx.dot({ x: fx.R(0, 25), y: fx.R(-13, 1), vx: fx.R(-0.8, 0.2), vy: fx.R(-0.4, 0.4) + hot, sway: 2, life: fx.R(1.4, 3), size: 1.6, ramp: hot > 0.4 && Math.random() < 0.6 ? 'fire' : world.theme.mote, glow: 0.5 })
     }
+    if (isTouch) follow(s)
     fx.update(dt)
     stage.render(dt, real)
   }
