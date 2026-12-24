@@ -18,7 +18,7 @@ export const TUNE = {
   game13: { level: -0.45, lapse: 0.4 }, // 五子棋的等級只影響看漏棋的程度，要更低才有感
   game14: { level: 0, lapse: 0.5 },
   game15: { level: 0, lapse: 0.52 },
-  game16: { level: 0.55, lapse: 0 }, // 投籃正在重新設計，先維持原樣
+  game16: { level: 0.1, lapse: 0.4 },
   game17: { level: 0, lapse: 0.56 },
   game18: { level: 0, lapse: 0.6 },
   game19: { level: 0, lapse: 0.65 },
