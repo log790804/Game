@@ -65,6 +65,7 @@
             </dl>
           </section>
         </div>
+        <div v-if="!isTouch && screen === 'intro' && $slots['pc-options']" class="options"><slot name="pc-options" /></div>
         <div v-if="screen === 'paused'" class="actions">
           <button ref="resumeRef" type="button" class="go" @click="resume">繼續對戰</button>
           <button type="button" class="go second" @click="start(vsBot)">重新開始</button>

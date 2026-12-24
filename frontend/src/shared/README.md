@@ -89,6 +89,7 @@
 - `help: [[名稱, 說明], …]`、選填 `blurb`：手機的操作說明。
 - `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`。
 - `buttons`（最多 4 個）：`{ keys: ['attack'], text, lit?, show?, super? }`。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
+- 電腦版開場面板要放遊戲自己的選項，用 `#pc-options` 插槽；手機版用 `#options`。
 - `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
 
 縮放手勢由 `lockZoom()`（`main.js` 啟動）與外殼在比賽中擋下，因為 iPhone 會忽略 viewport 的禁止縮放。比賽中舞台上的 `touchstart` 已被取消，不會產生 `click`，所以遊戲要收 `pointerdown`。

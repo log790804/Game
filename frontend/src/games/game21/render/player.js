@@ -42,7 +42,7 @@ export function createPlayer(kit, id) {
       const [name, a, b, len, hold] = AFTER[act]
       return [name, actT < hold ? a : spread(actT, hold, len, a + 1, b)]
     }
-    if (p.state === 'spike') return p.t < 0.13 ? ['spike', pickAt(p.t, [0.025, 0.05])] : ['spike', spread(p.t, 0.13, 0.38, 3, 7)]
+    if (p.state === 'spike') return p.t < 0.13 || (p.easy && p.hitCd <= 0) ? ['spike', pickAt(p.t, [0.025, 0.05])] : ['spike', spread(p.t, 0.13, 0.38, 3, 7)]
     if (p.state === 'block') return ['block', p.t < 0.03 ? 0 : p.t < 0.32 || p.holding ? 1 + (floor(time * 12) % 2) : 3]
     if (p.state === 'set') return ['set', p.t < 0.035 ? 0 : p.t < 0.24 || p.holding ? 1 : 5]
     if (!p.ground) return p.vy > 9.5 ? ['jump', pickAt(12.6 - p.vy, [0.5, 1.1, 2])] : p.vy > -1.5 ? ['jump', 4] : ['fall', floor(time * 12)]

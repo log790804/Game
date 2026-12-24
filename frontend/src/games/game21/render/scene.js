@@ -4,6 +4,7 @@ import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createPlayer } from './player'
+import { createPrompts } from './prompt'
 import { art, cells, createQuad, createWorld } from './world'
 import { BALL_R, landing, RULES } from '../sim'
 
@@ -83,6 +84,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       float v = floor(a*.8*24. + .5)/24.; gl_FragColor = vec4(mix(vec3(.03,.01,.10), c, w*.9)*v, v); }`)
   const stars = Array.from({ length: 6 }, () => quad(14, 14, 34, {}, 'void main(){ vec2 q = abs(p); float d = q.x + q.y + min(q.x, q.y)*1.6; if (d > 6.5) discard; gl_FragColor = vec4(d < 4. ? vec3(1.,.98,.7) : vec3(1.,.72,.2), 1.); }'))
 
+  const prompts = createPrompts(stage, quad)
   let clock = 0
   let emitT = 0
   let tick = 0
@@ -479,6 +481,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         cine.position.set(stage.cam.x, stage.cam.y, 0)
         cu.o.value.set((cine.at[0] - stage.cam.x) * ppm, (cine.at[1] - stage.cam.y) * ppm)
       }
+
+      prompts.update(sim, models, b, real, clock)
 
       // 平常全場可見，只輕微跟著球移動
       if (sim.phase === 'over' && sim.winner >= 0) stage.look(clamp(sim.players[sim.winner].x, -5, 5), 2.6, 280, 2.2)

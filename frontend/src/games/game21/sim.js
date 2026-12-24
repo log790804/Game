@@ -39,7 +39,7 @@ function newPlayer(id) {
   return {
     id, dir, x: -dir * SERVE_X, y: 0, px: -dir * SERVE_X, py: 0, vx: 0, vy: 0, face: dir, ground: true,
     state: 'free', t: 0, // free | spike | block | set | dive | stun
-    aim: '', lifted: false, holding: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
+    aim: '', lifted: false, holding: false, easy: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
     gauge: 0, armed: false, score: 0, streak: 0, stats: newStats()
   }
 }
@@ -120,7 +120,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     players: [newPlayer(0), newPlayer(1)],
     ball: { x: -SERVE_X, y: SERVE_Y, px: -SERVE_X, py: SERVE_Y, vx: 0, vy: 0, kind: 'free', by: -1, spin: 0 },
     mode: 'serve', // serve | rally | dead
-    wait: SERVE_WAIT, server: 0, touches: 0, side: -1, rally: 0, pace: 1, best: 0, target
+    wait: SERVE_WAIT, server: 0, touches: 0, side: -1, rally: 0, slow: 1, pace: 1, best: 0, target // slow：新手輔助時放慢球速
   })
   const { players, ball, emit } = sim
   const other = (p) => players[1 - p.id]
@@ -138,7 +138,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     sim.touches = 0
     sim.side = -1
     sim.rally = 0
-    sim.pace = 1
+    sim.pace = sim.slow
     Object.assign(ball, { x: -players[id].dir * SERVE_X, y: SERVE_Y, vx: 0, vy: 0, kind: 'free', by: -1 })
     ball.px = ball.x
     ball.py = ball.y
@@ -158,7 +158,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     sim.touches += 1
     sim.rally += 1
     sim.best = max(sim.best, sim.rally)
-    sim.pace = 1 + min(0.4, sim.rally * 0.014)
+    sim.pace = sim.slow * (1 + min(0.4, sim.rally * 0.014))
     p.cool = 0.2
     if (sim.touches <= RULES.touches) return true
     emit('fault', { id: p.id, x: ball.x, y: ball.y })
@@ -245,7 +245,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
   // 托球：沒按方向是給自己做球；朝網按是高吊過網；往後按是往後拉開
   function doSet(p) {
     const hot = ball.by === 1 - p.id && (ball.kind === 'smash' || ball.kind === 'super')
-    const perfect = hot && p.t <= SET.perfect
+    const perfect = hot && p.t <= (p.easy ? 0.24 : SET.perfect)
     const big = ball.kind === 'super'
     if (!touch(p)) return
     const vy = 14.4
@@ -302,6 +302,11 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     if (kind === 'super' && p.state !== 'stun') { blast(p); return }
     ball.vx = clamp((dx / 0.94) * (hot ? 8.5 : 6.5) + p.vx * 0.3 + (abs(dx) < 0.12 ? p.dir * 1.2 : 0), -9, 9)
     ball.vy = hot ? 11.6 : 13.2
+    // 開輔助時，快碰到上限就自動把球頂過網
+    if (p.easy && sim.touches >= RULES.touches - 1) {
+      ball.vy = 15.5
+      ball.vx = (p.dir * 4 - ball.x) / 1.6
+    }
     ball.kind = 'free'
     gain(sim, p, 2)
     if (hot) sim.hitstop(0.04)
@@ -319,6 +324,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     if (both && p.gauge >= 100 && !p.armed && p.state !== 'stun' && sim.mode !== 'dead') {
       p.gauge = 0
       p.armed = true
+      p.buf.attack = p.buf.power = 0 // 蓄勢的同時不要又撲出去
       emit('arm', { id: p.id, x: p.x, y: p.y })
     }
     const dead = sim.mode === 'dead'
@@ -341,7 +347,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       if (p.state === 'set' && !move && live() && abs(off) < 2 && ball.y < 5) p.vx = approach(p.vx, clamp(off * 5, -2.6, 2.6), 60 * DT)
       if (p.state === 'spike' && p.t >= SPIKE.again && p.buf.attack > 0) setState(p, 'free')
       const hold = p.holding && p.hitCd <= 0
-      const end = { spike: SPIKE.end, block: hold ? BLOCK.hold : BLOCK.end, set: hold ? SET.hold : SET.end }[p.state]
+      // 開輔助時，殺球按早了會一直等到球進來
+      const end = { spike: p.easy && p.hitCd <= 0 ? 9 : SPIKE.end, block: hold ? BLOCK.hold : BLOCK.end, set: hold ? SET.hold : SET.end }[p.state]
       if (end && p.t >= end) setState(p, 'free')
       if (p.ground && p.state === 'spike') setState(p, 'free')
       if (p.ground && p.state === 'block') setState(p, 'free')
@@ -384,7 +391,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
         }
       }
       // 殺球前還可以改方向
-      if (p.state === 'spike' && p.t < SPIKE.to) p.aim = aimOf(p, inp)
+      if (p.state === 'spike' && (p.t < SPIKE.to || p.easy)) p.aim = aimOf(p, inp)
     }
 
     if (!p.ground) {
@@ -406,7 +413,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
 
     if (!live()) return
     if (p.hitCd <= 0) {
-      if (p.state === 'spike' && p.t >= SPIKE.from && p.t <= SPIKE.to && inReach(p, 1.25, 0.7, 3.35)) { doSpike(p); return }
+      if (p.state === 'spike' && p.t >= SPIKE.from && (p.t <= SPIKE.to || p.easy) && inReach(p, 1.25, 0.7, 3.35)) { doSpike(p); return }
       if (p.state === 'block' && p.t >= BLOCK.from && (p.t <= BLOCK.to || p.holding) && inReach(p, 1.05, 0.9, 3.4)) { doBlock(p); return }
       if (p.state === 'set' && p.t >= SET.from && (p.t <= SET.to || p.holding) && inReach(p, 1.2, -0.2, 2.9)) { doSet(p); return }
       if (p.state === 'dive' && p.t <= DIVE.to + 0.08 && abs(ball.x - p.x - p.dodge * 0.55) < 1.45 && ball.y < p.y + 1.5) { doDive(p); return }
