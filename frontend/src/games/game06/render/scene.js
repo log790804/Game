@@ -6,13 +6,16 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { createLanes, HIT, LANE_RAMPS, TOP } from './lanes'
 import { createLabels } from './label'
 import { createPerformer, HOME, REACH } from './performer'
-import { createWorld, GROUND } from './world'
+import { CAM_X, createWorld, GROUND } from './world'
 import { GLSL } from '@/shared/pixel/stage'
 import { JAMS } from '../sim'
 import { has, LEVELS, SONGS } from '../chart'
 import { STEP } from '@/shared/arcade/loop'
+import { isTouch } from '@/shared/touch/device'
 
 const VIEW = 440
+// 手機單人：只留自己的軌道，和右邊的決鬥台一起放在兩手拇指之間
+const MINE = -5.4
 const RAMP = ['fire', 'ice']
 const TINT = ['#ff4a5a', '#3f9dff']
 const KEYS = [['A', 'S', 'D', 'F'], ['J', 'K', 'L', ';']]
@@ -58,9 +61,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const waiting = [] // 延後觸發的特效
   const soon = (t, fn) => waiting.push({ t, fn })
   const mid = (id) => lanes[id].cx
+  const hidden = (id) => isTouch && id === 1
 
   // 每次命中：光圈爆閃、上噴火花與打光
   function pop(id, lane, grade, gold = false) {
+    if (hidden(id)) return
     const x = lane < 0 ? mid(id) : lanes[id].x(lane)
     const c = gold ? 'gold' : LANE_RAMPS[lane]
     const k = { perfect: 1, great: 0.75, good: 0.5 }[grade]
@@ -95,11 +100,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       t.pick[2].set(at(0).name, { size: 21, top: '#ffffff', bottom: '#ffc83a' })
       t.pick[3].set(at(0).by, { ...plain, size: 14 })
       t.pick[4].set(at(1).name, dim)
-      ;['上首', '下首', '選定', '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+      if (!isTouch) ['上首', '下首', '選定', '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
       return
     }
     t.menu.forEach((l) => l.hide())
-    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${laneKey(id, i)}  ${n}`, { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${laneKey(id, i)}  ${n}`.trim(), { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
     else {
       t.pick[1].set(k.song[id] < 0 ? '隨機' : SONGS[k.song[id]].name, plain)
       t.pick[2].set(LEVELS[k.level[id]].name, plain)
@@ -123,8 +128,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const x = Math.max(lanes[0].W / 2, Math.min(half, 12) - lanes[0].W / 2 - 0.2)
       lanes[0].group.position.x = stage.snap(-x)
       lanes[1].group.position.x = stage.snap(x)
-      stage.look(0, 0, view, 20)
-      Object.assign(stage.cam, { x: 0, y: 0, view })
+      if (isTouch) {
+        lanes[0].group.position.x = MINE
+        lanes[1].group.position.x = HOME // 對手的軌道不畫，飄字顯示在他身上
+        lanes[1].group.visible = false
+      }
+      stage.look(isTouch ? CAM_X : 0, 0, view, 20)
+      Object.assign(stage.cam, { x: isTouch ? CAM_X : 0, y: 0, view })
     },
     reset() {
       actors.forEach((a) => a.reset())
@@ -341,6 +351,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       sim.players.forEach((p, i) => {
         lanes[i].update(sim, time, dt, clock)
         actors[i].update(sim, time, dt, clock, GROUND)
+        if (hidden(i)) return
         const t = tags[i]
         const cx = lanes[i].cx
         t.grade.update(cx, HIT + 0.85, dt)
@@ -351,7 +362,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         t.roll.update(cx, HIT + 1.9, dt)
         t.combo.update(cx, 1.5, dt)
         t.turn.update(cx, -0.4, dt)
-        t.keys.forEach((k, l) => { if (i && play.solo) k.hide(); else k.set(KEYS[i][l], KEY_STYLE).update(lanes[i].x(l), HIT - 0.68, dt) })
+        t.keys.forEach((k, l) => { if (isTouch || (i && play.solo)) k.hide(); else k.set(KEYS[i][l], KEY_STYLE).update(lanes[i].x(l), HIT - 0.68, dt) })
         if (heldT <= 0 && dt > 0) for (const n of p.notes) if (n.state === 'hold') fx.sparks(lanes[i].x(n.lane), HIT, 3, LANE_RAMPS[n.lane], { angle: PI / 2, spread: 0.5, speed: 8, life: 0.3 })
       })
       if (heldT <= 0) heldT = 0.04

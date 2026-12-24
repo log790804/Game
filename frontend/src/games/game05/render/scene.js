@@ -3,6 +3,7 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
 import { DT, H, MAPS, RULES, W, lengthOf } from '../sim'
 import { createEffects, LIGHT, TINT } from './effects'
 import snake0 from './snake0.json'
@@ -28,7 +29,7 @@ const MOTE = [['#e0fbff', '#7fe0ff', '#3a8cff', '#22307a'], 'leaf', 'violet']
 const PORTAL = ['#a06bff', '#ff9a4a']
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
-  const stage = createPixelStage(THREE, canvas, { calm, minView: 300, maxView: VIEW, bloom: 0.36 })
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 300, maxView: VIEW, bloom: 0.36, buffer: isTouch ? [1400, 600] : undefined })
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage)
   const effects = createEffects(stage, fx, at)
@@ -37,6 +38,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
   const image = (n, w, h) => ({ map: stage.texture(art(n)), normal: stage.texture(art(`${n}-n`)), w, h, anims: {} })
   const fields = [0, 1, 2].map((i) => kit.sprite(image(`field${i}`, 1060, 620), { z: 0 }).at(0, 0.8).show(false))
+  // 手機畫面比場地寬：兩側各接一塊壓暗的鏡像
+  const wings = isTouch ? [0, 1, 2].map((i) => [-1, 1].map((s) => { const w = kit.sprite(image(`field${i}`, 1060, 620), { z: 0 }).at(s * 26.5, 0.8).show(false); w.u.flip.value = -1; w.u.mul.value.set(0.4, 0.4, 0.5); return w })) : []
   const sheets = Object.fromEntries(Object.entries(SIZE).map(([n, [w, h]]) => [n, image(n, w, h)]))
   const snakes = [snake0, snake1].map((d, i) => kit.sheet(art(`snake${i}`), d))
   const crown = kit.image(art('crown'), 36, 32, { z: 38 }).show(false)
@@ -262,6 +265,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   function setMap(m) {
     map = m
     fields.forEach((f, i) => f.show(i === m))
+    wings.forEach((pair, i) => pair.forEach((w) => w.show(i === m)))
     stage.uniforms.ambient.value.setRGB(...AMBIENT[m])
     const holes = MAPS[m].portals.flat()
     swirls.forEach((q, i) => { q.visible = !!holes[i]; if (holes[i]) { const [x, y] = at(...holes[i]); q.position.set(stage.snap(x), stage.snap(y) + 0.02, 0) } })

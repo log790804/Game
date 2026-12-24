@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame :game="game" class="game05" />
 </template>
 
 <script setup>
@@ -7,7 +7,7 @@ import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
-import { BINDINGS, createSnakeInput } from './input'
+import { BINDINGS, createSnakeInput, fromPad } from './input'
 import { createScene } from './render/scene'
 import { createSfx } from './sfx'
 import { createSim, lengthOf, RULES } from './sim'
@@ -62,6 +62,16 @@ const game = {
     '落雷會先在頭上聚集烏雲，看準時機按硬化就能擋掉。',
     `最後 ${RULES.frenzyAt} 秒荊棘會往內長。時間到還是平手，就看誰先領先。`
   ],
+  touch: {
+    stick: true,
+    map: fromPad,
+    help: [['左邊滑動', '往哪推就往哪轉，手指不用離開'], ['衝刺', '咬斷對手；撞自己就收網'], ['硬化', '把咬過來的人彈暈'], ['變身', '能量滿時出現，變成狂龍']],
+    buttons: [
+      { keys: ['bite'], text: '衝刺' },
+      { keys: ['guard'], text: '硬化' },
+      { keys: ['bite', 'guard'], text: '變身', super: true }
+    ]
+  },
   createSim,
   createBot,
   createView: createScene,
@@ -152,3 +162,19 @@ const game = {
 
 const lengthIfAlive = (s) => (s.alive ? lengthOf(s) : 0)
 </script>
+
+<style scoped>
+/* 手機：計分牌改成窄欄放在場地外側，不蓋住場地的角落 */
+.game05.phone :deep(.plate) {
+  top: 6px; width: 70px; padding: 4px; gap: 3px; justify-items: center;
+  grid-template: 'name' auto 'face' auto 'pct' auto 'gauge' auto 'lives' auto / 1fr;
+}
+.game05.phone :deep(.plate-1) { left: calc(4px + var(--safe-left)); }
+.game05.phone :deep(.plate-2) { right: calc(4px + env(safe-area-inset-right)); }
+.game05.phone :deep(.portrait) { width: 32px; height: 32px; }
+.game05.phone :deep(.pct) { font-size: 22px; min-width: 0; text-align: center; }
+.game05.phone :deep(.gauge) { width: 100%; }
+/* 硬化疊在衝刺上方，不蓋到場地；變身只在能量滿時出現 */
+.game05.phone :deep(.solo .b2) { --x: 29px; --y: 118px; }
+.game05.phone :deep(.solo .b3) { --x: 120px; --y: 14px; }
+</style>
