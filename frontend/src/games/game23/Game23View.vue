@@ -77,6 +77,7 @@ const game = {
   ],
   createSim: (o) => createSim({ ...o, solo: !!o.solo, grade: 'solo' in o ? settings.grade : 'normal' }),
   createBot,
+  soloLapse: () => ({ easy: 0.6, normal: 0.45, hard: 0.3 })[settings.grade],
   createView: createScene,
   touch: {
     blurb: '證人的話有真有假，總共有幾句假話會先公布。比電腦早一步想通，搶先作答！',

@@ -68,7 +68,7 @@ const game = {
     ]
   },
   createSim,
-  createBot: (id, o) => createBot(id, { ...o, level: Math.min(0.75, o.level * 0.47 + rung * 0.08) }),
+  createBot: (id, o) => createBot(id, { ...o, level: o.level + rung * 0.04 }),
   createView: createScene,
   hud: (sim) => ({
     clock: Math.ceil(sim.left),
