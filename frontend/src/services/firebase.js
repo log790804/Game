@@ -1,6 +1,3 @@
-import { initializeApp } from 'firebase/app'
-import { getFirestore } from 'firebase/firestore'
-
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -10,8 +7,7 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 }
 
-let firebaseApp = null
-let firestore = null
+let loading = null
 
 export function isFirebaseConfigured() {
   return import.meta.env.VITE_FIREBASE_ENABLED === 'true'
@@ -21,16 +17,13 @@ export function isFirebaseConfigured() {
     && Boolean(firebaseConfig.appId)
 }
 
-export function getGameFirestore() {
-  if (!isFirebaseConfigured()) return null
-
-  if (!firebaseApp) {
-    firebaseApp = initializeApp(firebaseConfig)
-  }
-
-  if (!firestore) {
-    firestore = getFirestore(firebaseApp)
-  }
-
-  return firestore
+// 需要時才下載 Firebase。用輕量版：只需要單次讀寫，離線時會直接失敗，不會一直等待
+export function loadFirestore() {
+  loading ??= Promise.all([import('firebase/app'), import('firebase/firestore/lite')])
+    .then(([{ initializeApp }, api]) => ({ api, database: api.getFirestore(initializeApp(firebaseConfig)) }))
+    .catch((error) => {
+      loading = null // 下載失敗時，下次再試
+      throw error
+    })
+  return loading
 }

@@ -83,3 +83,4 @@ Original prompt: 我有一個game02的構想 是射擊遊戲,如<STRIKERS1945> �
 - 2026-12-23: game13 round 2: threes / fours fire a spirit bolt the opponent can deflect with a timed press (a hit shortens their next turn, holding attack delays the shot), opening toss decides who starts, new push spell, clearer deny messages, and the practice bot plays all of it.
 - 2026-12-24: 第三輪整體檢查：開打前先編譯並上傳所有特效（stage.warm），修正各遊戲第一次出招與中招的停頓；暫停後倒數 3 秒再繼續、暫停畫面顯示操作、結算畫面附一個訣竅；game02 完美翻滾改看中彈前的時間、game04 完美閃避時機對齊提示、game07 連續吸球落空要等更久、game12／19／20 搖桿抖動不再誤觸衝刺；game13 第 60 手起進入決勝階段（光彈打中兩次獲勝）。
 - 2026-12-24: 大廳標題換成「騎士對死神」（components/home/HomeTitle.vue，圖片由 art/pixel/home_titles.py 產生），分頁標題改為「GAME FACTORY 雙人對戰遊戲廳」並加上紅藍對切圖示。
+- 2026-12-24: 儲存修正：大廳比分改為只存本機（原本會嘗試上傳，但被 Firestore 規則拒絕）；戰績改由 services/recordStore.js 處理，未上傳成功的紀錄留在本機待補傳，以交易合併，不再被遠端舊資料蓋掉，舊格式戰績讀取時自動轉換；Firebase 改用輕量版並在進入遊戲時才下載。

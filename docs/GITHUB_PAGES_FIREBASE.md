@@ -27,6 +27,11 @@ npm run dev
 
 如果 `VITE_FIREBASE_ENABLED=false` 或 Firebase 設定沒有填完整，遊戲資料會自動退回使用瀏覽器 `localStorage`。
 
+## 哪些資料會同步
+
+- 各遊戲的「最近戰績」：先存本機，再同步到 Firestore。斷線時的戰績會留在本機，下次打開該遊戲時補傳。
+- 大廳比分與紅藍競賽：只存在這台電腦的 `localStorage`，不會上傳。
+
 ## 注意
 
 Firebase Web config 會被打包進前端，它不是資料庫密碼；真正的資料安全要靠 Firestore Rules。此專案目前適合公開展示遊戲紀錄，不建議存放個資或敏感內容。

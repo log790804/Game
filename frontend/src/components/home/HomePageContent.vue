@@ -1,6 +1,6 @@
 <script setup>
 // 一般對戰：自己選遊戲，每款第一次的勝負累計到比分
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { gameLobbyCards } from '@/data/gameLobby'
 import { fetchLobbyScore, resetLobbyScore, summarizeLobby } from '@/data/lobbyScore'
@@ -8,7 +8,7 @@ import ScoreStrip from '@/components/home/ScoreStrip.vue'
 import VictoryCelebration from '@/components/home/VictoryCelebration.vue'
 import { assetUrl } from '@/utils/assetUrl'
 
-const lobbyStore = ref({ results: {} })
+const lobbyStore = ref(fetchLobbyScore())
 const victoryDismissed = ref(false)
 const summary = computed(() => summarizeLobby(lobbyStore.value))
 const showVictory = computed(() => summary.value.finished && !victoryDismissed.value)
@@ -17,13 +17,11 @@ const LABELS = { p1: '玩家 1 勝', p2: '玩家 2 勝', draw: '平手' }
 const resultFor = (route) => summary.value.results[route] ?? null
 const coverFor = (no) => assetUrl(`/assets/HOME/covers/cover-G${no}.png`)
 
-async function handleReset() {
+function handleReset() {
   if (!window.confirm('確定要重置比分嗎？兩邊的勝場會歸零，所有遊戲重新計分。')) return
-  lobbyStore.value = await resetLobbyScore()
+  lobbyStore.value = resetLobbyScore()
   victoryDismissed.value = false
 }
-
-onMounted(async () => { lobbyStore.value = await fetchLobbyScore() })
 </script>
 
 <template>

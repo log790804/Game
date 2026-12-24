@@ -1,155 +1,43 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore'
-import { getGameFirestore, isFirebaseConfigured } from './firebase'
+// 把戰績儲存接到瀏覽器的 localStorage 與 Firestore
+import { isFirebaseConfigured, loadFirestore } from './firebase'
+import { createRecordStore } from './recordStore'
 
 const COLLECTION_NAME = 'gameStores'
 
-function createBaseStore() {
+function createRemote(storageKey) {
+  const open = async () => {
+    const { api, database } = await loadFirestore()
+    return { api, database, ref: api.doc(database, COLLECTION_NAME, storageKey) }
+  }
   return {
-    records: [],
-    updatedAt: new Date().toISOString()
+    async read() {
+      const { api, ref } = await open()
+      return (await api.getDoc(ref)).data()?.records ?? []
+    },
+    // 用交易讀取後再寫入，兩台裝置同時存檔也不會互相蓋掉
+    async update(change) {
+      const { api, database, ref } = await open()
+      return api.runTransaction(database, async (tx) => {
+        const records = change((await tx.get(ref)).data()?.records ?? [])
+        tx.set(ref, { records, updatedAt: new Date().toISOString() })
+        return records
+      })
+    }
   }
 }
 
-function normalizeStore(store, options = {}) {
-  if (typeof options.normalize === 'function') {
-    return options.normalize(store)
-  }
-
-  const recordLimit = options.recordLimit ?? 10
-  const normalized = {
-    records: Array.isArray(store?.records) ? store.records.slice(0, recordLimit) : [],
-    updatedAt: store?.updatedAt ?? new Date().toISOString()
-  }
-
-  if (options.keepCurrentGame) {
-    normalized.currentGame = store?.currentGame ?? null
-  }
-
-  return normalized
-}
-
-function getStorage() {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    throw new Error('localStorage is unavailable')
-  }
-
-  return window.localStorage
-}
-
-function getDocumentId(storageKey) {
-  return storageKey.replaceAll('/', '_')
-}
-
-function readLocalStore(storageKey, options) {
-  const storage = getStorage()
-  const raw = storage.getItem(storageKey)
-
-  if (!raw) {
-    const store = normalizeStore(createBaseStore(), options)
-    storage.setItem(storageKey, JSON.stringify(store))
-    return store
-  }
-
+function localStorageOrNull() {
   try {
-    return normalizeStore(JSON.parse(raw), options)
+    return window.localStorage
   } catch {
-    const store = normalizeStore(createBaseStore(), options)
-    storage.setItem(storageKey, JSON.stringify(store))
-    return store
+    return null
   }
-}
-
-function writeLocalStore(storageKey, store, options) {
-  const normalized = normalizeStore(
-    {
-      ...store,
-      updatedAt: new Date().toISOString()
-    },
-    options
-  )
-
-  getStorage().setItem(storageKey, JSON.stringify(normalized))
-  return normalized
-}
-
-async function readRemoteStore(storageKey, options) {
-  const database = getGameFirestore()
-  if (!database) return null
-
-  const snapshot = await getDoc(doc(database, COLLECTION_NAME, getDocumentId(storageKey)))
-  if (!snapshot.exists()) return null
-
-  return normalizeStore(snapshot.data(), options)
-}
-
-async function writeRemoteStore(storageKey, store, options) {
-  const database = getGameFirestore()
-  if (!database) return null
-
-  const normalized = normalizeStore(
-    {
-      ...store,
-      updatedAt: new Date().toISOString()
-    },
-    options
-  )
-
-  await setDoc(doc(database, COLLECTION_NAME, getDocumentId(storageKey)), normalized)
-  return normalized
-}
-
-export async function fetchGameStore(storageKey, options = {}) {
-  if (isFirebaseConfigured()) {
-    try {
-      const remoteStore = await readRemoteStore(storageKey, options)
-      if (remoteStore) {
-        writeLocalStore(storageKey, remoteStore, options)
-        return remoteStore
-      }
-    } catch (error) {
-      console.warn('Firebase read failed, fallback to localStorage.', error)
-    }
-  }
-
-  const localStore = readLocalStore(storageKey, options)
-
-  if (isFirebaseConfigured()) {
-    try {
-      await writeRemoteStore(storageKey, localStore, options)
-    } catch (error) {
-      console.warn('Firebase seed failed, keeping localStorage data.', error)
-    }
-  }
-
-  return localStore
-}
-
-export async function writeGameStore(storageKey, store, options = {}) {
-  const localStore = writeLocalStore(storageKey, store, options)
-
-  if (isFirebaseConfigured()) {
-    try {
-      return await writeRemoteStore(storageKey, localStore, options)
-    } catch (error) {
-      console.warn('Firebase write failed, saved to localStorage only.', error)
-    }
-  }
-
-  return localStore
 }
 
 export function createRecordsStoreApi(storageKey) {
-  return {
-    async fetchStore() {
-      return fetchGameStore(storageKey)
-    },
-    async saveRecord(record) {
-      const store = await fetchGameStore(storageKey)
-      store.records.unshift(record)
-      return writeGameStore(storageKey, store)
-    },
-    async clearRecords() {
-      return writeGameStore(storageKey, createBaseStore())
-    }
-  }
+  return createRecordStore({
+    key: storageKey,
+    storage: localStorageOrNull(),
+    remote: isFirebaseConfigured() ? createRemote(storageKey) : null
+  })
 }
