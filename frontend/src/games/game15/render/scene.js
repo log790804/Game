@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -112,9 +113,12 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         pin.on = want && (Math.abs(dx) > hw - 0.2 || Math.abs(dy) > hh - 0.2)
         m.visible = pin.on
         if (!pin.on) return
-        // 上方讓出計分板的位置
-        pin.x = cx + Math.max(-hw + 1, Math.min(hw - 1, dx))
-        pin.y = cy + Math.max(-hh + 1.1, Math.min(hh - 2.5, dy))
+        // 上方讓出計分板的位置；手機再讓出瀏海，以及兩側下方的搖桿與按鍵
+        const side = isTouch ? 1 + hh * 0.34 : 1
+        const px = Math.max(-hw + side, Math.min(hw - side, dx))
+        const low = isTouch && Math.abs(px) > hw - hh * 1.6 ? hh * 0.15 : 1.1 - hh
+        pin.x = cx + px
+        pin.y = cy + Math.max(low, Math.min(hh - 2.5, dy))
         m.position.set(stage.snap(pin.x), stage.snap(pin.y), 0)
         m.scale.setScalar(1.9 * (hurry && Math.sin(clock * 16) > 0 ? 1.12 : 1))
         m.material.uniforms.g.value = Math.atan2(o.y - pin.y, o.x - pin.x)
@@ -156,7 +160,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const hw = (view / 80) * (stage.vw / stage.vh)
     const hh = view / 80
     const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)))
-    return [fit(x + (over ? 0 : p.vx * 0.16), -RULES.w / 2 - 0.5 + hw, RULES.w / 2 + 0.5 - hw), fit(y + (over ? 0 : p.vy * 0.1 + 0.3), RULES.floor - 0.9 + hh, RULES.top + 2 - hh), view, over ? 2.6 : 7]
+    // 手機：游到牆邊時鏡頭繼續往外，魚才不會躲到搖桿、按鍵或瀏海後面
+    const past = isTouch ? hh * 1.6 : 0.5
+    return [fit(x + (over ? 0 : p.vx * 0.16), -RULES.w / 2 - past + hw, RULES.w / 2 + past - hw), fit(y + (over ? 0 : p.vy * 0.1 + 0.3), RULES.floor - 0.9 + hh, RULES.top + 2 - hh), view, over ? 2.6 : 7]
   }
 
   // 只屬於某一位玩家的畫面：魚能不能吃的顏色、自己的光圈與成長條、指向對手與珍珠的箭頭

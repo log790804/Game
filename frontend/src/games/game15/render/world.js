@@ -1,6 +1,7 @@
 // 場景：沉沒古城。水色漸層、遠城、石像與沉船、沙地、海葵叢，加上光束與水波光紋。
 import { GLSL } from '@/shared/pixel/stage'
-import { REEFS } from '../sim'
+import { isTouch } from '@/shared/touch/device'
+import { REEFS, RULES } from '../sim'
 import { art } from './art'
 
 // 讓圖片依高度左右搖擺（底部固定）
@@ -52,6 +53,11 @@ export function createWorld(kit, stage, fx) {
     float k = smoothstep(.60, .98, n)*smoothstep(-300., 290., q.y); k = ditherStep(k*.42, 9.); if (k <= 0.) discard; gl_FragColor = vec4(mix(vec3(.45,.85,1.), vec3(1.,.62,.55), hot)*k*.75, 0.); }`, true)
   // 沙地上的水波光紋
   const caustic = quad(40, 1.5, 1, `void main(){ vec2 q = floor(p)*vec2(1., 2.6); float a = abs(vnoise(q*.045 + time*.35) - .5), b = abs(vnoise(q*.06 - time*.28 + 9.) - .5); float k = smoothstep(.09, .0, min(a, b))*smoothstep(30., 12., abs(p.y)); if (k < .35) discard; gl_FragColor = vec4(vec3(.30,.42,.50)*k*.55, 0.); }`, true)
+
+  // 手機的鏡頭會照到牆外：壓暗，看得出游不過去
+  if (isTouch) for (const s of [-1, 1]) {
+    quad(16, 24, 28, `void main(){ vec2 q = floor(p); float x = (q.x*${s}. + 320.) - sin(q.y*.05 + time*.8)*5.; if (x < 6.) discard; float a = x < 9. ? .85 : .62; gl_FragColor = vec4(vec3(.05,.07,.20)*a, a); }`).position.set(s * (RULES.w / 2 + 0.6 + 8), 0, 0)
+  }
 
   const swayers = []
   const plant = (name, w, h, x, y, z, amount, flip = 1, dark = 1) => {

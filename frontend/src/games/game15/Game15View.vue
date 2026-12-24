@@ -5,7 +5,7 @@
 <script setup>
 import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
-import { createSim, RULES } from './sim'
+import { createSim, MOVE, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { createSounds } from './sounds'
@@ -58,6 +58,15 @@ const game = {
     '落後時吞掉領先的對手，可以搶走更多分數。',
     '最後 20 秒分數加倍。落後的一方會長得比較快。'
   ],
+  touch: {
+    stick: true,
+    help: [['左邊滑動', '往哪推就往哪游'], ['衝刺咬', '撲向獵物；被叼住時狂按掙脫'], ['吸水', '按住把魚吸過來，放開吐泡泡砲'], ['必殺', '能量滿時出現']],
+    buttons: [
+      { keys: ['attack'], text: (sim, i) => ({ held: '掙脫！', hold: '吞下！' }[sim.players[i].state] ?? '衝刺咬'), lit: (sim, i) => ['held', 'hold'].includes(sim.players[i].state) },
+      { keys: ['power'], text: (sim, i) => (sim.players[i].suck >= MOVE.suck.full ? '放開' : '吸水'), lit: (sim, i) => sim.players[i].suck >= MOVE.suck.full },
+      { keys: ['attack', 'power'], text: '必殺', super: true }
+    ]
+  },
   createSim,
   createBot: (id, o) => createBot(id, { ...o, level: Math.min(0.95, o.level * 0.65 + rung * 0.12) }),
   createView: createScene,
