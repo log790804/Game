@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelStage } from '@/shared/pixel/stage'
@@ -419,7 +420,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       // 固定拍到整個場地；寬螢幕以不超出背景為準
       const wide = aspect > 2.06 ? 930 / aspect : Math.max(VIEW, 800 / aspect)
       if (sim.phase === 'over' && focus) stage.look(focus[0] * 0.72, focus[1] + 0.6, 310, 3)
-      else stage.look(0, CENTER, wide, 6)
+      else stage.look(0, CENTER - (isTouch ? 0.5 : 0), wide, 6) // 手機把地面往上抬一點，少被按鍵蓋住
       stage.render(dt, real)
     },
     resize(w, h, ratio) {

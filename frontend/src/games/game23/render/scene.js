@@ -124,7 +124,8 @@ export function createScene(THREE, canvas, { calm, sim }) {
   const touchHint = label(40)
   const states = [label(40), label(40)]
   let deskAt = 0
-  const write = (text, x, y, o) => { if (deskAt < desk.length) desk[deskAt++].set(text, x, y, o) }
+  const bigger = (n) => (isTouch && n < 15 ? n + (n < 13 ? 1 : 2) : n) // 手機螢幕小，說明的字放大
+  const write = (text, x, y, o) => { if (deskAt < desk.length) desk[deskAt++].set(text, x, y, { ...o, size: bigger(o.size) }) }
 
   const heroes = [kit.sheet(art('d1'), d1), kit.sheet(art('d2'), d2)].map((s, id) => createHero(kit, s, id))
 
@@ -525,8 +526,8 @@ export function createScene(THREE, canvas, { calm, sim }) {
     touchHint.hide()
     const mine = answering(s) ? s.turn.by : -1
     if (isTouch) {
-      if (thinking(s)) touchHint.set('點嫌疑人或證詞移動游標，想通了就按「搶答」', 0, -201)
-      else if (mine === 0) touchHint.set('點選兇手或假話，再按「確定」', 0, -201)
+      if (thinking(s)) touchHint.set('點嫌疑人或證詞移動游標，想通了就按「搶答」', 0, -201, { size: 15 })
+      else if (mine === 0) touchHint.set('點選兇手或假話，再按「確定」', 0, -201, { size: 15 })
     } else if (s.solo) { if (thinking(s) || mine === 0) row(SOLO[thinking(s) ? 'think' : 'answer'], 0) } else HELP.forEach((h, id) => { if (thinking(s) || mine === id) row(h[thinking(s) ? 'think' : 'answer'], id ? 118 : -118) })
     for (let k = used; k < caps.length; k += 1) { caps[k].box.show(false); caps[k].key.hide(); caps[k].text.hide() }
   }
