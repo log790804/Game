@@ -15,7 +15,7 @@ const showVictory = computed(() => summary.value.finished && !victoryDismissed.v
 
 const LABELS = { p1: '玩家 1 勝', p2: '玩家 2 勝', draw: '平手' }
 const resultFor = (route) => summary.value.results[route] ?? null
-const coverFor = (no) => assetUrl(`/assets/HOME/covers/cover-G${no}.png`)
+const coverFor = (no) => assetUrl(`/assets/HOME/covers/cover-G${no}.webp`)
 
 function handleReset() {
   if (!window.confirm('確定要重置比分嗎？兩邊的勝場會歸零，所有遊戲重新計分。')) return

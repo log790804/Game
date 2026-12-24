@@ -7,6 +7,7 @@ import volt1 from './volt-1.json'
 import volt2 from './volt-2.json'
 import wind1 from './wind-1.json'
 import wind2 from './wind-2.json'
+import { isTouch } from '@/shared/touch/device'
 import { assetUrl } from '@/utils/assetUrl'
 
 export const art = (n) => assetUrl(`/assets/G20/pixel/${n}.png`)
@@ -26,7 +27,7 @@ export async function loadCast(kit) {
     cast[kind] = []
     return list.map(async (data, team) => {
       const n = `${kind}-${team + 1}`
-      const sheet = kit.sheet(art(n), data)
+      const sheet = kit.sheet(art(n), data, { flat: isTouch }) // 八套法線圖佔一半下載量與記憶體，手機省下來
       const [picture, face, bust] = await Promise.all([n, `face-${n}`, `bust-${n}`].map((k) => image(art(k))))
       cast[kind][team] = { sheet, picture, face, bust }
     })

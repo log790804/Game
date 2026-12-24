@@ -12,7 +12,7 @@ const emit = defineEmits(['again', 'leave'])
 const run = props.run
 const router = useRouter()
 
-const cards = Object.fromEntries(gameLobbyCards.map((c) => [c.route, { ...c, cover: assetUrl(`/assets/HOME/covers/cover-G${c.no}.png`) }]))
+const cards = Object.fromEntries(gameLobbyCards.map((c) => [c.route, { ...c, cover: assetUrl(`/assets/HOME/covers/cover-G${c.no}.webp`) }]))
 const score = computed(() => scoreOf(run))
 const status = computed(() => statusOf(run))
 const match = computed(() => currentMatch(run))
