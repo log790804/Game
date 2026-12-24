@@ -53,7 +53,7 @@
         <div><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
       </div>
 
-      <div v-else-if="cue && screen === 'playing'" class="basics cue"><span><kbd>D</kbd>{{ cue }}</span></div>
+      <div v-else-if="cue && screen === 'playing'" class="basics cue" :style="game.solo.strip"><span><kbd v-if="cue.key">{{ cue.key }}</kbd>{{ cue.text }}</span></div>
 
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
@@ -176,7 +176,7 @@
 <script setup>
 // 所有對戰遊戲共用的外殼：選單、HUD、暫停、結算、戰績、音效與輸入。
 // 各遊戲只提供規則（createSim）、畫面（createView）與文字說明。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
@@ -187,6 +187,7 @@ import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { soloBot } from './easy'
+import { createLiveCoach } from './coach'
 import { play, soloBindings, soloHelp } from './solo'
 import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
@@ -312,14 +313,20 @@ const who = (i) => (!vsBot.value && game.touch.duo?.shared ? game.touch.duo.shar
 const timers = new Set()
 
 // 單人能量集滿的那一刻，提示按 D；每場最多三次，看會了就不再打擾
-const cue = ref('')
+const cue = shallowRef(null)
 let cues = 0
+let superCue = 0 // 能量提示還要顯示多久；期間不顯示臨場提示
+const coach = createLiveCoach(game.id)
+function updateCue(dt) {
+  superCue -= dt
+  if (superCue > 0) return
+  cue.value = play.solo && !reminder.value ? coach.update(sim, dt) : null
+}
 watch(() => hud.plates[0].gauge >= 100 && screen.value === 'playing' && (hud.plates[0].ready ?? ''), (ready) => {
-  cue.value = ''
   if (!ready || !play.solo || cues >= 3 || !/^D：| D$/.test(ready)) return
   cues += 1
-  cue.value = `能量滿了，放${ready.replace(/^D：| D$/, '')}！`
-  later(() => { cue.value = '' }, 2600)
+  cue.value = { key: 'D', text: `能量滿了，放${ready.replace(/^D：| D$/, '')}！` }
+  superCue = 2.6
 })
 
 function later(fn, ms) {
@@ -363,8 +370,9 @@ function start(bot) {
   if (swap) bindInput()
   reminder.value = false
   briefing = play.solo
-  cue.value = ''
-  cues = 0
+  cue.value = null
+  cues = superCue = 0
+  coach.reset()
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
@@ -528,6 +536,7 @@ function frame(dt, alpha, real) {
   hud.clock = next.clock ?? ''
   hud.hurry = !!next.hurry
   next.plates.forEach((p, i) => { Object.assign(hud.plates[i], p); rollTo(i, p.value, real) })
+  updateCue(dt)
   if (isTouch) { drawPad(); easeLoad(real) }
 }
 
