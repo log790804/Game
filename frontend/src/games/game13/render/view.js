@@ -2,6 +2,7 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
+import { isTouch } from '@/shared/touch/device'
 import { assetUrl } from '@/utils/assetUrl'
 import { N } from '../board'
 import { cellX, cellY, HOME } from '../layout'
@@ -18,7 +19,7 @@ const LIGHT = ['#ff9a5a', '#8fe0ff']
 const TINT = ['#ff5a4a', '#4aa8ff']
 const PETAL = [['#ffe4ee', '#ffb8d0', '#f088b0', '#b0588c'], ['#ffd0e0', '#f79abc', '#d86a9c', '#8a4488']]
 const LAMPS = [[-6.9, 4.4], [6.9, 4.4]]
-const HIT_KEY = ['按 F 鍵', '按 . 鍵']
+const HIT_KEY = isTouch ? ['點一下！', '點一下！'] : ['按 F 鍵', '按 . 鍵']
 const FALL = 0.12 // 棋子落下的秒數
 const X = (i) => cellX(i % N)
 const Y = (i) => cellY((i / N) | 0)
@@ -380,6 +381,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       const toss = sim.mode === 'toss' && sim.phase === 'fight' ? sim.toss : null
       pointer.turn = volley ? 1 - volley.by : toss ? 0 : sim.turn
       pointer.free = !!(volley || toss)
+      pointer.toss = !!toss
 
       // 棋盤受力後的彈簧
       const g = Math.min(dt, 0.033)

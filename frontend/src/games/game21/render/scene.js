@@ -1,4 +1,5 @@
 // 雙人排球的畫面：把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。規則不依賴這裡。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -11,7 +12,8 @@ const TINT = ['#ff4a5a', '#3f9dff']
 const LIGHT = ['#ffb070', '#8fe9ff']
 const SAND = ['#fff0c8', '#f0c890', '#c8926a', '#7a5070']
 const GREEN = ['#f4fff0', '#a8ffb0', '#3fe07a', '#1a8a5a']
-const WIDTH = 19.2 // 整個球場都要看得到，上方多留空間，高球才不會被計分板擋住
+// 手機的螢幕較扁，拉遠一點，兩側與腳下才有地方放按鍵
+const WIDTH = isTouch ? 22.5 : 19.2 // 整個球場都要看得到，上方多留空間，高球才不會被計分板擋住
 const MID = 4.4
 const { PI, abs, atan2, cos, floor, hypot, max, min, sin } = Math
 const lerp = (a, b, k) => a + (b - a) * k

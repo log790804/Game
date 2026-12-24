@@ -1,6 +1,6 @@
 <template>
-  <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
-    <header class="bar">
+  <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel, phone: isTouch }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
+    <header v-if="!isTouch" class="bar">
       <RouterLink to="/" class="chip">{{ match ? '回到賽程' : '返回遊戲廳' }}</RouterLink>
       <h1>{{ game.title }}<small v-if="match" class="match-tag">{{ match.label }}</small></h1>
       <div class="bar-actions">
@@ -40,12 +40,24 @@
         <div v-if="callout.text" :key="callout.key" class="callout" :class="callout.kind">{{ callout.text }}</div>
       </template>
 
+      <template v-if="isTouch && screen === 'playing'">
+        <TouchPad
+          v-for="(set, i) in padSets" :id="i" :key="`${vsBot}${i}`" :pad="pad" :buttons="set" :state="padState[i]"
+          :stick="!!game.touch.stick" :layout="padSets.length > 1 ? 'side' : 'solo'" :class="{ shared: !vsBot }"
+        />
+        <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
+      </template>
+
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
       <div v-if="(screen === 'intro' || screen === 'paused') && !error" class="panel">
         <h2>{{ screen === 'paused' ? '暫停中' : game.heading }}</h2>
-        <p v-if="screen === 'intro'">{{ game.blurb }}</p>
-        <div class="keys">
+        <p v-if="screen === 'intro'">{{ blurb }}</p>
+        <template v-if="isTouch">
+          <ul class="how"><li v-for="[what, text] in game.touch.help" :key="what"><b>{{ what }}</b>{{ text }}</li></ul>
+          <div v-if="screen === 'intro' && $slots.options" class="options"><slot name="options" /></div>
+        </template>
+        <div v-else class="keys">
           <section v-for="(c, i) in controls" :key="i" :class="`keys-${i + 1}`">
             <h3>{{ match ? `${names[i]}（玩家 ${i + 1}）` : `玩家 ${i + 1}` }}</h3>
             <dl>
@@ -57,9 +69,19 @@
           <button ref="resumeRef" type="button" class="go" @click="resume">繼續對戰</button>
           <button type="button" class="go second" @click="start(vsBot)">重新開始</button>
         </div>
+        <div v-else-if="isTouch" class="actions">
+          <button type="button" class="go" :disabled="!ready" @click="start(true)">{{ ready ? '單人對電腦' : '載入中' }}</button>
+          <button v-if="game.touch.duo" type="button" class="go second" :disabled="!ready" @click="start(false)">兩人一起玩</button>
+        </div>
         <div v-else class="actions">
           <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
           <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
+        </div>
+        <p v-if="canInstallHint" class="install">想要全螢幕：在 Safari 按「分享」，選「加入主畫面」，再從主畫面開啟。</p>
+        <div v-if="isTouch" class="extras">
+          <RouterLink to="/" class="chip">回遊戲廳</RouterLink>
+          <button type="button" class="chip" :aria-pressed="muted" @click="toggleMute">{{ muted ? '開啟聲音' : '靜音' }}</button>
+          <button v-if="canFullscreen" type="button" class="chip" @click="toggleFullscreen">{{ isFull ? '離開全螢幕' : '全螢幕' }}</button>
         </div>
       </div>
 
@@ -84,16 +106,26 @@
         <div v-else class="actions">
           <button ref="againRef" type="button" class="go" @click="start(vsBot)">再戰一場</button>
           <button type="button" class="go second" @click="toIntro">操作說明</button>
+          <RouterLink v-if="isTouch" to="/" class="chip">回遊戲廳</RouterLink>
         </div>
       </div>
 
       <div v-if="error" class="panel small">
-        <h2>無法啟動 3D 畫面</h2>
+        <h2>{{ blocked ? '這款還不能用手機玩' : '無法啟動 3D 畫面' }}</h2>
         <p>{{ error }}</p>
+        <RouterLink v-if="isTouch" to="/" class="chip">回遊戲廳</RouterLink>
       </div>
     </section>
 
-    <section class="below">
+    <div v-if="isTouch && !blocked" class="rotate">
+      <i aria-hidden="true" />
+      <h2>請把手機轉成橫的</h2>
+      <p>畫面沒有跟著轉的話，請先關掉手機的「直向鎖定」。</p>
+      <button v-if="canFullscreen" type="button" class="go" @click="goLandscape(rootRef)">全螢幕並轉橫</button>
+      <RouterLink to="/" class="chip">回遊戲廳</RouterLink>
+    </div>
+
+    <section v-if="!isTouch" class="below">
       <div>
         <h2>打贏的訣竅</h2>
         <ul><li v-for="t in game.tips" :key="t">{{ t }}</li></ul>
@@ -128,9 +160,16 @@ import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
 import { warmStage } from '@/shared/pixel/stage'
 import WinnerBurst from './WinnerBurst.vue'
+import TouchPad from '@/shared/touch/TouchPad.vue'
+import { createPad } from '@/shared/touch/pad'
+import { canInstallHint, goLandscape, isTouch, touchTips } from '@/shared/touch/device'
 
 const props = defineProps({ game: { type: Object, required: true } })
 const game = props.game
+const tips = isTouch ? touchTips(game.tips) : game.tips
+const blurb = (isTouch && game.touch?.blurb) || game.blurb
+// 還沒做觸控操作的遊戲，手機上直接說明，不載入畫面
+const blocked = isTouch && !game.touch
 
 // 說明文字只寫一次動作代號，自動換成兩位玩家各自的按鍵
 const KEY_NAMES = [
@@ -141,7 +180,7 @@ const controls = computed(() => (game.keyNames ?? KEY_NAMES).map((n) => game.con
 
 // 從紅藍競賽的賽程進來時，網址會帶場次；名字換成隊員，結果記到競賽而不是大廳比分
 const router = useRouter()
-const matchId = useRoute().query.match
+const matchId = isTouch ? null : useRoute().query.match // 手機版沒有競賽模式
 const match = matchId ? openMatch(matchId, `/${game.id}`) : null
 const standing = ref(null)
 
@@ -153,9 +192,9 @@ const resumeRef = ref(null)
 const againRef = ref(null)
 const screen = ref('intro') // intro | playing | paused | result
 const ready = ref(false)
-const error = ref('')
+const error = ref(blocked ? '手機版會一批一批開放，這款請先用電腦玩。' : '')
 const vsBot = ref(false)
-const names = computed(() => match?.names ?? ['玩家 1', vsBot.value ? '電腦' : '玩家 2'])
+const names = computed(() => match?.names ?? [isTouch && vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
 const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
@@ -180,9 +219,33 @@ let input = null
 let loop = null
 let observer = null
 let alive = true
-let tipAt = Math.floor(Math.random() * game.tips.length)
+let tipAt = Math.floor(Math.random() * tips.length)
 let waking = 0 // 暫停後的倒數；換成新的數字就代表舊的倒數作廢
 const audio = createAudio()
+
+// 觸控按鍵：單人一組；兩人同機時一人一組，duo.shared 代表兩人共用、輪到誰就算誰按的
+const pad = createPad()
+const padSets = computed(() => {
+  if (!game.touch) return []
+  if (vsBot.value) return [game.touch.buttons]
+  const b = game.touch.duo?.buttons ?? game.touch.buttons
+  return game.touch.duo?.shared ? [b] : [b, b]
+})
+const padState = reactive([0, 1].map(() => Array.from({ length: 4 }, () => ({ text: '', lit: false, show: true }))))
+function drawPad() {
+  padSets.value.forEach((set, i) => {
+    const id = who(i)
+    set.forEach((b, k) => {
+      const full = hud.plates[id].gauge >= 100
+      const p = padState[i][k]
+      p.text = typeof b.text === 'function' ? b.text(sim, id) : b.text
+      p.lit = !!b.lit?.(sim, id)
+      p.show = b.super ? full : !b.show || !!b.show(sim, id)
+    })
+  })
+}
+const who = (i) => (!vsBot.value && game.touch.duo?.shared ? game.touch.duo.shared(sim) : i)
+
 const timers = new Set()
 
 function later(fn, ms) {
@@ -205,7 +268,10 @@ const ctx = {
   sfx: audio.sfx,
   audio,
   slowMo: (scale, seconds) => loop.slowMo(scale, seconds),
-  rumble: (i, strength, ms) => input.rumble(i, strength, ms),
+  rumble(i, strength, ms) {
+    input.rumble(i, strength, ms)
+    if (isTouch && strength > 0.45 && !(i && vsBot.value)) navigator.vibrate?.(Math.min(120, ms * 0.5))
+  },
   get names() { return names.value },
   get sim() { return sim }
 }
@@ -218,13 +284,15 @@ function start(bot) {
   if (bot !== vsBot.value) streak.splice(0, 2, 0, 0)
   vsBot.value = bot
   audio.unlock()
-  sim = game.createSim({ seed: newSeed() })
+  if (isTouch) goLandscape(rootRef.value)
+  sim = game.createSim({ seed: newSeed(), solo: bot })
   view.reset?.(sim)
   bots = [null, bot ? game.createBot(1, { level: 0.55 }) : null]
   callout.text = ''
   cutin.name = ''
   combo.n = 0
   input.clear()
+  pad.clear()
   loop.reset()
   loop.paused = false
   screen.value = 'playing'
@@ -260,6 +328,7 @@ function pause() {
 
 function resume() {
   audio.unlock()
+  if (isTouch) goLandscape(rootRef.value)
   screen.value = 'playing'
   document.activeElement?.blur?.()
   waking += 1
@@ -279,6 +348,7 @@ function countIn(n, id) {
 
 function wake() {
   input.clear()
+  pad.clear()
   loop.reset()
   loop.paused = false
   if (!game.ownMusic) audio.startMusic(game.music)
@@ -301,7 +371,7 @@ function finish() {
   result.title = w < 0 ? '平手' : `${names.value[w]} 獲勝`
   result.rows = rows
   // 每場輪流教一個訣竅，不用捲到下面也看得到
-  result.tip = game.tips[tipAt++ % game.tips.length]
+  result.tip = tips[tipAt++ % tips.length]
   if (w >= 0) {
     streak[w] += 1
     streak[1 - w] = 0
@@ -328,7 +398,7 @@ function finish() {
 
 async function save(w, scores) {
   if (match) standing.value = finishMatch(match.id, w, scores)
-  else recordGameResult(`/${game.id}`, w === 0 ? 'p1' : w === 1 ? 'p2' : 'draw')
+  else if (!isTouch) recordGameResult(`/${game.id}`, w === 0 ? 'p1' : w === 1 ? 'p2' : 'draw')
   try {
     const saved = await store.saveRecord({
       winner: w === 0 ? '玩家 1 獲勝' : w === 1 ? '玩家 2 獲勝' : '平手',
@@ -342,6 +412,7 @@ async function save(w, scores) {
 
 function step() {
   const player = input.read()
+  if (isTouch) pad.apply(player, who(0))
   sim.step(player.map((p, i) => (bots[i] ? bots[i](sim) : p)))
   if (sim.events.length) {
     const list = sim.events
@@ -363,6 +434,25 @@ function frame(dt, alpha, real) {
   hud.clock = next.clock ?? ''
   hud.hurry = !!next.hurry
   next.plates.forEach((p, i) => { Object.assign(hud.plates[i], p); rollTo(i, p.value, real) })
+  if (isTouch) { drawPad(); easeLoad(real) }
+}
+
+// 手機跑不順時降低輸出解析度。世界本來就畫在低解析畫布上，差別不明顯
+let ratio = Math.min(window.devicePixelRatio || 1, 2)
+let slowT = 0
+let frameT = 0
+function easeLoad(real) {
+  frameT += (real - frameT) * 0.05
+  slowT = frameT > 1 / 45 ? slowT + real : 0
+  if (slowT < 2 || ratio <= 1) return
+  slowT = 0
+  ratio = Math.max(1, ratio - 0.5)
+  fit()
+}
+function fit() {
+  if (!stageRef.value) return
+  const { clientWidth: w, clientHeight: h } = stageRef.value
+  if (w && h) view.resize(w, h, isTouch ? ratio : Math.min(window.devicePixelRatio || 1, 2))
 }
 
 function rollTo(i, to, real) {
@@ -391,8 +481,12 @@ function toggleMute() {
 }
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen()
+  else if (isTouch) goLandscape(rootRef.value)
   else rootRef.value.requestFullscreen?.()
 }
+// 比賽中把手機轉直就先暫停，畫面會提示轉回來
+const portrait = window.matchMedia('(orientation: portrait)')
+const onTurn = () => { if (portrait.matches) pause() }
 const onFull = () => { isFull.value = !!document.fullscreenElement }
 function onKey(e) {
   if (e.code !== 'KeyP' && e.code !== 'Escape') return
@@ -412,6 +506,7 @@ function formatDate(iso) {
 onMounted(async () => {
   // 這一場已經比完或換過遊戲（例如重新整理、按上一頁）
   if (matchId && !match) { router.replace('/'); return }
+  if (blocked) return
   muted.value = audio.muted
   document.addEventListener('fullscreenchange', onFull)
   window.addEventListener('keydown', onKey)
@@ -432,14 +527,11 @@ onMounted(async () => {
     error.value = '請確認瀏覽器已開啟 WebGL（硬體加速），再重新整理頁面。'
     return
   }
-  const fit = () => {
-    const { clientWidth: w, clientHeight: h } = stageRef.value
-    if (w && h) view.resize(w, h, Math.min(window.devicePixelRatio || 1, 2))
-  }
   observer = new ResizeObserver(fit)
   observer.observe(stageRef.value)
   fit()
-  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad })
+  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad, solo: () => vsBot.value })
+  if (isTouch) portrait.addEventListener('change', onTurn)
   loop = createLoop({ onStep: step, onFrame: frame })
   loop.start()
   ready.value = true
@@ -462,6 +554,7 @@ onBeforeUnmount(() => {
   view?.dispose()
   document.removeEventListener('fullscreenchange', onFull)
   window.removeEventListener('keydown', onKey)
+  portrait.removeEventListener('change', onTurn)
 })
 </script>
 
@@ -657,7 +750,53 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
   .stage { aspect-ratio: auto; height: calc(100vh - 84px); }
   .panel { padding: 16px; }
 }
+/* 手機版：舞台佔滿整個螢幕，選單改成大按鈕 */
+.brawl.phone { position: fixed; inset: 0; min-height: 0; padding: 0; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.phone .stage, .pixel.phone .stage { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: 0; box-shadow: none; }
+.pixel.phone .plate-1 { left: calc(8px + env(safe-area-inset-left)); }
+.pixel.phone .plate-2 { right: calc(8px + env(safe-area-inset-right)); }
+.pixel.phone .plate { width: min(58cqh, 36cqw); }
+.pixel.phone .plate-name { font-size: max(2.7cqh, 13px); }
+.pixel.phone .gauge { height: max(2.6cqh, 11px); border-width: 2px; }
+.pixel.phone .gauge.full { height: max(3.4cqh, 16px); }
+.pixel.phone .gauge span { font-size: max(2.2cqh, 11px); line-height: 12px; }
+.pause {
+  position: absolute; top: 8px; left: calc(50% + 64px); width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; gap: 6px;
+  background: rgb(18 10 36 / 0.6); border: 2px solid rgb(255 244 224 / 0.5); touch-action: manipulation;
+}
+.pause i { width: 6px; height: 18px; background: var(--paper); }
+.phone .panel { width: min(640px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-height: calc(100% - 12px); padding: 12px 20px 14px; touch-action: pan-y; }
+.phone .panel h2 { font-size: 23px; }
+.phone .panel p { margin-bottom: 8px; font-size: 14px; line-height: 1.5; }
+/* 結算表左右並排，按鍵不用捲動就看得到 */
+.phone .result {
+  right: auto; left: 50%; transform: translate(-50%, -50%); display: grid; grid-template: 'title title' auto 'table tip' 1fr 'table actions' auto / 1.15fr 1fr; gap: 6px 22px; align-items: center;
+}
+.phone .result h2 { grid-area: title; margin: 0; }
+.phone .result table { grid-area: table; }
+.phone .result :is(td, th) { padding: 0; font-size: 14px; line-height: 1.55; }
+.phone .result tbody td { font-size: 16px; }
+.phone .result .tip { grid-area: tip; margin: 0; font-size: 14px; }
+.phone .result .actions { grid-area: actions; flex-wrap: wrap; }
+.how { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; text-align: left; font-size: 14px; line-height: 1.4; }
+.how li { display: grid; grid-template-columns: 5em 1fr; gap: 8px; }
+.how b { color: var(--gold); }
+.options { margin-top: 10px; }
+.phone .actions { margin-top: 12px; align-items: center; }
+.phone .go { min-height: 48px; padding: 10px 24px; }
+.phone .panel .install { margin: 10px 0 0; font-size: 13px; }
+.extras { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+.phone .chip { display: inline-grid; place-items: center; min-height: 44px; }
+.rotate { display: none; }
+@media (orientation: portrait) {
+  .rotate { position: absolute; inset: 0; z-index: 5; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #1e1238; }
+  .rotate h2 { margin: 0; font-size: 24px; font-weight: 900; color: var(--gold); }
+  .rotate p { margin: 0; line-height: 1.6; }
+  .rotate i { width: 52px; height: 92px; border: 5px solid var(--paper); border-radius: 10px; animation: turn 2.2s infinite; }
+}
+@keyframes turn { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
 @media (prefers-reduced-motion: reduce) {
+  .rotate i { animation: none; transform: rotate(-90deg); }
   .pct.jolt, .callout, .combo, .clock.hurry, .cutin, .gauge.full { animation: none; }
 }
 </style>

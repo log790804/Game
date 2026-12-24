@@ -1,4 +1,6 @@
 // 洞口上的鍵帽與炸彈引信圈
+import { isTouch } from '@/shared/touch/device'
+
 export const LABELS = [['Q', 'W', 'E', 'A', 'S', 'D', 'Z', 'X', 'C'], ['U', 'I', 'O', 'J', 'K', 'L', 'M', ',', '.']]
 const LOOK = [{ face: '#ff5a5a', lit: '#ff9a8a', side: '#a01a3a' }, { face: '#3f8aff', lit: '#8ac4ff', side: '#1a3aa0' }]
 const W = 25
@@ -28,7 +30,7 @@ export function createKeycaps(stage, kit) {
       const dot = label === ',' || label === '.'
       g.font = `900 ${dot ? 22 : 13}px "Arial Black", Arial, sans-serif`
       g.textAlign = 'center'
-      g.fillText(label, W / 2 - 0.5, 12.5)
+      if (!isTouch) g.fillText(label, W / 2 - 0.5, 12.5)
       const px = g.getImageData(0, 0, W, H).data
       for (let b = 0; b < H; b += 1) for (let a = 0; a < W; a += 1) if (px[(b * W + a) * 4 + 3] > 120) box('#ffffff', ox + a, oy + b + 1 + down * 3, 1, 1)
       ;(anims[`${id}${i}`] ??= []).push([ox, oy, W, H, -(W >> 1), H >> 1])

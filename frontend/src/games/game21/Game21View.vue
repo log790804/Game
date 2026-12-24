@@ -4,12 +4,13 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = isTouch ? ['必殺可用', '必殺可用'] : ['必殺 F+G', '必殺 .+/']
 const SUPER = ['赤焰流星殺', '怒濤鯊牙擊']
 
 const cheer = (audio, k) => {
@@ -59,6 +60,16 @@ const game = {
   createSim,
   createBot,
   createView: createScene,
+  touch: {
+    stick: true,
+    help: [['搖桿', '左右移動，殺球時推上下改變角度'], ['跳', '跳起來，再按殺球'], ['殺球', '地面變成撲球，救遠處的球'], ['托球', '把球托高；空中變成攔網'], ['必殺', '能量滿時出現，下一球變必殺']],
+    buttons: [
+      { keys: ['attack'], text: (sim, i) => (sim.players[i].ground ? '撲球' : '殺球'), lit: (sim, i) => !sim.players[i].ground },
+      { keys: ['jump'], text: '跳' },
+      { keys: ['power'], text: (sim, i) => (sim.players[i].ground ? '托球' : '攔網') },
+      { keys: ['attack', 'power'], text: '必殺', super: true }
+    ]
+  },
   hud: (sim) => ({
     clock: sim.rally > 5 ? `${sim.rally} 拍` : pointNow(sim) ? '賽末點' : '',
     hurry: pointNow(sim),

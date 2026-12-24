@@ -6,6 +6,7 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createBot } from './bot'
 import { createMoleInput } from './input'
 import { createSfx } from './sfx'
@@ -49,6 +50,11 @@ const game = {
     '玩家 2 也可以用右側數字鍵盤 1 到 9 敲洞，0 是搗蛋。按 Esc 暫停。'
   ],
   createSim,
+  touch: {
+    blurb: `左邊是你的花園，直接點冒出來的地鼠。${RULES.seconds} 秒內分數高的人獲勝。`,
+    help: [['點洞口', '敲地鼠，可以好幾根手指一起點'], ['炸彈', '引信燒完前敲回對手那邊'], ['小雞', '繫紅蝴蝶結的不能打'], ['搗蛋', '能量滿時出現；也能反彈飛來的搗蛋']],
+    buttons: [{ keys: ['skill'], text: '搗蛋', super: true }]
+  },
   createBot,
   createInput: (_keys, { onBlur }) => (input = createMoleInput(onBlur)),
   createView(three, canvas, opts) {
@@ -67,7 +73,7 @@ const game = {
     plates: sim.sides.map((s, i) => ({
       value: s.score,
       gauge: Math.floor(s.gauge),
-      ready: `按 ${SKILL_KEYS[i]}：${PRANK_NAMES[s.nextPrank]}`,
+      ready: isTouch ? PRANK_NAMES[s.nextPrank] : `按 ${SKILL_KEYS[i]}：${PRANK_NAMES[s.nextPrank]}`,
       note: sim.king ? `敲中 ${sim.king.hits[i]} 次` : s.stun > 0 ? '頭好暈…' : s.combo > 1 ? `${s.combo} 連擊` : ''
     }))
   }),

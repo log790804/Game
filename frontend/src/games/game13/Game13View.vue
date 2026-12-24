@@ -55,6 +55,19 @@ const game = {
     `催促（${RULES.rushCost}）會大幅縮短對手這一手的時間，時間到就換人。`
   ],
   createSim,
+  touch: {
+    help: [['點棋盤', '第一下移動游標，再點同一格落子'], ['落子', '下在游標的位置'], ['點圖示', '選封印、推石或破石，再落子施放'], ['預判', '對手回合：猜對手會下哪裡'], ['光彈', '圈縮到底時點畫面就能彈開'], ['悔棋', '剛落子後可以收回，每局一次']],
+    buttons: [
+      { keys: ['attack'], text: (sim, i) => (sim.mode === 'volley' ? (sim.volley?.by === i ? '晚點放' : '彈開') : sim.mode === 'toss' ? '搶先手' : sim.turn !== i ? '預判' : sim.players[i].skill >= 0 ? '施放' : '落子'), lit: (sim, i) => sim.mode !== 'turn' || sim.turn === i },
+      { keys: ['power'], text: '催促', show: (sim, i) => sim.mode === 'turn' && sim.turn !== i },
+      { keys: ['undo'], text: '悔棋', show: (sim, i) => sim.undoable != null && sim.turn !== i }
+    ],
+    duo: {
+      // 兩人共用一組按鍵：輪到誰就算誰按的；光彈飛來時算防守的人
+      shared: (sim) => (sim.mode === 'volley' && sim.volley ? 1 - sim.volley.by : sim.turn),
+      buttons: [{ keys: ['attack'], text: (sim, i) => (sim.mode === 'volley' ? '彈開' : sim.players[i].skill >= 0 ? '施放' : '落子'), show: (sim) => sim.mode !== 'toss' }]
+    }
+  },
   createBot,
   createView,
   hud: (sim) => ({

@@ -73,6 +73,8 @@ export function createSim({ seed = 1 } = {}) {
     p.dashBuf -= DT
     p.catchBuf -= DT
     if (p.stun > 0) inp = noInput()
+    if (!p.hold) p.grabY = null
+    if (inp.to) inp = steer(p, inp)
     const len = Math.hypot(inp.x, inp.y)
     const ix = len ? inp.x / Math.max(1, len) : 0
     const iy = len ? inp.y / Math.max(1, len) : 0
@@ -162,8 +164,8 @@ export function createSim({ seed = 1 } = {}) {
         sim.emit('shot', { id: p.id, x: q.x, y: q.y, k: sweet ? 1 : power * 0.8, sweet, dx: nx, dy: ny })
       }
     }
-    const top = p.hold ? 4.5 : 9.5
-    const grip = (p.ice > 0 ? 15 : 85) * DT // 結冰時煞不住也轉不動
+    const top = inp.to ? (p.hold ? 0 : 14) : p.hold ? 4.5 : 9.5 // 手指比按鍵走得快，球桿要跟得上
+    const grip = (p.ice > 0 ? 15 : inp.to ? 240 : 85) * DT // 結冰時煞不住也轉不動
     if (p.dash <= 0) {
       p.vx = approach(p.vx, ix * top, grip)
       p.vy = approach(p.vy, iy * top, grip)
@@ -178,6 +180,20 @@ export function createSim({ seed = 1 } = {}) {
     if (y !== p.y) p.vy = 0
     p.x = x
     p.y = y
+  }
+
+  // 觸控：球桿跟著手指走；吸住球時球桿停住，手指上下滑動改為瞄準
+  function steer(p, inp) {
+    if (p.hold) {
+      p.grabY ??= inp.to.y
+      const y = clamp((inp.to.y - p.grabY) / 1.6, -1, 1)
+      return { ...inp, x: (p.id ? -1 : 1) * (1 - Math.abs(y) * 0.6), y }
+    }
+    const dx = inp.to.x - p.x
+    const dy = inp.to.y - p.y
+    const d = Math.hypot(dx, dy)
+    const k = d < 0.12 ? 0 : Math.min(1, d / 0.7) / d
+    return { ...inp, x: dx * k, y: dy * k }
   }
 
   function nearest(p) {
