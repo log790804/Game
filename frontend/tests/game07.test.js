@@ -224,3 +224,20 @@ test('電腦對戰都能打完，球不出界', () => {
     assert.equal(sim.phase, 'over', `seed ${seed}`)
   }
 })
+
+test('連續吸球落空要等更久，停手後恢復正常', () => {
+  const sim = ready()
+  put(sim.pucks[0], { x: 5, y: 4 })
+  const mash = (seconds) => {
+    const at = []
+    for (let i = 0; i < seconds / DT; i += 1) {
+      sim.step([press({ power: true, powerPress: true }), noInput()])
+      if (sim.events.splice(0).some((e) => e.type === 'field')) at.push(i * DT)
+    }
+    return at.slice(1).map((v, i) => v - at[i])
+  }
+  const gaps = mash(6)
+  assert.ok(gaps[1] > gaps[0] + 0.3 && gaps[2] > gaps[1] + 0.3, gaps.join())
+  run(sim, 4)
+  assert.ok(Math.abs(mash(2)[0] - gaps[0]) < 0.02)
+})

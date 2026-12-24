@@ -61,6 +61,7 @@
 
 - 每格呼叫 `look(x, y, view, rate)` 設定鏡頭（`view` 是畫面高的像素數），最後呼叫 `render(dt, real)`。
 - 效果：`shake(k)`、`flash(k, 色)`、`split(k)`、`focus(x, y, 秒, 倍率)`、`light(x, y, 色, 半徑, 強度, 秒)`（最多 8 盞，自動取最亮的）。
+- 開打前外殼會自動呼叫 `warm()`，把隱藏的特效全部編譯、上傳一次，第一次出招才不會卡。**會用到的材質都要在 `createView` 時建立**（物件池至少先建一個），不要等事件發生才建立。不用像素舞台的遊戲，在 view 上自己提供 `warm()`。
 - 載圖用 `texture(url)`，載完等 `loaded()`。`createView` 回傳 `ready`（Promise），外殼會等圖載完才開始。
 
 **`pixel/sprite.js`** `createSpriteKit(stage)`

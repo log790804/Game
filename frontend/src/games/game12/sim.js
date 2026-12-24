@@ -326,7 +326,7 @@ export function createSim({ seed = 1, stage = null } = {}) {
     t.moving = x
 
     // 同方向連點兩下衝刺，蓄力中也能用
-    const side = Math.abs(inp.x) > 0.5 ? Math.sign(inp.x) : 0
+    const side = Math.abs(inp.x) > (Math.sign(inp.x) === t.held ? 0.25 : 0.5) ? Math.sign(inp.x) : 0 // 搖桿抖動不算連點
     let dash = 0
     if (side && side !== t.held) {
       if (t.tapT > 0 && t.tapDir === side) { dash = side; t.tapT = 0 } else { t.tapDir = side; t.tapT = RULES.dashTap }

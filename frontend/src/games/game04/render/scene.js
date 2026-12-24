@@ -4,6 +4,7 @@ import { createAtlas } from './sprites.js'
 import { createHud } from './hud.js'
 import { KARTS, TIERS, ITEM_COLORS } from './look.js'
 import { assetUrl } from '@/utils/assetUrl'
+import { programsReady } from '@/shared/pixel/stage'
 import { place, inGap } from '../track.js'
 import { ITEMS, RULES } from '../sim.js'
 import atlasData from './atlas.json'
@@ -195,6 +196,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   })
 
   let world = null
+  let gone = false
   function load(sim) {
     if (world?.track !== sim.track) {
       if (world) { scene.remove(world.group); world.dispose() }
@@ -552,6 +554,20 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       FX[e.type]?.(e, sim)
     },
     reset: load,
+    // 開跑前先把平常隱藏的特效都畫一次，第一次撞車或用道具時才不會卡住
+    async warm() {
+      const hidden = []
+      scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true } })
+      renderer.setRenderTarget(target)
+      renderer.compile(scene, cams[0].cam)
+      await programsReady(renderer)
+      if (!gone) {
+        [...Object.values(tex), atlasTex, fxTex].forEach((t) => renderer.initTexture(t))
+        renderer.setRenderTarget(target)
+        renderer.render(scene, cams[0].cam)
+      }
+      hidden.forEach((o) => { o.visible = false })
+    },
     frame(sim, dt, alpha, real) {
       time += dt
       sim.karts.forEach((k, i) => poseKart(k, karts[i], dt, time, alpha))
@@ -661,6 +677,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       cams.forEach((c) => { c.cam.aspect = W / 2 / H })
     },
     dispose() {
+      gone = true
       world?.dispose()
       actors.dispose()
       fxBatch.dispose()

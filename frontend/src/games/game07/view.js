@@ -222,6 +222,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       for (let i = 0; i < 5; i += 1) fx.puff(e.x - Math.cos(a) * 0.5 + fx.R(-0.4, 0.4), e.y - Math.sin(a) * 0.5 + fx.R(-0.4, 0.4), fx.R(0.1, 0.24), 'dust', { vx: -Math.cos(a) * fx.R(1, 3), vy: -Math.sin(a) * fx.R(1, 3), life: 0.35 })
       spark(e.x, e.y, 8, RAMP[e.id], { angle: a + PI, spread: 0.6, speed: 10 })
     },
+    dry(e) { fx.text('還不能吸', e.x, e.y + 0.9, { size: 11, top: '#e0d4f0', bottom: '#a08bc0', life: 0.45, pop: false }) },
     field(e) { fx.ring(e.x, e.y, 1.9, RAMP[e.id], { life: 0.24, thick: 3 }) },
     sweet(e) {
       fx.star(e.x, e.y, 1, 'gold', { n: 8, life: 0.16 })

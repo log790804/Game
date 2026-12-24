@@ -237,3 +237,19 @@ test('推石：把對手的棋往對手那側推一格，擋住時不能推', ()
   run(s, 1, { attackPress: true })
   assert.equal(s.board[at(9, 11)], 2)
 })
+
+test('下太久會進入決勝階段：光彈打中對手兩次就贏，下一局重新計算', () => {
+  const s = start()
+  s.ply = RULES.finale - 1
+  put(s, 14, 14)
+  assert.ok(types(s).includes('finale') && s.finale)
+  s.first = s.turn
+  // 玩家 2 連成兩次活三，玩家 1 都沒彈開
+  const w = s.turn
+  line(s, [[7, 3], [0, 0], [7, 4], [0, 4], [7, 5], [7, 6], [3, 9], [0, 8], [4, 9], [0, 12], [5, 9]])
+  assert.equal(s.players[w].wins, 1)
+  assert.ok(s.events.some((e) => e.type === 'finaleHit') && s.events.some((e) => e.type === 'five' && e.bolt))
+  run(s, 900)
+  assert.equal(s.round, 2)
+  assert.ok(!s.finale && s.players.every((p) => p.hurt === 0))
+})

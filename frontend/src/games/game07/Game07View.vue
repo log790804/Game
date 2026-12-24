@@ -27,7 +27,7 @@ const game = {
   ],
   tips: [
     '吸住球後，光圈縮到圓盤邊緣變金色時放開，就是會心射門：球速最快，而且吸不住。',
-    '吸球要看準時機，落空後要等一下才能再吸。',
+    '吸球要看準時機。落空後要等一下才能再吸，連續落空會等更久。',
     '射門時一邊上下移動會踢出弧線球。',
     '完美回擊一定打出最高球速。對手的火球也能用完美回擊還回去，每還一次就更快。',
     '在中線用衝撞可以撞開對手，也能搶走對手吸住的球。',
@@ -69,6 +69,7 @@ const game = {
       case 'wall': if (e.k > 0.12) { audio.tone({ f: 620 + e.k * 700, to: 420, t: 0.06, type: 'triangle', v: 0.08 + e.k * 0.14 }); audio.hiss({ t: 0.04, v: 0.1 + e.k * 0.2, f: 3400 }) } break
       case 'bumper': s.doubleJump(); break
       case 'dash': s.swing(); break
+      case 'dry': audio.tone({ f: 190, to: 140, t: 0.07, type: 'square', v: 0.05 }); break
       case 'field': audio.hiss({ t: 0.12, v: 0.12, f: 1200 }); break
       case 'sweet': audio.tone({ f: 1320, to: 1980, t: 0.09, type: 'triangle', v: 0.16 }); break
       case 'save': s.parry(); s.full(); rumble(e.id, 0.7, 160); slowMo(0.4, 0.25); break

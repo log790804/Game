@@ -77,7 +77,7 @@ test('捲進爆炸的彗星會彈回去，而且來回次數有上限', () => {
 test('翻滾時無敵並把子彈彈回對手空域，成功後冷卻縮短', () => {
   const sim = ready()
   const p = sim.players[0]
-  sim.addBullet(sim.fields[0], p.x, p.y + 0.6, 0, -3)
+  sim.addBullet(sim.fields[0], p.x, p.y + 0.78, 0, -3)
   const ev = run(sim, 0.3, press({ skillPress: true }))
   assert.equal(p.hp, RULES.hp)
   assert.equal(ev.filter((e) => e.type === 'reflect').length, 1)
@@ -200,4 +200,20 @@ test('電腦對打：每場都會分出勝負，不偏袒任何一邊', () => {
     wins[sim.winner] += 1
   }
   assert.ok(Math.min(...wins) >= 5, wins.join(':'))
+})
+
+test('完美翻滾看的是還有多久會中彈，快慢子彈一樣好抓', () => {
+  for (const speed of [3, 8]) for (const [wait, n] of [[0.12, 1], [0.24, 0]]) {
+    const sim = ready()
+    const p = sim.players[0]
+    p.invul = 0
+    sim.addBullet(sim.fields[0], p.x, p.y + 0.21 + speed * wait, 0, -speed)
+    assert.equal(run(sim, DT, press({ skillPress: true })).filter((e) => e.type === 'perfect').length, n, `${speed} ${wait}`)
+  }
+  // 會從旁邊飛過的子彈不算
+  const sim = ready()
+  const p = sim.players[0]
+  p.invul = 0
+  sim.addBullet(sim.fields[0], p.x + 0.55, p.y + 0.5, 0, -3)
+  assert.equal(run(sim, DT, press({ skillPress: true })).filter((e) => e.type === 'perfect').length, 0)
 })

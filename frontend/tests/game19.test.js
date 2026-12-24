@@ -392,3 +392,10 @@ test('100 場電腦對戰都能正常結束，勝率沒有偏向任何一方', (
   }
   assert.ok(wins[1] > 32 && wins[2] > 32, `勝場 ${wins}`)
 })
+
+test('搖桿在臨界值附近抖動不會變成連點衝刺', () => {
+  const sim = ready()
+  const ev = []
+  for (let i = 0; i < 60; i += 1) ev.push(...run(sim, DT * 3, press({ x: i % 2 ? 0.45 : 0.55 })))
+  assert.ok(!ev.some((e) => e.type === 'dash'))
+})

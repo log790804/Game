@@ -56,7 +56,7 @@ export function createQuads(stage) {
 
 // 每幀重新領用的物件池：begin() → take() … → end() 把沒用到的藏起來
 export function createPool(make) {
-  const list = []
+  const list = [make().show(false)] // 先備一個，開打前的暖機才編得到它的著色器
   let n = 0
   return {
     begin() { n = 0 },

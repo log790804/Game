@@ -9,7 +9,7 @@ export const OFFSET = HALF + FIELD.gap / 2
 // 玩家可到的最左與最右
 export const EDGE_X = HALF - 0.42
 export const RULES = { hp: 4, wins: 2, seconds: 50, speed: 5.4, invul: 1.8, sendFrom: 3, chainSend: 8, meteorAt: 12, maxGen: 2 }
-export const ROLL = { time: 0.36, cool: 1.4, refund: 0.35, speed: 9.5, r: 0.82, near: 0.5, burst: 1.9 }
+export const ROLL = { time: 0.36, cool: 1.4, refund: 0.35, speed: 9.5, r: 0.82, near: 0.5, soon: 0.16, burst: 1.9 }
 export const BEAM = { cost: 50, time: 1.1, half: 0.34, dps: 46 }
 export const SHOT = { every: 0.13, speed: 16 }
 export const BLAST = { dmg: 4, boss: 5, life: 0.34, clear: 5 }
@@ -272,7 +272,14 @@ export function createSim({ seed = 1, waves = true } = {}) {
   // 完美翻滾：快被打中的瞬間才翻，周圍的子彈全部消失，其中幾顆化成彗星飛向對手
   function perfectRoll(p, f) {
     const close = (o, r) => !o.dead && Math.hypot(o.x - p.x, o.y - p.y) < r
-    if (p.invul > 0 || !(f.bullets.some((b) => close(b, ROLL.near)) || f.foes.some((e) => e.kind !== 'boss' && close(e, e.r + ROLL.near - 0.1)))) return
+    // 快子彈用距離判斷太嚴，所以再算「維持方向的話，soon 秒內會不會打中」，快慢子彈的難度才一致
+    const soon = (b) => {
+      const dx = b.x - p.x
+      const dy = b.y - p.y
+      const t = clamp(-(dx * b.vx + dy * b.vy) / (b.vx ** 2 + b.vy ** 2 || 1), 0, ROLL.soon)
+      return !b.dead && Math.hypot(dx + b.vx * t, dy + b.vy * t) < b.r + 0.12
+    }
+    if (p.invul > 0 || !(f.bullets.some((b) => close(b, ROLL.near) || soon(b)) || f.foes.some((e) => e.kind !== 'boss' && close(e, e.r + ROLL.near - 0.1)))) return
     p.stats.perfect += 1
     p.rollCool = ROLL.time + ROLL.refund
     let n = 0

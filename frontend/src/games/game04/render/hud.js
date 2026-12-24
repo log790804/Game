@@ -132,10 +132,10 @@ export function createHud() {
       g.drawImage(icon('beetle'), Math.round(cx - 25), H * 0.6 - (blink ? 4 : 0), 50, 50)
       // 依接近速度算出剩下幾秒，提示在對的時間小跳
       const left = (near - 2) / Math.max(6, 48 - k.v)
-      const now = left < 0.3 && !k.ramped
+      const now = left < RULES.dodge && !k.ramped
       if (now) text(`跳！按 ${KEY[i]}`, cx, H * 0.6 + 60, blink ? '#ffffff' : '#ffc83a', 26)
       else text(`甲蟲 ${Math.max(0, Math.round(near))} 公尺`, cx, H * 0.6 + 58, blink ? '#ff5a5a' : '#ffe27a', 16)
-      bar(cx, H * 0.6 + 80, 100, clamp01(left / 1.6), 0.19, now ? '#ffc83a' : '#d86aff')
+      bar(cx, H * 0.6 + 80, 100, clamp01(left / 1.6), RULES.dodge / 1.6, now ? '#ffc83a' : '#d86aff')
     }
     // 打滑：指針進入綠色區就按甩尾回正
     if (k.spin > 0 && !k.fumble) {

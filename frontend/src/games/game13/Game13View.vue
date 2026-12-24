@@ -46,6 +46,7 @@ const game = {
     '開局搶先手：看棋子落回棋盤的瞬間按落子鍵，最接近的人先下，另一人得到靈力。',
     `連成三或四會射出光彈。圈縮到底時按落子鍵就能彈開並得到靈力；被打中的話，下一手會少 ${RULES.slow[0]} 到 ${RULES.slow[1]} 秒。`,
     '出招的人按住落子鍵可以晚一點放出光彈，騙對手太早出手。',
+    `一局下到第 ${RULES.finale} 手還沒分出勝負，就進入決勝階段：除了五連，光彈先打中對手 ${RULES.finaleHits} 次也算贏。`,
     '下得快、連成三或四、擋住對手，都會累積靈力。',
     '封印（50）讓一個點三手之內誰都不能下，被活四逼住時可以救命。施術後仍然可以落子。',
     '推石（70）把對手一顆棋往對手那側推一格，後面有東西擋住就推不動。',
@@ -59,7 +60,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.phase === 'fight' && ['turn', 'settle', 'volley'].includes(sim.mode) ? Math.ceil(sim.left) : '',
     hurry: sim.left <= 5,
-    plates: sim.players.map((p) => ({ value: Math.floor(p.gauge), heat: 0, gauge: Math.floor(p.gauge), ready: '破石可用', pips: p.wins, pipsMax: RULES.wins }))
+    plates: sim.players.map((p) => ({ value: Math.floor(p.gauge), heat: 0, gauge: Math.floor(p.gauge), ready: '破石可用', pips: p.wins, pipsMax: RULES.wins, note: sim.finale ? `被打中 ${p.hurt} / ${RULES.finaleHits}` : null }))
   }),
   result: (sim) => {
     const [a, b] = sim.players
@@ -117,7 +118,7 @@ const game = {
       case 'deny': tone({ f: 150, t: 0.09, type: 'square', v: 0.08 }); break
       case 'gaugeFull': s.full(); break
       case 'five':
-        cutin(e.id, '五連！')
+        cutin(e.id, e.bolt ? '光彈決勝！' : '五連！')
         s.superStart()
         e.cells.forEach((_, k) => tone({ f: PLUCK[Math.min(7, k + 2)], t: 0.5, type: 'triangle', v: 0.22, at: 0.35 + k * 0.16 }))
         slowMo(0.3, 0.4)
@@ -125,9 +126,16 @@ const game = {
       case 'strike': s.ko(); rumble(1 - e.id, 1, 450); if (e.last) slowMo(0.25, 1); break
       case 'clear': hiss({ t: 0.7, v: 0.35, f: 500, to: 3000 }); break
       case 'round': say(e.decider ? '決勝局，搶先手！' : `第 ${e.n} 局`, 'start', 1000); s.go(); break
+      case 'finale': say(`決勝階段：光彈打中 ${e.n} 次就贏`, 'small', 2000); s.go(); break
+      case 'finaleHit': say(`再中 ${e.left} 發就輸！`, 'small', 1100); break
       case 'drawRound': say('和局，重新擺棋', 'small', 1500); break
       default:
     }
   }
 }
 </script>
+
+<style scoped>
+:deep(.note) { grid-column: 1 / -1; justify-self: stretch; white-space: nowrap; color: var(--gold); }
+:deep(.plate-2 .note) { text-align: right; }
+</style>
