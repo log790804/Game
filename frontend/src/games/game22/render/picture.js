@@ -56,7 +56,7 @@ const FRAG = `varying vec2 v; uniform sampler2D map, fogMap; uniform float t, op
     if (q1 && mod(c.x + c.y, 2.) < 1.) r = team*.85; return r; }
   void main(){ vec2 q = floor(vec2(v.x, 1. - v.y)*S) + .5; vec2 p = q;
     float side = cos(turn*3.14159); if (turn > .001) { p.x = (q.x - S.x*.5)/(abs(side) < .04 ? .04 : side) + S.x*.5; if (p.x < 0. || p.x > S.x) { gl_FragColor = vec4(.05,.03,.12,1.); return; } p.x = floor(p.x) + .5; }
-    vec2 s = p; if (mosaic > .01) { float b = floor(1. + 8.*mosaic + .5); s = (floor(p/b) + .5)*b; }
+    vec2 s = p; if (mosaic > .01) { float b = floor(1. + 6.*mosaic + .5); s = (floor(p/b) + .5)*b; }
     vec3 c = texture2D(map, vec2(s.x, S.y - s.y)/S).rgb;
     c *= 1. + .05*sin(t*1.7 + s.x*.01) + .03*sin(t*7.3 + s.x*.03);
     for (int i = 0; i < 10; i++){ float f = float(i); vec2 m = vec2(mod(hash(vec2(f, 1.))*S.x + t*(5. + 6.*hash(vec2(f, 2.))) + sin(t*.7 + f)*9., S.x), mod(hash(vec2(f, 3.))*S.y - t*(3. + 5.*hash(vec2(f, 4.))), S.y));
@@ -67,7 +67,7 @@ const FRAG = `varying vec2 v; uniform sampler2D map, fogMap; uniform float t, op
       vec3 w = mix(vec3(.50,.54,.74), vec3(.88,.92,1.), floor(n*7. + bayer(gl_FragCoord.xy)*.7)/5.); c = mix(c, w, f*.985); }
     if (grey > 0.) { float g = dot(c, vec3(.3,.55,.15)); c = mix(c, vec3(g)*vec3(.52,.5,.66), grey*.8); }
     if (win > 0.) { float w = fract((q.x + q.y*.6)/(S.x*.55) - t*.8); c += team*.5*win*step(.93, w); c *= 1. + .12*win; }
-    if (open < 1.) { vec2 b = floor(q/8.); float k = (b.x/60. + b.y/28.)*.36 + hash(b)*.24; float o = open*1.05; if (k > o) c = cover(q); else if (k > o - .05) c = mix(vec3(1.), team, .35); }
+    if (open < 1.) { vec2 b = floor(q/8.); float k = (b.x/60. + b.y/28.)*.36 + hash(b)*.24; float o = open*1.12 - .06; if (k > o) c = cover(q); else if (k > o - .05 && open > 0.) c = mix(vec3(1.), team, .35); }
     gl_FragColor = vec4(c, 1.); }`
 
 export function createPicture(stage, team) {
@@ -80,7 +80,7 @@ export function createPicture(stage, team) {
     map: { value: map }, fogMap: { value: null }, t: { value: 0 }, open: { value: 0 }, dark: { value: 0 }, mosaic: { value: 0 }, turn: { value: 0 }, fog: { value: 0 }, grey: { value: 0 }, win: { value: 0 },
     cur: { value: new THREE.Vector2() }, hint: { value: new THREE.Vector3() }, team: { value: new THREE.Color().setStyle(team, THREE.LinearSRGBColorSpace) }
   }
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PW / stage.ppm, PH / stage.ppm), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FRAG }))
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PW / stage.ppm, PH / stage.ppm), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FRAG }))
   mesh.renderOrder = 5
   mesh.frustumCulled = false
   stage.scene.add(mesh)

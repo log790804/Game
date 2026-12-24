@@ -41,3 +41,5 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 **節奏大師**：`g06_stage.py`（管風琴、舞台、音箱、燈架、觀眾），輸出到 `frontend/public/assets/G06/pixel/`。
 
 **雙人排球**：`g21_rig.py`（小熊貓與鯊魚的造型）、`g21_moves.py`（動作）、`g21_render.py`（算圖、頭像與手部座標）、`g21_beach.py`（沙灘、看台、竹牆、球網、排球、觀眾），輸出到 `frontend/public/assets/G21/pixel/`。
+
+**找不同**：`g22_props.py`（69 種道具，每種有不同造型與顏色）、`g22_render.py`（平行算圖）、`g22_pack.py`（拼成圖集並輸出 `data/props.js`）、`g22_scenes.py`（6 個場景與擺放位置）、`g22_icons.py`（干擾卡圖示、放大鏡、頭像），輸出到 `frontend/public/assets/G22/pixel/`。新增道具只要在 `g22_props.py` 多寫一個 `@prop`，題目會自動用到。

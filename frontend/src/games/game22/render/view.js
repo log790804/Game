@@ -94,6 +94,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   const gems = Array.from({ length: RULES.diffs }, () => ({ m: quad(20, 20, 30, { on: { value: 0 } }, `
     void main(){ float d = abs(p.x) + abs(p.y); if (d > 9.5) discard; vec3 q = d > 8. ? vec3(.05,.03,.11) : on < .5 ? (d > 6. ? vec3(.42,.34,.62) : vec3(.16,.1,.3)) : (p.x + p.y > 3. ? mix(c, vec3(1.), .7) : p.y - p.x > 0. ? mix(c, vec3(1.), .25) : c*.8); gl_FragColor = vec4(q, 1.); }`), pop: 0, by: -1 }))
   const head = label(32)
+  const guide = isTouch ? label(32) : null // 手機圖下方的一行提示
   // 飛行中的干擾
   const orbs = [0, 1].map((id) => {
     const m = quad(60, 60, 44, {}, `void main(){ float r = length(p); float w = 15. + 2.5*sin(atan(p.y, p.x)*6. + t*26.); if (r > w) discard; gl_FragColor = vec4(r < w*.5 ? vec3(1.) : r < w*.8 ? mix(c, vec3(1.), .5) : c, 1.); }`)
@@ -204,6 +205,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           for (const o of mine(e.id)) {
             const q = layout.pics[o.n]
             fx.text(e.card === 'decoy' ? '有一處是假的！' : `${CARDS[e.card].name}！`, q.x * M, q.y * M + 0.2, { size: 30, life: 1.3, vy: 1.4, g: 1, top: '#ffffff', bottom: LIGHT[1 - e.id] })
+            if (e.card !== 'decoy') fx.text(CARDS[e.card].tip, q.x * M, q.y * M - 0.55, { size: 16, life: 2, vy: 0.5, g: 0.2, top: '#ffffff', bottom: '#ffe9a8' })
             fx.sparks(q.x * M, q.y * M, 26, k, { speed: 13, life: 0.5 })
             if (e.card === 'fog') for (let i = 0; i < 14; i += 1) fx.puff((q.x + fx.R(-PW / 2, PW / 2)) * M, (q.y + fx.R(-PH / 2, PH / 2)) * M, fx.R(0.3, 0.6), 'white', { life: fx.R(0.4, 0.8) })
           }
@@ -280,8 +282,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         // 蓋著的時候告訴玩家要做什麼
         const text = sim.mode === 'wait' || (sim.mode === 'open' && open < 0.12)
         if (text) {
-          o.text.set(q.side ? `先找到 ${RULES.need} 處就拿下這張圖` : isTouch ? '左右兩張圖有 5 處不同' : '上下兩張圖有 5 處不同', q.x * M, (q.y + 12) * M, { size: 26, color: '#fff4e0' })
-          o.sub.set(q.side ? '點錯會暫停，看準再出手' : isTouch ? '看到不同，直接用手指點' : `找到後按 ${KEY[q.p][0]} 圈起來`, q.x * M, (q.y - 24) * M, { size: 17, color: '#ffd98a' })
+          o.text.set(q.side ? `先找到 ${RULES.need} 處就拿下這張圖` : isTouch ? '左右兩張圖有 5 處不同' : '上下兩張圖有 5 處不同', q.x * M, (q.y + 12) * M, { size: 30, color: '#fff4e0' })
+          o.sub.set(q.side ? '點錯會暫停，看準再出手' : isTouch ? '看到不同，直接用手指點' : `找到後按 ${KEY[q.p][0]} 圈起來`, q.x * M, (q.y - 28) * M, { size: 21, color: '#ffd98a' })
         } else { o.text.hide(); o.sub.hide() }
 
         puzzle.diffs.forEach((d, i) => mark(o, i, d, d.by >= 0 ? d.by : ending && sim.t > 0.6 ? -1 : null, dt))
@@ -310,7 +312,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         row.forEach((t, k) => {
           const card = p.cards[k] ?? ''
           t.pop = Math.max(0, t.pop - dt * 3)
-          const x = c.x + (k ? dir * 45 : 0)
+          const x = c.x + (k ? dir * 44 : 0)
           const y = c.y + (k ? -7 : 0) + (card && !k ? Math.round(Math.sin(clock * 5) * 1.5) : 0) + Math.round(t.pop * 8)
           t.box.position.set(x * M, y * M, 0)
           t.box.material.uniforms.hot.value = card && !k ? 1 : card ? 0.4 : 0
@@ -318,23 +320,30 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           if (t.had !== card) { if (t.had) t.icons[t.had].show(false); t.had = card }
           if (card) t.icons[card].show(true).at(x * M, y * M)
           if (k) return
-          if (card) { t.name.set(CARDS[card].name, x * M, (c.y - 34) * M, { size: 13, color: '#ffe27a' }); t.key.set(KEY[id][1], (x - dir * 20) * M, (y + 20) * M, { size: 15, color: '#ffffff' }) } else { t.key.hide(); t.name.set('干擾卡', x * M, (c.y - 34) * M, { size: 12, color: '#9a8cc8' }) }
+          if (card) { t.name.set(CARDS[card].name, x * M, (c.y - 34) * M, { size: 16, color: '#ffe27a' }); t.key.set(KEY[id][1], (x + dir * 20) * M, (y - 15) * M, { size: 19, color: '#ffffff' }) } else { t.key.hide(); t.name.set('干擾卡', x * M, (c.y - 34) * M, { size: 15, color: '#b8aae0' }) }
         })
       })
 
-      const top = isTouch ? layout.h / 2 - 22 : layout.h / 2 - 20
-      head.set(`第 ${sim.round + 1} 張　${puzzle.title}`, 0, top * M, { size: isTouch ? 16 : 14, color: '#fff4e0' })
+      const top = isTouch ? layout.h / 2 - 30 : layout.h / 2 - 20
+      head.set(isTouch ? `第 ${sim.round + 1} 張` : `第 ${sim.round + 1} 張　${puzzle.title}`, isTouch ? -20 * M : 0, top * M, { size: isTouch ? 20 : 17, color: '#fff4e0' })
+      // 五顆寶石：電腦在標題下方，手機放在圖的下方並放大
+      const gem = isTouch ? { y: layout.pics[0].y - PH / 2 - 34, gap: 38, w: 34 } : { y: top - 25, gap: 21, w: 20 }
+      if (guide) {
+        const me = sim.players[0]
+        const hit = Object.keys(CARDS).find((k) => me.fx[k] > 0)
+        guide.set(me.stun > 0 ? '點錯了，等一下再點' : hit ? CARDS[hit].tip : me.cards.length ? '按右邊的干擾卡丟給電腦' : sim.hint ? '答案在光圈裡面' : `點出不同的地方，先找到 ${RULES.need} 處`, 0, (gem.y - 38) * M, { size: 20, color: me.stun > 0 || hit ? '#ffd98a' : '#d8ccff' })
+      }
       const taken = puzzle.diffs.filter((d) => d.by >= 0)
       // 紅的從左邊排、藍的從右邊排，一眼看出誰領先
       const order = [...taken.filter((d) => d.by === 0), ...Array(RULES.diffs - taken.length).fill(null), ...taken.filter((d) => d.by === 1)]
       gems.forEach((g, i) => {
         const by = order[i]?.by ?? -1
-        if (by !== g.by) { g.by = by; if (by >= 0) { g.pop = 1; colour(g.m, TEAM[by]); fx.star((i - 2) * 21 * M, (top - 25) * M, 0.6, RAMP[by], { n: 8 }) } }
+        if (by !== g.by) { g.by = by; if (by >= 0) { g.pop = 1; colour(g.m, TEAM[by]); fx.star((i - 2) * gem.gap * M, gem.y * M, 0.6, RAMP[by], { n: 8 }) } }
         g.pop = Math.max(0, g.pop - dt * 3)
         g.m.material.uniforms.on.value = by >= 0 ? 1 : 0
-        const w = 20 * (1 + g.pop * 0.7)
+        const w = gem.w * (1 + g.pop * 0.7)
         g.m.scale.set(w * M, w * M, 1)
-        g.m.position.set((i - 2) * 21 * M, (top - 25) * M, 0)
+        g.m.position.set((i - 2) * gem.gap * M, gem.y * M, 0)
       })
 
       orbs.forEach((o, id) => {

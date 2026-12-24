@@ -8,7 +8,7 @@ export function createLabels(stage) {
     if (cache.has(key)) return cache.get(key)
     const c = document.createElement('canvas')
     const x = c.getContext('2d', { willReadFrequently: true })
-    const font = `800 ${size}px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif`
+    const font = `700 ${size}px "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif`
     x.font = font
     const w = Math.ceil(x.measureText(text).width) + 4
     const h = Math.ceil(size * 1.25) + 4

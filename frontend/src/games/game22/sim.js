@@ -7,7 +7,7 @@ export const CARDS = {
   fog: { name: '起霧', time: 10, tip: '移動放大鏡擦掉霧' },
   dark: { name: '熄燈', time: 7, tip: '只看得到放大鏡旁邊' },
   mirror: { name: '左右顛倒', time: 7, tip: '有一張圖左右相反了' },
-  mosaic: { name: '馬賽克', time: 6, tip: '圖變模糊了' },
+  mosaic: { name: '馬賽克', time: 6, tip: '東西變模糊了' },
   decoy: { name: '假的不同', time: 14, tip: '有一處是假的，別上當' }
 }
 const KEYS = Object.keys(CARDS)

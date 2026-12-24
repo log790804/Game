@@ -53,6 +53,11 @@ export function createPointerInput(bindings, options) {
       const p = now
       now = fresh()
       if (!options.solo()) { list[0].mouse = p.mouse; return list }
+      // 單人時兩邊的按鍵都歸玩家用
+      const [a, b] = list
+      for (const k in b) if (typeof b[k] === 'boolean') a[k] = a[k] || b[k]
+      a.x = a.x || b.x
+      a.y = a.y || b.y
       list[0].aim = p.aim
       if (p.tap) list[0].attackPress = true
       if (p.power) list[0].powerPress = true
