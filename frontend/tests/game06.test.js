@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSim, RULES } from '../src/games/game06/sim.js'
 import { arrange, buildChart, SONGS } from '../src/games/game06/chart.js'
+import { GROOVES } from '../src/games/game06/music.js'
+import { INSTRUMENT_NAMES, renderRoom, renderTone } from '../src/games/game06/sampler.js'
 import { createBot } from '../src/games/game06/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
@@ -278,4 +280,43 @@ test('連打音符：敲越多下越好，不敲也不算漏接', () => {
   assert.ok(end[0].n >= roll.need && end[0].full, `${end[0].n}/${roll.need}`)
   assert.equal(end[1].n, 0)
   assert.ok(!events.some((e) => e.type === 'miss' && !e.echo))
+})
+
+test('主旋律從第一段到最後都沒有斷，出題段落也有伴奏旋律', () => {
+  SONGS.forEach((song, i) => {
+    const c = buildChart(5, i)
+    c.bars.forEach((b, k) => {
+      if (b.kind === 'intro') return
+      // 長音可以跨小節，所以連續兩小節都沒有新的音才算斷掉
+      const has = [...c.tune.keys()].some((s) => s >= k * c.steps && s < (k + 2) * c.steps)
+      assert.ok(has, `${song.name} 第 ${k + 1} 小節沒有旋律`)
+    })
+  })
+})
+
+test('每首歌都有配器與節奏型，樂器音合成正常', () => {
+  for (const song of SONGS) {
+    assert.ok(GROOVES[song.groove], `${song.name} ${song.groove}`)
+    for (const line of Object.values(GROOVES[song.groove])) assert.equal(line.length, (song.beats ?? 4) * 4, song.groove)
+    for (const name of [song.lead, song.top, ...song.comp.map((c) => c[1])]) assert.ok(INSTRUMENT_NAMES.includes(name), `${song.name} ${name}`)
+  }
+  for (const name of INSTRUMENT_NAMES) {
+    for (const chan of renderTone(name, 60)) {
+      const peak = chan.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+      assert.ok(peak > 0.05 && peak < 4, `${name} ${peak}`)
+    }
+  }
+  // 殘響必須用裝置的取樣率，否則瀏覽器會拒絕
+  assert.equal(renderRoom(48000)[0].length, 72000)
+})
+
+test('曲名不重複，狂熱譜面同一軌不會太擠', () => {
+  assert.equal(new Set(SONGS.map((s) => s.name)).size, SONGS.length)
+  SONGS.forEach((song, i) => {
+    const notes = arrange(buildChart(5, i), 2, 5)
+    for (let lane = 0; lane < 4; lane += 1) {
+      const line = notes.filter((n) => n.lane === lane && !n.duel)
+      line.forEach((n, k) => k && assert.ok(n.t - line[k - 1].t - line[k - 1].len > 0.09 && n.t - line[k - 1].t > 0.19, `${song.name} ${n.t}`))
+    }
+  })
 })

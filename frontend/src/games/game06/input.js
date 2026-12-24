@@ -4,11 +4,12 @@ import { createInput } from '../../shared/arcade/input.js'
 import { isTouch } from '../../shared/touch/device.js'
 import { STEP } from '../../shared/arcade/loop.js'
 
-export function createRhythmInput(bindings, options) {
+// onHit(玩家, 按鍵)：按下的瞬間就呼叫，讓鼓聲不必等到下一個畫面
+export function createRhythmInput(bindings, options, onHit) {
   const stamps = bindings.map(() => ({}))
   function onDown(e) {
     if (e.repeat) return
-    bindings.forEach((b, i) => { for (const k in b) if (b[k].includes(e.code)) stamps[i][k] = e.timeStamp })
+    bindings.forEach((b, i) => { for (const k in b) if (b[k].includes(e.code)) { stamps[i][k] = e.timeStamp; onHit?.(i, k) } })
   }
   // 觸控：按鍵由外殼畫，這裡只記下手指碰到的確切時間
   const taps = new Set()
@@ -17,6 +18,7 @@ export function createRhythmInput(bindings, options) {
     if (!(k in bindings[0])) return
     stamps[0][k] = e.timeStamp
     taps.add(k)
+    onHit?.(0, k)
   }
   window.addEventListener('keydown', onDown)
   if (isTouch) window.addEventListener('pointerdown', onTap, true)
