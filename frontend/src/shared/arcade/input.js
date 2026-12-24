@@ -9,13 +9,14 @@ export const TWO_PLAYER_KEYS = [
 // 手把預設對應（標準配置的按鈕編號）；各遊戲可用 pad 選項覆寫或新增動作
 const PAD = {
   left: [14], right: [15], up: [12], down: [13], jump: [0, 12],
-  attack: [2], power: [1, 3], skill: [4, 5], fire: [0, 2, 7], shield: [1, 3, 6]
+  attack: [2], power: [1, 3], skill: [4, 5], super: [4, 5], fire: [0, 2, 7], shield: [1, 3, 6]
 }
 const AXIS = { left: [0, -1], right: [0, 1], up: [1, -1], down: [1, 1] }
 
 // bindings：每位玩家一個 { 動作名稱: [按鍵代碼] }，動作名稱可自訂。
 // read() 對每個動作回傳「名稱」（按住）與「名稱Press」（剛按下），另外附上 x、y（上為正）。
-export function createInput(bindings, { onBlur, pad: padMap = {} } = {}) {
+// chord：{ keys, ready }，把 super 這顆鍵當成同時按下 keys；ready() 為假時不作用
+export function createInput(bindings, { onBlur, pad: padMap = {}, solo, active, chord } = {}) {
   const map = { ...PAD, ...padMap }
   const held = new Set()
   // 每個動作從上次讀取後是否被按下過，避免低幀率時漏掉快速點按
@@ -25,7 +26,8 @@ export function createInput(bindings, { onBlur, pad: padMap = {} } = {}) {
 
   function onDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    if (!allCodes.has(e.code)) return
+    // 選單開著時不攔按鍵，空白鍵才能按下畫面上的按鈕
+    if (!allCodes.has(e.code) || active?.() === false) return
     // 焦點在按鈕上時，不要攔截畫面操作以外的鍵
     e.preventDefault()
     if (!e.repeat) pressed.add(e.code)
@@ -55,7 +57,8 @@ export function createInput(bindings, { onBlur, pad: padMap = {} } = {}) {
 
   function pads() {
     const list = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected) : []
-    return list.length === 1 ? [null, list[0]] : [list[0] ?? null, list[1] ?? null]
+    // 單人時第一支手把就是玩家自己的
+    return list.length === 1 && !solo?.() ? [null, list[0]] : [list[0] ?? null, list[1] ?? null]
   }
 
   return {
@@ -82,6 +85,7 @@ export function createInput(bindings, { onBlur, pad: padMap = {} } = {}) {
         r.x = key('right') - key('left') || px
         r.y = Math.max(key('up'), key('jump')) - key('down') || py
         padPrev[i] = now
+        if (chord && r.super && chord.ready()) for (const k of chord.keys) { r[k] = true; r[`${k}Press`] ||= r.superPress }
         return r
       })
       pressed.clear()

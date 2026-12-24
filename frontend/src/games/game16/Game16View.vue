@@ -3,13 +3,14 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const SUPER = [['櫻花流星灌籃', '蒼雷天降灌籃'], ['櫻吹雪震地', '蒼雷震地']]
 const ITEM = { big: '大籃框！', wobble: '對手籃框亂飄！', wind: '疾風球鞋！' }
 
@@ -47,6 +48,20 @@ const game = {
     ['power', '沒球：衝刺，可以把護球的人撞開'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['left right', '移動'],
+      ['down', '有球：背身護球，抄不走'],
+      ['space', '跳躍'],
+      ['s', '有球：按住集氣，指針到綠區時放開投籃；籃框旁跳起後按是灌籃'],
+      ['a', '有球：過人。集氣中按是假動作'],
+      ['a', '沒球：抄截，空中按是蓋火鍋'],
+      ['s', '沒球：衝刺，可以把護球的人撞開'],
+      ['d', '能量滿時：必殺技']
+    ]
+  },
   tips: [
     '指針停在綠區就是完美出手，一定空心進籃。離籃框越遠、被貼身防守時，綠區越窄。',
     '護球剋抄截、衝刺撞人剋護球、過人剋衝刺，猜對手下一步出什麼。',
@@ -64,7 +79,7 @@ const game = {
   hud: (sim) => ({
     clock: Math.ceil(sim.left),
     hurry: sim.frenzy || sim.sudden,
-    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 45), gauge: Math.floor(p.gauge), ready: READY[i], note: note(sim, p) }))
+    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 45), gauge: Math.floor(p.gauge), ready: READY(i), note: note(sim, p) }))
   }),
   result: (sim) => {
     const [a, b] = sim.players

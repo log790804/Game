@@ -48,15 +48,32 @@
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>
 
+      <div v-if="reminder && screen === 'playing'" class="basics" :style="game.solo.strip">
+        <span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span>
+      </div>
+
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
       <div v-if="(screen === 'intro' || screen === 'paused') && !error" class="panel">
         <h2>{{ screen === 'paused' ? '暫停中' : game.heading }}</h2>
         <p v-if="screen === 'intro'">{{ blurb }}</p>
+        <div v-if="canSolo && screen === 'intro'" class="mode" role="group" aria-label="看哪一種模式的按鍵">
+          <button type="button" :aria-pressed="!soloTab" @click="showKeys(false)">雙人按鍵</button>
+          <button type="button" :aria-pressed="soloTab" @click="showKeys(true)">單人按鍵</button>
+        </div>
         <template v-if="isTouch">
           <ul class="how"><li v-for="[what, text] in game.touch.help" :key="what"><b>{{ what }}</b>{{ text }}</li></ul>
           <div v-if="screen === 'intro' && $slots.options" class="options"><slot name="options" /></div>
         </template>
+        <div v-else-if="showSolo" class="keys solo">
+          <section v-for="[title, rows] in soloKeys" :key="title">
+            <h3>{{ title }}</h3>
+            <dl>
+              <div v-for="row in rows" :key="row[1]"><dt><kbd v-for="k in row[0]" :key="k">{{ k }}</kbd></dt><dd>{{ row[1] }}</dd></div>
+            </dl>
+          </section>
+          <p v-if="game.solo.note" class="key-note">{{ game.solo.note }}</p>
+        </div>
         <div v-else class="keys">
           <section v-for="(c, i) in controls" :key="i" :class="`keys-${i + 1}`">
             <h3>{{ match ? `${names[i]}（玩家 ${i + 1}）` : `玩家 ${i + 1}` }}</h3>
@@ -166,6 +183,7 @@ import { createLoop } from './loop'
 import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
+import { play, soloBindings, soloHelp } from './solo'
 import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
 import { warmStage } from '@/shared/pixel/stage'
@@ -189,11 +207,35 @@ const KEY_NAMES = [
 ]
 const controls = computed(() => (game.keyNames ?? KEY_NAMES).map((n) => game.controls.map(([keys, text]) => [keys.split(' ').map((k) => n[k] ?? k), text])))
 
+// 電腦版單人用自己的按鍵：右手方向鍵，其他功能在左手（見 solo.js）
+const TAB_KEY = 'arcade.keys'
+const soloTab = ref(false) // 開始前正在看哪一種按鍵說明，下次進來時記得
+try { soloTab.value = localStorage.getItem(TAB_KEY) === 'solo' } catch { /* 無法存取時先顯示雙人 */ }
+function showKeys(solo) {
+  soloTab.value = solo
+  try { localStorage.setItem(TAB_KEY, solo ? 'solo' : 'duo') } catch { /* 忽略 */ }
+}
+const soloKeys = computed(() => {
+  if (!game.solo) return []
+  const [left, right] = soloHelp(game.solo.controls)
+  return [['左手', left], game.solo.right ?? ['右手', right]].filter(([, rows]) => rows.length)
+})
+// 單人開打的前幾秒在畫面下方列出基本按鍵，每顆鍵只列第一種用途
+const reminder = ref(false)
+const basics = computed(() => {
+  const seen = new Set()
+  return [...soloKeys.value].reverse().flatMap(([, rows]) => rows).filter(([caps]) => {
+    const id = caps.join()
+    return !id.includes('＋') && !seen.has(id) && seen.add(id)
+  }).map(([caps, text]) => [caps, text.replace(/^(能量[^：]*|有球|沒球|訊號前|地面上?|空中)：/, '').split(/[：，。；（]/)[0]])
+})
+
 // 從紅藍競賽的賽程進來時，網址會帶場次；名字換成隊員，結果記到競賽而不是大廳比分
 const router = useRouter()
 const matchId = isTouch ? null : useRoute().query.match // 手機版沒有競賽模式
 const match = matchId ? openMatch(matchId, `/${game.id}`) : null
 const standing = ref(null)
+const canSolo = !isTouch && !match && !!game.solo
 
 const store = createRecordsStoreApi(`${game.id}.json`)
 const rootRef = ref(null)
@@ -206,6 +248,7 @@ const ready = ref(false)
 const error = ref(blocked ? { title: '這款還不能用手機玩', text: '手機版會一批一批開放，這款請先用電腦玩。' } : null)
 const booting = ref(false)
 const vsBot = ref(false)
+const showSolo = computed(() => canSolo && (screen.value === 'intro' ? soloTab.value : vsBot.value))
 const names = computed(() => match?.names ?? [isTouch && vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
 const isFull = ref(false)
@@ -297,7 +340,12 @@ function start(bot) {
   timers.clear()
   burst.value = false
   if (bot !== vsBot.value) streak.splice(0, 2, 0, 0)
+  const swap = canSolo && bot !== play.solo
   vsBot.value = bot
+  play.solo = canSolo && bot
+  if (swap) bindInput()
+  reminder.value = play.solo
+  if (play.solo) later(() => { reminder.value = false }, 5000)
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
@@ -322,6 +370,8 @@ function start(bot) {
 }
 
 function toIntro() {
+  soloTab.value = play.solo
+  play.solo = false
   burst.value = false
   audio.stopMusic()
   sim = game.createSim({ seed: newSeed() })
@@ -398,7 +448,8 @@ function finish() {
   const showResult = () => {
     if (sim !== finished) return
     screen.value = 'result'
-    nextTick(() => againRef.value?.focus({ preventScroll: true }))
+    // 單人的空白鍵是遊戲按鍵：晚一點再把焦點放到按鈕上，連打時才不會誤按「再戰一場」
+    later(() => againRef.value?.focus({ preventScroll: true }), play.solo ? 1200 : 0)
   }
   later(() => {
     audio.stopMusic()
@@ -623,8 +674,18 @@ function recover() {
   boot()
 }
 
+// 單人與雙人的按鍵不同，換模式時重接一次
+function bindInput() {
+  input?.dispose()
+  const { solo } = game
+  const keys = play.solo ? [soloBindings(solo.keys), {}] : game.keys ?? TWO_PLAYER_KEYS
+  // 單人的絕招只要一顆鍵；能量沒滿時按了不會出別的招
+  const chord = play.solo && solo.chord ? { keys: solo.chord, ready: () => !!solo.always || hud.plates[0].gauge >= 100 } : null
+  input = (game.createInput ?? createInput)(keys, { onBlur: pause, pad: game.pad, solo: () => vsBot.value, active: () => screen.value === 'playing', chord })
+}
+
 function begin() {
-  input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad, solo: () => vsBot.value })
+  bindInput()
   if (loop) {
     view.reset?.(sim)
     fit()
@@ -653,6 +714,7 @@ function begin() {
 
 onBeforeUnmount(() => {
   alive = false
+  play.solo = false
   clearTimeout(slowTimer)
   timers.forEach(clearTimeout)
   observer?.disconnect()
@@ -778,6 +840,7 @@ onBeforeUnmount(() => {
 .pixel .cutin { top: auto; bottom: 8%; font-size: 11cqh; -webkit-text-stroke-width: 1.6cqh; }
 .pixel .panel { color: var(--paper); background: #1e1238; border-color: #6a4ab0; box-shadow: 0 0 0 4px var(--ink), 0 10px 0 4px var(--ink); }
 .pixel .panel h2 { color: var(--gold); }
+.pixel .keys.solo section { background: #33245e; }
 .pixel .keys-1 { background: #4a1a34; }
 .pixel .keys-2 { background: #16305e; }
 .pixel kbd { color: var(--ink); background: #ffe9c0; }
@@ -797,6 +860,18 @@ onBeforeUnmount(() => {
 .panel .detail { margin: 14px 0 0; font-size: 13px; line-height: 1.5; opacity: 0.75; overflow-wrap: anywhere; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
 .keys section { padding: 12px 14px; border-radius: 14px; }
+.keys.solo section { background: #ece2ff; }
+.keys.solo dl div { grid-template-columns: auto 1fr; }
+.keys.solo dt { min-width: 76px; }
+.key-note { grid-column: 1 / -1; margin: 0; font-size: 14px; text-align: center; }
+.basics { position: absolute; z-index: 3; left: 50%; bottom: 1.5cqh; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; width: max-content; max-width: 96%; padding: 8px 14px; background: rgb(18 10 36 / 88%); color: var(--paper); font-size: 15px; font-weight: 700; pointer-events: none; }
+.basics span { display: inline-flex; align-items: center; gap: 4px; }
+.basics kbd { color: var(--ink); }
+.mode { display: flex; justify-content: center; margin: 0 0 12px; }
+.mode button { min-height: 36px; padding: 4px 18px; border: 2px solid var(--ink); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.mode button + button { border-left: 0; }
+.mode button[aria-pressed='true'] { background: var(--gold); color: var(--ink); }
+.mode button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .keys-1 { background: #ffd7e3; }
 .keys-2 { background: #d3e8ff; }
 .keys h3 { margin: 0 0 8px; font-size: 17px; font-weight: 900; }

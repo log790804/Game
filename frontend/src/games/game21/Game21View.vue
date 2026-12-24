@@ -6,6 +6,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import { onBeforeUnmount, onMounted } from 'vue'
@@ -18,8 +19,9 @@ import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = isTouch ? ['必殺可用', '必殺可用'] : ['必殺 F+G', '必殺 .+/']
+const READY = (i) => (isTouch ? '必殺可用' : withKey('必殺', i, ['F+G', '.+/'], 'D'))
 const KEYS = [{ jump: 'W', attack: 'F', power: 'G', both: 'F+G' }, { jump: '↑', attack: '.', power: '/', both: '. /' }]
+const SOLO_KEYS = { jump: '空白鍵', attack: 'A', power: 'S', both: 'D' }
 const SUPER = ['赤焰流星殺', '怒濤鯊牙擊']
 
 const settings = useSettings()
@@ -83,6 +85,18 @@ const game = {
     ['power', '空中：攔網，可以按住；球不快時是輕吊'],
     ['attack power', '能量滿時同時按：蓄勢，下一球變必殺']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    get controls() {
+      return settings.level === 'full'
+        ? [['space', '打球：每顆球按一下，會自動殺球、托球、撲球、攔網（也可以點滑鼠）'], ['left right up down', '調整殺球角度；平常會自動跑位，可以不碰']]
+        : [
+            ['left right', '移動，身體碰到球就會頂起來'], ['up down', '殺球時按住，改變角度'], ['space', '跳躍'],
+            ['a', '空中：殺球。地面：撲球'], ['s', '地面：托球，可以按住等球。空中：攔網'], ['d', '能量滿時：蓄勢，下一球變必殺']
+          ]
+    }
+  },
   tips: [
     '空中殺球時按住方向：朝網是平射、下是重扣、朝網加下是斜殺、放開再按上是高吊。打到球之前還能改方向。',
     '球在頭頂前方、手伸到最高時才按殺球，會打出更快的「重砲」。',
@@ -98,7 +112,7 @@ const game = {
   ],
   createSim: (o) => {
     easy = !!o.solo && settings.level === 'full'
-    return createMatch({ ...o, level: 'solo' in o ? settings.level : 'off', learned: settings.learned, tapped, keys: isTouch ? null : KEYS, onLearn: (act) => { settings.learned[act] = true } })
+    return createMatch({ ...o, level: 'solo' in o ? settings.level : 'off', learned: settings.learned, tapped, keys: isTouch ? null : o.solo ? [SOLO_KEYS, SOLO_KEYS] : KEYS, onLearn: (act) => { settings.learned[act] = true } })
   },
   createBot,
   createView: createScene,
@@ -114,7 +128,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.rally > 5 ? `${sim.rally} 拍` : pointNow(sim) ? '賽末點' : '',
     hurry: pointNow(sim),
-    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 40), gauge: p.armed ? 100 : Math.floor(p.gauge), ready: p.armed ? '蓄勢！' : READY[i], note: note(sim, p) }))
+    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 40), gauge: p.armed ? 100 : Math.floor(p.gauge), ready: p.armed ? '蓄勢！' : READY(i), note: note(sim, p) }))
   }),
   result: (sim) => {
     const [a, b] = sim.players

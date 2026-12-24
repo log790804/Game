@@ -1,15 +1,12 @@
 // 單人時的操作。電腦版右手方向鍵、左手功能鍵，也能全用滑鼠：移動滑鼠就能比對，按住左鍵指認，右鍵畫記號；手機用點的。
 // 雙人時滑鼠停用，免得分不清是誰點的。
 import { createInput } from '@/shared/arcade/input'
+import { play } from '@/shared/arcade/solo'
 import { isTouch } from '@/shared/touch/device'
 import { hit } from './layout'
 
-// 右手方向鍵移動，其他功能都在左手；出證詞時數字鍵直接選第 1～3 個問題
-const DIGITS = ['Digit1', 'Digit2', 'Digit3']
-const SOLO = {
-  left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-  main: ['Space', 'KeyA'], other: ['KeyS'], skip: ['KeyF'], ...Object.fromEntries(DIGITS.map((c, i) => [`n${i}`, [c]]))
-}
+// 單人的鍵盤按鍵寫在 View 的 solo；出證詞時數字鍵另外可以直接選第 1～3 個問題
+const DIGITS = Object.fromEntries([1, 2, 3].map((n, i) => [`n${i}`, [`Digit${n}`]]))
 
 export const pointer = { aim: null, picking: false, hold: false, press: '', solo: () => false }
 
@@ -57,36 +54,29 @@ export function bindPointer(canvas, stage) {
 }
 
 export function createPointerInput(bindings, options) {
-  const duo = createInput(bindings, options)
-  // 選單上還要能用空白鍵、Enter 按按鈕，所以單人鍵盤只在比賽中才接上
-  let one = null
+  const input = createInput(play.solo ? [{ ...bindings[0], ...DIGITS }, bindings[1]] : bindings, options)
   const reset = () => Object.assign(pointer, { aim: null, hold: false, press: '' })
-  const drop = () => { one?.dispose(); one = null }
   pointer.solo = options.solo
   return {
-    rumble: duo.rumble,
+    rumble: input.rumble,
     read() {
-      const list = duo.read()
-      if (!options.solo() || isTouch) { list[0].aim = options.solo() ? pointer.aim : null; pointer.aim = null; return list }
-      const live = !document.querySelector('.panel')
-      if (live && !one) one = createInput([SOLO], { pad: { main: [0], other: [2, 3], skip: [1, 9] } })
-      if (!live) drop()
-      if (!one) return list
-      const [k] = one.read()
+      const list = input.read()
       const me = list[0]
-      // 單人時不用玩家 1 的 F、G、R，也不讓玩家 2 的按鍵有作用
-      const pick = pointer.picking
-      Object.assign(me, k, {
-        attack: pick ? k.main : k.other, attackPress: (pick ? k.mainPress : k.otherPress) || pointer.press === 'attack',
-        power: pick ? k.other : k.main || pointer.hold, powerPress: (pick && k.otherPress) || pointer.press === 'power', aim: pointer.aim
-      })
-      const n = DIGITS.findIndex((_, i) => k[`n${i}Press`])
-      if (pick && n >= 0) me.aim = { zone: 'o', id: 0, i: n }
+      me.aim = options.solo() ? pointer.aim : null
       pointer.aim = null
+      if (!play.solo) return list
+      const pick = pointer.picking
+      const { attack, attackPress, power, powerPress } = me
+      // 空白鍵與 A 永遠是主要動作：出證詞時是真話，推理時是指認
+      if (!pick) Object.assign(me, { attack: power, attackPress: powerPress, power: attack, powerPress: attackPress })
+      if (pointer.press) me[`${pointer.press}Press`] = true
+      if (!pick && pointer.hold) me.power = true
+      const n = [0, 1, 2].findIndex((k) => me[`n${k}Press`])
+      if (pick && n >= 0) me.aim = { zone: 'o', id: 0, i: n }
       pointer.press = ''
       return list
     },
-    clear() { duo.clear(); one?.clear(); reset() },
-    dispose() { duo.dispose(); drop(); reset() }
+    clear() { input.clear(); reset() },
+    dispose() { input.dispose(); reset() }
   }
 }

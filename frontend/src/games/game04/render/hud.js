@@ -1,10 +1,11 @@
 // 分割畫面上的像素 HUD：道具欄、圈數、時速、小地圖、警告、花粉遮蔽與浮動文字。
+import { keyFor } from '@/shared/arcade/solo'
 import { RULES, ITEMS } from '../sim.js'
 import { KARTS, TIERS, ITEM_COLORS, icon, word, pixels, TEXT_SCALE } from './look.js'
 import { gapS } from '../track.js'
 import { isTouch } from '@/shared/touch/device'
 
-const KEY = ['G', '/']
+const KEY = (i) => keyFor(i, ['G', '/'], '空白鍵')
 
 const INK = '#120a24'
 const NAMES = Object.keys(ITEMS)
@@ -105,7 +106,7 @@ export function createHud(panes = 2) {
       if (!rolling) {
         text(ITEMS[item], i ? bx + S : bx, by - 13, ITEM_COLORS[item], 16, i ? 1 : 0)
         box('#ffe9c0', bx + S - 15, by + S - 16, 18, 18)
-        text(i ? '.' : 'F', bx + S - 6, by + S - (i ? 11 : 7), '#ffffff', 13)
+        text(keyFor(i, ['F', '.'], 'A'), bx + S - 6, by + S - (i ? 11 : 7), '#ffffff', 13)
       }
     }
     // 圈數與時速。手機排成車子下方的一行
@@ -144,14 +145,14 @@ export function createHud(panes = 2) {
       // 依接近速度算出剩下幾秒，提示在對的時間小跳
       const left = (near - 2) / Math.max(6, 48 - k.v)
       const now = left < RULES.dodge && !k.ramped
-      if (now) text(isTouch ? '跳！按「甩尾」' : `跳！按 ${KEY[i]}`, cx, my + 60, blink ? '#ffffff' : '#ffc83a', 26)
+      if (now) text(isTouch ? '跳！按「甩尾」' : `跳！按 ${KEY(i)}`, cx, my + 60, blink ? '#ffffff' : '#ffc83a', 26)
       else text(`甲蟲 ${Math.max(0, Math.round(near))} 公尺`, cx, my + 58, blink ? '#ff5a5a' : '#ffe27a', 16)
       bar(cx, my + 80, 100, clamp01(left / 1.6), RULES.dodge / 1.6, now ? '#ffc83a' : '#d86aff')
     }
     // 打滑：指針進入綠色區就按甩尾回正
     if (k.spin > 0 && !k.fumble) {
       const now = k.spin <= RULES.recover && !k.air
-      text(now ? isTouch ? '按「甩尾」回正！' : `按 ${KEY[i]} 回正！` : '準備回正…', cx, H * 0.75, now ? '#5affa8' : '#c8b8e8', now ? 24 : 16)
+      text(now ? isTouch ? '按「甩尾」回正！' : `按 ${KEY(i)} 回正！` : '準備回正…', cx, H * 0.75, now ? '#5affa8' : '#c8b8e8', now ? 24 : 16)
       bar(cx, H * 0.75 + 22, 100, k.spin / RULES.spin, RULES.recover / RULES.spin, now ? '#5affa8' : '#fff4e0')
     }
     if (sim.swap && blink) text('即將互換位置！', cx, H * 0.42, '#5affa8', 18)

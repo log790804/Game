@@ -28,6 +28,7 @@
 
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import GameOptions from './GameOptions.vue'
@@ -70,6 +71,16 @@ const game = {
     ['guard', '格擋（滑鼠點自己的角色）'],
     ['super', '能量滿時同時按：必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['left right up down', '選牌'],
+      ['space a', '翻牌（也可用滑鼠點）'],
+      ['s', '格擋（滑鼠點自己的角色）'],
+      ['d', '能量滿時：必殺技']
+    ]
+  },
   tips: [
     '翻開的牌對手也看得到。對手亮著一張時，你翻到另一半就能直接搶走，傷害還更高。',
     '攻擊飛過來時，圈圈縮到貼身再按格擋。抓得準會把攻擊彈回去，還能互相對打。',
@@ -105,7 +116,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.sudden ? '驟死' : Math.ceil(sim.mode === 'turn' ? sim.turnLeft : sim.left),
     hurry: sim.mode === 'turn' ? sim.turnLeft < 4 : sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: isTouch ? '必殺可用' : `必殺 ${['F+G', '.+/'][i]}`, hp: p.hp, hpMax: RULES.hp, hpCells: 5 }))
+    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: isTouch ? '必殺可用' : withKey('必殺', i, ['F+G', '.+/'], 'D'), hp: p.hp, hpMax: RULES.hp, hpCells: 5 }))
   }),
   result(sim) {
     const [a, b] = sim.players

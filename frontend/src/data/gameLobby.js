@@ -148,6 +148,13 @@ const games = {
     route: '/game21',
     touch: 'solo'
   },
+  21: {
+    title: '找不同',
+    subtitle: '已開放遊玩',
+    description: '同樣的兩張圖，五處不同搶著找：每場重新擺放，先圈到 3 處拿下一張。還能丟出起霧、熄燈、左右顛倒來干擾對手，先拿三張獲勝。',
+    route: '/game22',
+    touch: 'solo'
+  },
   22: {
     title: '偵探對決',
     subtitle: '已開放遊玩',
