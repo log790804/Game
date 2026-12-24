@@ -372,7 +372,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       sparkle(e, 10, 8, ['#ffffff', '#ffc83a'])
     },
     sprint() { for (const i of [0, 1]) hud.banner(i, '', '最後 300 公尺！', '#ffc83a') },
-    lap(e) { if (e.id < 2) { hud.banner(e.id, '', `第 ${e.lap}／${RULES.laps} 圈`, '#ffe27a'); hud.say(e.id, `單圈 ${e.time.toFixed(1)} 秒`, '#fff4e0', { size: 18, ms: 1800 }) } },
+    lap(e, sim) { if (e.id < 2) { hud.banner(e.id, '', `第 ${e.lap}／${sim.laps} 圈`, '#ffe27a'); hud.say(e.id, `單圈 ${e.time.toFixed(1)} 秒`, '#fff4e0', { size: 18, ms: 1800 }) } },
     mud(e) { burst(e.x, e.y + 0.3, e.z, 14, 6, ['#a07a6a', '#7a544a', '#5a3a3a']) },
     gaugeFull(e) { hud.say(e.id, isTouch ? '能量滿了，按「狂衝」' : `按 ${keyFor(e.id, ['W', '↑'], 'D')} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
     over(e, sim) {
