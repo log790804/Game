@@ -107,7 +107,8 @@ const game = {
     ]
   },
   createSim,
-  createBot,
+  // 電腦對手調弱：實際表現約為調整前的八成
+  createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.73 }),
   createInput: createRhythmInput,
   createView(THREE, canvas, options) {
     const view = createScene(THREE, canvas, options)

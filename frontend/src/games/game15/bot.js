@@ -88,8 +88,10 @@ export function createBot(id, { rnd = Math.random, level = 0.6 } = {}) {
       if (me.gauge >= 100 && (id === 0 ? near : near && foe.state === 'free') && rnd() < level) { o.attackPress = o.powerPress = true; act = '' }
     }
     const l = Math.hypot(aim.x, aim.y) || 1
-    o.x = aim.x / l
-    o.y = aim.y / l
+    // 等級低時游得比較慢，也比較晚追到獵物
+    const pace = Math.min(1, 0.6 + level * 0.55)
+    o.x = (aim.x / l) * pace
+    o.y = (aim.y / l) * pace
     if (act === 'dash') { o.attackPress = true; act = '' }
     o.power = act === 'suck' && hold > 0
     if (o.power && !wasPower) o.powerPress = true
