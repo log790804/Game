@@ -1,5 +1,6 @@
 // 場景：夜晚屋頂球場。天空、街景、鐵網、看台觀眾、地板，以及掛在拱架上的兩個籃框，分層捲動。
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
 import { RIM } from '../sim'
 
 export const art = (n) => assetUrl(`/assets/G16/pixel/${n}.png`)
@@ -15,6 +16,7 @@ export function createWorld(kit, stage, fx) {
   ]
   kit.image(art('fence'), 1040, 150, { z: -30 }).at(0, 2.9)
   kit.image(art('floor'), 1040, 170, { z: -20, normal: true }).at(0, -0.8)
+  if (isTouch) kit.image(art('floor'), 1040, 170, { z: -21, normal: true }).at(0, -2.4) // 手機看得到更下面，磚牆往下接
   kit.image(art('stand'), 1040, 310, { z: -18, normal: true }).at(0, 3.7)
 
   const crowdSheet = { ...kit.sheet(art('crowd'), { w: 1020, h: 64 }), anims: cells([['g0', 0, 2], ['g1', 2, 2], ['g2', 4, 2]], 170, 64) }

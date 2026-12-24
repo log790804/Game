@@ -120,7 +120,8 @@ const games = {
     title: '投籃對決',
     subtitle: '已開放遊玩',
     description: '各投各的籃框：按住瞄準、綠燈放手，60 秒比高分。能量滿了還能讓對手的籃框亂飄、縮小，或把人凍住。',
-    route: '/game16'
+    route: '/game16',
+    touch: 'solo'
   },
   16: {
     title: '迷宮競速',

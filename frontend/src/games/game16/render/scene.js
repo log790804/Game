@@ -16,6 +16,7 @@ const PRANK = { wobble: ['violet', '#b070ff', '籃框亂飄！'], small: [PETAL,
 const DOTS = 20
 const WIDTH = 18.8 // 整個球場都要看得到
 const MID = 3.55
+const TOP = 6.1 // 手機看到的高度；以下多出來的空間都留給地板下方的按鍵
 const { PI } = Math
 const lerp = (a, b, k) => a + (b - a) * k
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -247,12 +248,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         bubble[i].visible = full
         for (const k of PRANKS) ready[i][k].show(full && p.prank === k)
         if (full) {
+          const side = clamp(m.x - p.dir * 0.95, -8.9, 8.9)
           const y = 3.15 + Math.sin(clock * 5) * 0.08
           bubble[i].u.t.value = clock
-          place(bubble[i], m.x - p.dir * 0.95, y)
-          ready[i][p.prank].at(m.x - p.dir * 0.95, y)
-          stage.light(m.x - p.dir * 0.95, y, '#ffd45a', 2, 0.6)
-          if (nag && mine) say(isTouch ? '干擾' : `按 ${keyFor(i, ['G', '「/」'], 'D')}`, m.x - p.dir * 0.95, y + 0.85, 17, '#ffd45a', still)
+          place(bubble[i], side, y)
+          ready[i][p.prank].at(side, y)
+          stage.light(side, y, '#ffd45a', 2, 0.6)
+          if (nag && mine && !isTouch) say(`按 ${keyFor(i, ['G', '「/」'], 'D')}`, side, y + 0.85, 17, '#ffd45a', still)
         }
         const fly = sim.pranks.find((k) => k.from === i)
         for (const k of PRANKS) flying[i][k].show(fly?.kind === k)
@@ -327,7 +329,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
       // 兩邊同時在投，鏡頭固定看全場；結束時才推近贏家
       const over = sim.phase === 'over' && sim.winner >= 0
-      if (over) stage.look(clamp(sim.players[sim.winner].x, -6, 6), 2.6, 290, 2.2)
+      if (isTouch) {
+        const wide = stage.vw / stage.vh
+        const view = (over ? 15 / wide : Math.max(19.6 / wide, TOP + 2.6)) * ppm
+        stage.look(over ? clamp(sim.players[sim.winner].x, -2.4, 2.4) : 0, TOP - view / ppm / 2, view, over ? 2.2 : 5)
+      } else if (over) stage.look(clamp(sim.players[sim.winner].x, -6, 6), 2.6, 290, 2.2)
       else stage.look(0, MID, (WIDTH * ppm) / (stage.vw / stage.vh), 5)
       fx.update(dt)
       stage.render(dt, real)

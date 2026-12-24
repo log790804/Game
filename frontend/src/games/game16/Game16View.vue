@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame :game="game" class="hoops" />
 </template>
 
 <script setup>
@@ -45,6 +45,14 @@ const game = {
       ['left right', '移動，站遠一點算 3 分'],
       ['space', '按住瞄準，綠燈時放開'],
       ['d', '能量滿時：干擾對手']
+    ]
+  },
+  touch: {
+    stick: 'x',
+    help: [['左右滑動', '移動，站遠一點算 3 分'], ['投籃', '按住瞄準，綠燈時放開'], ['干擾', '能量滿時出現，按了就干擾對手']],
+    buttons: [
+      { keys: ['attack'], text: '投籃', lit: (sim, i) => sim.players[i].state === 'charge' && sim.aim(sim.players[i]).good },
+      { keys: ['power'], text: '干擾', super: true }
     ]
   },
   tips: [
@@ -114,3 +122,8 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 手機：搖桿的待機位置放低一點，不蓋住左邊的自己 */
+.hoops :deep(.base:not(.on)) { bottom: calc(6px + env(safe-area-inset-bottom)); }
+</style>
