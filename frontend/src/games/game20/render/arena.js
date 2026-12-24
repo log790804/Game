@@ -1,4 +1,5 @@
 // 月下古鬥場：夜空、環形看台、觀眾、石柱與石板擂台，分層捲動。
+import { isTouch } from '@/shared/touch/device'
 import { GLSL } from '@/shared/pixel/stage'
 import { RULES } from '../sim.js'
 import { art } from './art.js'
@@ -39,6 +40,9 @@ export function createArena(kit, stage, fx) {
     scene.add(m)
     return m
   }
+  // 手機鏡頭會看到擂台下方：補一面往下變暗的石磚牆，按鍵就放在這裡
+  if (isTouch) quad(32, 8, 0, {}, `void main(){ vec2 q = floor(p); float row = floor(q.y/20.); vec2 b = vec2(mod(q.x + mod(row, 2.)*24., 48.), mod(q.y, 20.)); float n = hash(vec2(floor((q.x + mod(row, 2.)*24.)/48.), row));
+    float deep = clamp((160. - q.y)/150., 0., 1.); vec3 c = mix(vec3(.17,.14,.42), vec3(.07,.05,.17), ditherStep(deep, 8.))*(.8 + n*.4); if (b.x < 2. || b.y < 2.) c *= .45; else if (b.y > 17.) c *= 1.3; gl_FragColor = vec4(c, 1.); }`).position.set(0, -5.5, 0)
   // 看台前後的薄霧
   const mist = [[-30, 0.4, -0.6, 0.9, 'vec3(.34,.22,.60)', 0.9]].map(([z, par, y, sp, tint, al]) => ({
     par, y, m: quad(32, 7, z, {}, `void main(){ vec2 q = floor(p + vec2(cam*${(1 - par).toFixed(2)}, 0.)); q.x += floor(time*${(sp * 9).toFixed(1)}); float h = fbm(vec2(q.x*.012, ${sp.toFixed(1)}*9. + time*.03)) + .35*vnoise(vec2(q.x*.05, time*.1));

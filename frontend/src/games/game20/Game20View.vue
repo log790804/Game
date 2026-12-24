@@ -4,16 +4,19 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim as build, RULES } from './sim'
 import { createBot } from './bot'
 import { createView } from './render/view'
 import { FIGHTERS, FIGHTER_IDS } from './moves'
 
 // 再戰時記得上次選的角色
+let live = null
 let picks = ['flame', 'volt']
 const createSim = ({ seed }) => {
-  const sim = build({ seed, kinds: picks, select: true })
+  const sim = build({ seed, kinds: picks, select: true, tap: isTouch ? 0.38 : 0.24 }) // 搖桿推兩下比按鍵慢，放寬一點
   picks = sim.kinds
+  live = sim
   return sim
 }
 
@@ -74,9 +77,34 @@ const game = {
     '昇拳打上天後還能追擊，把人打到擂台邊會撞牆反彈。',
     '天上會落下肉包（回血）、氣瓶（一格能量）和辣椒（攻擊變強），先搶先贏。'
   ],
+  touch: {
+    stick: true,
+    help: [['左手滑動', '左右移動，快推兩下衝刺；往下推是防禦'], ['拳、腳', '拳連按三下是連段，拳拳腳接迴旋踢'], ['推下加拳', '昇拳，把人打上天；加腳是掃堂腿'], ['摔', '靠近時摔投，專門對付防禦'], ['技能', '用一格能量，空中也能放'], ['奧義', '三格能量都滿時，技能鍵會變成奧義']],
+    buttons: [
+      { keys: ['attack'], text: (sim) => (sim.phase === 'select' ? '確定' : '拳'), lit: (sim) => sim.phase === 'select' || !!sim.duel },
+      { keys: ['jump'], text: '跳', show: (sim) => sim.phase !== 'select' },
+      { keys: ['power'], text: '腳', show: (sim) => sim.phase !== 'select', lit: (sim) => !!sim.duel },
+      { keys: ['skill'], text: (sim, i) => (sim.canBurst(sim.fighters[i]) ? '爆氣' : sim.fighters[i].gauge >= RULES.gauge ? '奧義' : '技能'), show: (sim) => sim.phase !== 'select', lit: (sim, i) => sim.fighters[i].gauge >= RULES.bar },
+      { keys: ['attack', 'power'], text: '摔', show: (sim) => sim.phase !== 'select' }
+    ],
+    // 左右走時手指稍微偏下，不會誤觸防禦
+    map([me]) {
+      if (me.down && Math.abs(me.x) > Math.abs(me.y)) me.down = me.downPress = false
+      const f = live?.fighters[0]
+      if (me.skillPress && f?.gauge >= RULES.gauge && !live.canBurst(f)) me.down = true // 奧義不用再推下
+    }
+  },
   createSim,
   createBot,
-  createView,
+  createView(THREE, canvas, opts) {
+    const view = createView(THREE, canvas, opts)
+    if (!isTouch) return view
+    const tap = (e) => { const kind = view.cardAt(e.clientX, e.clientY); if (kind) live?.choose(0, kind) }
+    canvas.addEventListener('pointerdown', tap)
+    const { dispose } = view
+    view.dispose = () => { canvas.removeEventListener('pointerdown', tap); dispose() }
+    return view
+  },
   hud: (sim) => ({
     clock: sim.phase === 'select' ? '' : sim.sudden ? '驟死' : Math.ceil(sim.left),
     hurry: sim.phase === 'fight' && sim.left <= 10,
@@ -160,4 +188,7 @@ const game = {
 /* 血條與能量畫在自己的像素介面上，不顯示共用的面板 */
 .fight :deep(.plate) { display: none; }
 .fight :deep(.combo) { top: 20cqh; }
+/* 手機的暫停鍵移到右側血條下，不蓋住血條與角色卡 */
+.fight :deep(.pause) { left: auto; right: calc(8px + env(safe-area-inset-right)); top: 76px; margin: 0; transform: none; }
+.fight :deep(.pause:active) { transform: none; }
 </style>

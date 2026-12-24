@@ -147,7 +147,8 @@ const games = {
     title: '雙人格鬥',
     subtitle: '已開放遊玩',
     description: '四位鬥士各有技能與奧義：連段、完美格擋、摔投拆招，重招互撞就狂按拚招，三局兩勝。',
-    route: '/game20'
+    route: '/game20',
+    touch: 'solo'
   },
   20: {
     title: '雙人排球',

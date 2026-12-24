@@ -25,7 +25,7 @@ function makeFighter(id, kind) {
   }
 }
 
-export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES.seconds, items = true, select = false } = {}) {
+export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES.seconds, items = true, select = false, tap = 0.24 } = {}) {
   kinds = [...kinds]
   let s = seed >>> 0 || 1
   const rnd = () => {
@@ -188,7 +188,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     f.guardT += DT
     const dir = Math.abs(i.x) > (Math.sign(i.x) === f.lastX ? 0.25 : 0.5) ? Math.sign(i.x) : 0 // 搖桿抖動不算連點
     if (dir && dir !== f.lastX) {
-      if (f.tapDir === dir && f.tapT < 0.24) { f.wantDash = dir; f.tapDir = 0 } else { f.tapDir = dir; f.tapT = 0 }
+      if (f.tapDir === dir && f.tapT < tap) { f.wantDash = dir; f.tapDir = 0 } else { f.tapDir = dir; f.tapT = 0 }
     }
     f.lastX = dir
     // 完美格擋要抓時機：短時間內重複點按「下」不會再給判定
@@ -932,6 +932,14 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     if (sim.picks.every((p) => p.ok)) { sim.over += DT; if (sim.over > 0.7) { sim.picks = null; newRound(false) } }
   }
 
+  // 手機直接點角色卡挑選
+  sim.choose = (id, kind) => {
+    const f = sim.fighters[id]
+    if (sim.phase !== 'select' || sim.picks[id].ok || kinds[id] === kind || !FIGHTERS[kind]) return
+    kinds[id] = f.kind = kind
+    f.def = FIGHTERS[kind]
+    emit('pick', { id, kind })
+  }
   sim.kinds = kinds
   sim.step = (raw) => {
     // 前一步的位置，供畫面插值
