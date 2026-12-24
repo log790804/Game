@@ -1,10 +1,11 @@
 <template>
-  <ArcadeGame :game="game" class="cannon-duel" />
+  <ArcadeGame :game="game" class="cannon-duel" :class="{ phone: isTouch }" />
 </template>
 
 <script setup>
 import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { AMMO, createSim, RULES, STAGES } from './sim'
 import { createBot } from './bot'
 import { createView } from './render'
@@ -58,6 +59,21 @@ const game = {
     '先打中中央氣球的人，拿走裡面的特殊彈藥或補血。',
     '把對手腳下的地炸穿，讓他掉進水裡或岩漿裡。60 秒後開始漲潮，陸地會越來越少。'
   ],
+  touch: {
+    stick: true,
+    help: [['左右滑動', '移動，閃開地上的落點圈'], ['上下滑動', '調整仰角，輕推可微調'], ['開火', '按住蓄力，放開發射'], ['護盾', '砲彈快打到時按，可以彈回去'], ['衝刺', '快速閃避'], ['必殺', '能量滿時出現']],
+    buttons: [
+      { keys: ['fire'], text: '開火', lit: (sim, i) => sim.tanks[i].power >= 92 },
+      { keys: ['shield'], text: '護盾', lit: (sim, i) => sim.tanks[i].shieldCd <= 0 && sim.shells.some((s) => s.owner !== i && Math.abs(s.x - sim.tanks[i].x) < 260) },
+      { keys: ['dash'], text: '衝刺' },
+      { keys: ['fire', 'shield'], text: '必殺', super: true }
+    ],
+    // 搖桿一次只管一件事：往左右推是移動，往上下推是調仰角，斜推不會互相干擾
+    map([me]) {
+      if (Math.abs(me.y) > Math.abs(me.x)) me.x = 0
+      else me.up = me.down = false
+    }
+  },
   createSim,
   createBot,
   createView,

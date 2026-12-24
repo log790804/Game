@@ -92,7 +92,8 @@ const games = {
     title: '砲彈對決',
     subtitle: '已開放遊玩',
     description: '兩邊同時蓄力隔山互轟，砲彈會炸開地形；看準時機開護盾就能反彈，還能搶空投，三局兩勝。',
-    route: '/game12'
+    route: '/game12',
+    touch: 'solo'
   },
   12: {
     title: '五子棋',

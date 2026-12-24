@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。只讀模擬狀態，不影響規則。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -16,6 +17,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 // 各種砲彈的圖與大小；有兩色的依玩家換圖
 const SHELL = { normal: ['ball', 28, 28, 1], triple: ['ball', 28, 28, 1], mega: ['mega', 56, 56, 1], ice: ['ice', 36, 36], drill: ['drill', 44, 28], meteor: ['meteor', 48, 48, 1] }
 const ICONS = ['triple', 'mega', 'ice', 'drill', 'heal']
+
+const BAND = 3.2 // 手機下方留給按鍵的高度（公尺）
 
 export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
   const stage = createPixelStage(THREE, canvas, { calm, minView: 330, maxView: 500 })
@@ -48,10 +51,11 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
   }
   const colour = (m, hex) => { m.u.c.value.setStyle(hex, THREE.LinearSRGBColorSpace); return m }
 
+  let band = BAND
   // 推近時不超出場地邊界
   const focus = (x, y, sec, zoom) => {
     const half = Math.max(0, (W / 2) * K - (Math.max(210, stage.cam.view * zoom) * stage.vw) / stage.vh / 80)
-    stage.focus(clamp(x, -half, half), Math.max(y, (Math.max(210, stage.cam.view * zoom)) / 80), sec, zoom)
+    stage.focus(clamp(x, -half, half), Math.max(y - (isTouch ? 1.2 : 0), (Math.max(210, stage.cam.view * zoom)) / 80 - (isTouch ? band : 0)), sec, isTouch ? Math.max(0.84, zoom) : zoom)
   }
   // ---- 固定用的小圖形 ----
   // 頭上血條：白色殘影慢慢追上
@@ -623,7 +627,14 @@ export function createView(THREE, canvas, { calm = false, sim: first } = {}) {
     let cx = (x0 + x1) / 2
     if (over) { view = 330; cx = pos[sim.winner].x }
     const half = Math.max(0, edge - (view * asp) / 80)
-    stage.look(clamp(cx, -half, half), over ? Math.max(view / 80, pos[sim.winner].y + 1) : view / 80, view, 2.6)
+    if (isTouch && !over) {
+      // 手機：下方留一條給搖桿與按鍵，兩側也可以超出場地，砲車不會被蓋住
+      view = Math.min(clamp(Math.max(((x1 - x0) * 40) / asp, (y1 + BAND) * 40), 380, 500), 990 / asp)
+      const room = Math.max(0, 12.4 - (view * asp) / 80) // 天空圖寬 25 公尺
+      // 砲車站得高時少留一點，才不會頂到上方名牌
+      band = clamp(view / 40 - Math.max(pos[0].y, pos[1].y) - 4.3, 0.8, BAND)
+      stage.look(clamp(cx, -room, room), view / 80 - band, view, 2.6)
+    } else stage.look(clamp(cx, -half, half), over ? Math.max(view / 80, pos[sim.winner].y + 1) : view / 80, view, 2.6)
     fx.update(dt)
     stage.render(dt, real)
   }

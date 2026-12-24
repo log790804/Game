@@ -81,7 +81,7 @@ export function createArena(kit, stage, fx) {
   const shared = { map: { value: map }, soil: { value: null }, soilN: { value: null }, strp: { value: null }, strpN: { value: null }, rim: { value: vec([1, 1, 1]) }, crust: { value: vec([0, 0, 0]) }, tone: { value: vec([1, 1, 1]) } }
   const blank = new THREE.Texture()
   for (const k of ['soil', 'soilN', 'strp', 'strpN']) shared[k].value = blank
-  const ground = quad(34, 9, 0, shared, `${TERRAIN}
+  const ground = quad(34, 13, 0, shared, `${TERRAIN}
     void main(){ vec2 q = floor(w*40.); vec4 t = colAt(q.x); float d = floor(t.x) - q.y; bool g = t.y > .5; vec4 s = vec4(0.);
       if (g && d > -24. && d < 31.) s = strip(q.x, d, strp);
       if (s.a > .5) { gl_FragColor = vec4(light(s.rgb, strip(q.x, d, strpN).rgb), 1.); return; }
@@ -99,14 +99,14 @@ export function createArena(kit, stage, fx) {
       }
       if (d < 1.) c = vec3(.06,.03,.13);
       gl_FragColor = vec4(light(c, n), 1.); }`)
-  ground.position.set(0, 3.5, 0)
+  ground.position.set(0, 1.5, 0) // 往下多畫 4 公尺，手機畫面下方要留給按鍵
   // 前景草皮：稍微蓋住車輪，砲車才像站在草裡
-  const front = quad(34, 9, 20, shared, `${TERRAIN}
+  const front = quad(34, 13, 20, shared, `${TERRAIN}
     void main(){ vec2 q = floor(w*40.); vec4 t = colAt(q.x); if (t.y < .5) discard; float d = floor(t.x) - q.y + 3.; if (d > 4. || d < -20.) discard;
       vec4 s = strip(q.x + 13., d + 2., strp); if (s.a < .5) discard; gl_FragColor = vec4(light(s.rgb*.92, strip(q.x + 13., d + 2., strpN).rgb), 1.); }`)
   front.position.copy(ground.position)
 
-  const liquid = quad(34, 12, 26, { level: { value: 0 }, lava: { value: 0 }, hot: { value: 0 }, l0: { value: vec([1, 1, 1]) }, l1: { value: vec([1, 1, 1]) }, l2: { value: vec([1, 1, 1]) }, l3: { value: vec([1, 1, 1]) } }, `
+  const liquid = quad(34, 16, 26, { level: { value: 0 }, lava: { value: 0 }, hot: { value: 0 }, l0: { value: vec([1, 1, 1]) }, l1: { value: vec([1, 1, 1]) }, l2: { value: vec([1, 1, 1]) }, l3: { value: vec([1, 1, 1]) } }, `
     void main(){ vec2 q = floor(w*40.); float s = lava > .5 ? .45 : 1.; float top = level + floor(sin(q.x*.045 + time*1.7*s)*2. + sin(q.x*.11 - time*2.6*s)*1.4 + .5); float d = top - q.y; if (d < 0.) discard;
       float by = bayer(gl_FragCoord.xy); vec3 c; float a = lava > .5 ? .97 : .74;
       if (d < 2.) { c = l0; a = 1.; } else if (d < 4. + hot*3.) { c = l1; a = .95; }
@@ -114,7 +114,7 @@ export function createArena(kit, stage, fx) {
         float k = lava > .5 ? n*1.5 - .32 - d*.002 : step(.8, n)*.8 + .4 - d*.006; k = ditherStep(k, 4.); c = k > .7 ? l1 : k > .3 ? l2 : l3; }
       vec3 sum = vec3(0.); for (int i = 0; i < 8; i++){ float f = max(0., 1. - length(lightPos[i].xy - w)/lightPos[i].z); sum += lightCol[i]*f*f; }
       c = (c*mix(ambient, vec3(1.), lava*.5) + floor(sum*4. + by + .5)/4.*.35)*1.; gl_FragColor = vec4(c*a, a); }`)
-  liquid.position.set(0, 4, 0)
+  liquid.position.set(0, 2, 0)
 
   let at = 0
   let look = LOOK[0]
