@@ -1,5 +1,5 @@
 <template>
-  <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel, phone: isTouch }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
+  <main ref="rootRef" class="brawl" :class="{ pixel: game.theme?.pixel, phone: isTouch, live: screen === 'playing' }" :style="{ '--page': game.theme?.page, '--chip': game.theme?.chip }">
     <header v-if="!isTouch" class="bar">
       <RouterLink to="/" class="chip">{{ match ? '回到賽程' : '返回遊戲廳' }}</RouterLink>
       <h1>{{ game.title }}<small v-if="match" class="match-tag">{{ match.label }}</small></h1>
@@ -162,7 +162,7 @@ import { warmStage } from '@/shared/pixel/stage'
 import WinnerBurst from './WinnerBurst.vue'
 import TouchPad from '@/shared/touch/TouchPad.vue'
 import { createPad } from '@/shared/touch/pad'
-import { canInstallHint, goLandscape, isTouch, touchTips } from '@/shared/touch/device'
+import { canInstallHint, goLandscape, isTouch, isZoomed, touchTips } from '@/shared/touch/device'
 
 const props = defineProps({ game: { type: Object, required: true } })
 const game = props.game
@@ -484,6 +484,8 @@ function toggleFullscreen() {
   else if (isTouch) goLandscape(rootRef.value)
   else rootRef.value.requestFullscreen?.()
 }
+// 比賽中按在按鍵之間的空隙也不能觸發瀏覽器的縮放、捲動和長按選取。遊戲收的是 pointer 事件，不受影響
+const onTouch = (e) => { if (screen.value === 'playing' && !isZoomed() && !e.target.closest('.pause')) e.preventDefault() }
 // 比賽中把手機轉直就先暫停，畫面會提示轉回來
 const portrait = window.matchMedia('(orientation: portrait)')
 const onTurn = () => { if (portrait.matches) pause() }
@@ -531,7 +533,10 @@ onMounted(async () => {
   observer.observe(stageRef.value)
   fit()
   input = (game.createInput ?? createInput)(game.keys ?? TWO_PLAYER_KEYS, { onBlur: pause, pad: game.pad, solo: () => vsBot.value })
-  if (isTouch) portrait.addEventListener('change', onTurn)
+  if (isTouch) {
+    portrait.addEventListener('change', onTurn)
+    stageRef.value.addEventListener('touchstart', onTouch, { passive: false })
+  }
   loop = createLoop({ onStep: step, onFrame: frame })
   loop.start()
   ready.value = true
@@ -753,6 +758,7 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 /* 手機版：舞台佔滿整個螢幕，選單改成大按鈕 */
 .brawl.phone { position: fixed; inset: 0; min-height: 0; padding: 0; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .phone .stage, .pixel.phone .stage { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: 0; box-shadow: none; }
+.phone.live, .phone.live :is(.stage, canvas) { touch-action: none; }
 .pixel.phone .plate-1 { left: calc(8px + env(safe-area-inset-left)); }
 .pixel.phone .plate-2 { right: calc(8px + env(safe-area-inset-right)); }
 .pixel.phone .plate { width: min(58cqh, 36cqw); }

@@ -91,6 +91,8 @@
 - `buttons`（最多 4 個）：`{ keys: ['attack'], text, lit?, show?, super? }`。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
 - `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
 
+縮放手勢由 `lockZoom()`（`main.js` 啟動）與外殼在比賽中擋下，因為 iPhone 會忽略 viewport 的禁止縮放。比賽中舞台上的 `touchstart` 已被取消，不會產生 `click`，所以遊戲要收 `pointerdown`。
+
 `createSim` 會多收到 `solo`（是否單人），`createInput` 的選項多了 `solo()`。畫面上寫到按鍵名稱的地方，要用 `isTouch` 換掉。
 
 舊的 `arcade2d/`（已被否決的向量手繪風）與 `arcade3d/` 只為了還沒換完的遊戲暫時保留，不要再用在新畫面。
