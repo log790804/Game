@@ -5,6 +5,8 @@ import { N, at, fiveAt, shapesAt, winningCells } from './board.js'
 
 export const RULES = {
   wins: 2, turn: 20, lockPlies: 3, undo: 1, draws: 3,
+  // 一局下到第 60 手還沒分出勝負，之後光彈先打中對手兩次的人也算贏，免得一直互擋到棋盤下滿
+  finale: 60, finaleHits: 2,
   rushCost: 30, rushKeep: 0.4, rushFloor: 5,
   markReady: 0.6, markSteal: 20,
   quick: 5,
@@ -20,7 +22,7 @@ const REPEAT = [0.2, 0.06] // 按住方向鍵：先等一下，再連續移動
 const T = { settle: 0.3, launch: 0.26, guard: 0.3, tossEnd: 0.4, tossShow: 1.1, strike: 1.5, clear: 3.3, next: 4.1, end: 2.6 }
 
 const newPlayer = (id) => ({
-  id, x: id ? 1 : -1, y: 0, r: 7, c: id ? 8 : 6, gauge: 0, wins: 0, skill: -1, mark: -1, markAge: 0, rushed: false, undo: RULES.undo, slow: 0,
+  id, x: id ? 1 : -1, y: 0, r: 7, c: id ? 8 : 6, gauge: 0, wins: 0, skill: -1, mark: -1, markAge: 0, rushed: false, undo: RULES.undo, slow: 0, hurt: 0,
   hold: [0, 0], stats: { threes: 0, fours: 0, blocks: 0, reads: 0, skills: 0, stones: 0, parries: 0 }
 })
 
@@ -28,7 +30,7 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
   const sim = createCore({ seed, ready }, {
     board: new Array(N * N).fill(0), order: new Array(N * N).fill(0), locks: new Map(),
     players: [newPlayer(0), newPlayer(1)],
-    round: 1, first: 0, turn: 0, mode: 'turn', t: 0, left: turn, used: 0, guard: 0, volley: null, toss: null, ply: 0, draws: 0,
+    finale: false, round: 1, first: 0, turn: 0, mode: 'turn', t: 0, left: turn, used: 0, guard: 0, volley: null, toss: null, ply: 0, draws: 0,
     last: -1, line: null, roundWinner: -1, danger: [[], []], beat: 0, beatT: 0, undoable: null
   })
   const P = sim.players
@@ -107,6 +109,11 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
       sim.hitstop(v.big ? 0.13 : 0.07)
     }
     sim.emit(done, { id: foe.id, big: v.big, slow: foe.slow })
+    if (done === 'hit' && sim.finale) {
+      foe.hurt += 1
+      if (foe.hurt >= RULES.finaleHits) { winRound(P[v.by], v.cells, true); return }
+      sim.emit('finaleHit', { id: foe.id, left: RULES.finaleHits - foe.hurt })
+    }
     sim.mode = 'settle'
     sim.t = 0
   }
@@ -118,11 +125,25 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
       l.left -= 1
       if (l.left <= 0) { sim.locks.delete(i); sim.emit('unlock', { i, kind: l.kind }) }
     }
+    if (sim.ply === RULES.finale) { sim.finale = true; sim.emit('finale', { n: RULES.finaleHits }) }
     beginTurn(1 - sim.turn)
   }
 
   function snapshot(p) {
-    return { by: p.id, board: [...sim.board], order: [...sim.order], locks: new Map([...sim.locks].map(([k, v]) => [k, { ...v }])), gauge: P.map((q) => q.gauge), stats: P.map((q) => ({ ...q.stats })), last: sim.last, ply: sim.ply, left: sim.left }
+    return { by: p.id, board: [...sim.board], order: [...sim.order], locks: new Map([...sim.locks].map(([k, v]) => [k, { ...v }])), gauge: P.map((q) => q.gauge), stats: P.map((q) => ({ ...q.stats })), last: sim.last, ply: sim.ply, finale: sim.finale, hurt: P.map((q) => q.hurt), left: sim.left }
+  }
+
+  function winRound(p, cells, bolt = false) {
+    sim.line = cells
+    sim.roundWinner = p.id
+    sim.mode = 'strike'
+    sim.t = 0
+    p.wins += 1
+    sim.undoable = null
+    sim.danger = [[], []]
+    sim.locks.clear()
+    sim.emit('five', { id: p.id, cells, bolt, last: p.wins >= RULES.wins })
+    sim.hitstop(0.22)
   }
 
   function place(p) {
@@ -156,17 +177,8 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
     }
 
     if (five) {
-      sim.line = five
-      sim.roundWinner = p.id
-      sim.mode = 'strike'
-      sim.t = 0
-      p.wins += 1
       p.stats.fours += 1
-      sim.undoable = null
-      sim.danger = [[], []]
-      sim.locks.clear()
-      sim.emit('five', { id: p.id, cells: five, last: p.wins >= RULES.wins })
-      sim.hitstop(0.22)
+      winRound(p, five)
       return
     }
 
@@ -185,7 +197,7 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
     if (stop) sim.emit('block', { id: p.id, i, strong: stop === 'block4' })
     refresh()
     sim.undoable = snap
-    sim.volley = shapes.length ? { by: p.id, i, big: shapes.length > 1 || shapes[0].kind === 'open4', at: -1, tried: false, done: '' } : null
+    sim.volley = shapes.length ? { by: p.id, i, big: shapes.length > 1 || shapes[0].kind === 'open4', at: -1, tried: false, done: '', cells: [...new Set(shapes.flatMap((s) => s.cells))] } : null
     sim.mode = sim.volley ? 'volley' : 'settle'
     sim.t = 0
     if (sim.board.every(Boolean)) { sim.mode = 'draw'; sim.roundWinner = -1; sim.draws += 1; sim.emit('drawRound') }
@@ -235,6 +247,8 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
     sim.locks = s.locks
     sim.last = s.last
     sim.ply = s.ply
+    sim.finale = s.finale
+    P.forEach((q, k) => { q.hurt = s.hurt[k] })
     P.forEach((q, k) => { q.gauge = s.gauge[k]; q.stats = s.stats[k] })
     sim.undoable = null
     refresh()
@@ -251,11 +265,12 @@ export function createSim({ seed = 1, ready = 2.4, turn = RULES.turn, duel = tru
     sim.line = null
     sim.last = -1
     sim.ply = 0
+    sim.finale = false
     sim.round += 1
     sim.first = loser
     sim.undoable = null
     sim.volley = null
-    P.forEach((p) => { p.slow = 0; p.r = 7; p.c = p.id ? 8 : 6; p.undo = RULES.undo })
+    P.forEach((p) => { p.slow = 0; p.hurt = 0; p.r = 7; p.c = p.id ? 8 : 6; p.undo = RULES.undo })
     refresh()
     // 決勝局重新搶先手，其餘由上一局的輸家先下
     const decider = duel && P.every((p) => p.wins === RULES.wins - 1)

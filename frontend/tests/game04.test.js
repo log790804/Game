@@ -266,6 +266,7 @@ test('被打中前一瞬間小跳可以完美閃避並加速，亂跳或太早�
     return { got, k, events: sim.events.splice(0) }
   }
   const good = jump(0.05)
+  assert.ok(!jump(0.27).got, '提示一出現就跳也要算')
   assert.ok(!good.got && good.k.spin === 0 && good.k.boost > 0 && good.k.gauge >= 20)
   assert.ok(good.events.some((e) => e.type === 'dodge'))
   assert.ok(jump(0.4).got, '跳太早')

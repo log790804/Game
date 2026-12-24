@@ -8,7 +8,9 @@ export const RULES = {
   laps: 3, top: 29, reverse: -7, maxSeg: 8, startSeg: 3, segBonus: 0.009, segGap: 0.95,
   tiers: [0.7, 1.5, 2.5], tierBoost: [0.65, 1.15, 1.9], dash: 2.4, star: 5, shield: 7, spin: 1.05, gravity: 24, hopAir: 1.15, bomb: 0.8, silkFly: 0.28,
   // recover：打滑剩下這段時間內按甩尾可以回正；sprint：離終點這麼近就進入衝刺
-  recover: 0.4, sprint: 300
+  recover: 0.4, sprint: 300,
+  // dodge：小跳後這段時間內被打中算完美閃避，與畫面上「跳！」提示出現的時間一致
+  dodge: 0.3
 }
 export const ITEMS = {
   mushroom: '加速蘑菇', beetle: '追蹤甲蟲', peel: '香蕉皮', bubble: '泡泡護盾',
@@ -513,7 +515,7 @@ function block(sim, k) {
 }
 
 // 在被打中的前一瞬間小跳，可以完美閃避甲蟲、香蕉皮與衝撞
-export const dodging = (k) => k.air && !k.ramped && k.fresh && k.hopT < 0.24
+export const dodging = (k) => !k.ramped && k.fresh && k.hopT < RULES.dodge
 
 export function hit(sim, k, by, kind) {
   if (block(sim, k)) return false

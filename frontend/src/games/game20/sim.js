@@ -186,7 +186,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     f.bufT -= DT
     f.tapT += DT
     f.guardT += DT
-    const dir = Math.abs(i.x) > 0.3 ? Math.sign(i.x) : 0
+    const dir = Math.abs(i.x) > (Math.sign(i.x) === f.lastX ? 0.25 : 0.5) ? Math.sign(i.x) : 0 // 搖桿抖動不算連點
     if (dir && dir !== f.lastX) {
       if (f.tapDir === dir && f.tapT < 0.24) { f.wantDash = dir; f.tapDir = 0 } else { f.tapDir = dir; f.tapT = 0 }
     }

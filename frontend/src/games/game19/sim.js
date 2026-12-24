@@ -662,7 +662,8 @@ export function createSim({ seed = 1, arena = seed % ARENAS.length } = {}) {
     // 快速點兩下同一方向
     f.dashCd -= DT
     f.tapAge += DT
-    const push = Math.abs(inp.x) > 0.5 ? Math.sign(inp.x) : 0
+    // 搖桿停在臨界值附近時會抖動，放開要回到更中間才算，免得自己衝出去
+    const push = Math.abs(inp.x) > (Math.sign(inp.x) === f.lastX ? 0.25 : 0.5) ? Math.sign(inp.x) : 0
     let dashTo = 0
     if (push && push !== f.lastX) {
       if (push === f.tapDir && f.tapAge < DASH.tap) { dashTo = push; f.tapDir = 0 } else { f.tapDir = push; f.tapAge = 0 }

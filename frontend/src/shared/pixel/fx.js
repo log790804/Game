@@ -224,16 +224,21 @@ export function createPixelFx(stage, { z = 40 } = {}) {
     x.font = font
     x.textBaseline = 'middle'
     x.fillText(text, 4, h / 2 + 1)
-    const img = x.getImageData(0, 0, w, h)
-    const on = (i, j) => i >= 0 && j >= 0 && i < w && j < h && img.data[(j * w + i) * 4 + 3] > 118
+    // 外圍多留一圈空白，描邊時就不必逐點檢查邊界（連擊時每次命中都會產生新數字，這裡要快）
+    const src = new Uint32Array(x.getImageData(0, 0, w, h).data.buffer)
+    const W = w + 3
+    const on = new Uint8Array(W * (h + 3))
+    for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) if (src[j * w + i] >>> 24 > 118) on[(j + 2) * W + i + 1] = 1
     const out = x.createImageData(w, h)
-    const put = (i, j, k) => { const o = (j * w + i) * 4; out.data[o] = k[0] * 255; out.data[o + 1] = k[1] * 255; out.data[o + 2] = k[2] * 255; out.data[o + 3] = 255 }
-    const A = rgb(top)
-    const B = rgb(bottom)
-    const K = rgb(ink)
+    const px = new Uint32Array(out.data.buffer)
+    const pack = (k) => ((255 << 24) | (Math.round(k[2] * 255) << 16) | (Math.round(k[1] * 255) << 8) | Math.round(k[0] * 255)) >>> 0
+    const A = pack(rgb(top))
+    const B = pack(rgb(bottom))
+    const K = pack(rgb(ink))
     for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
-      if (on(i, j)) put(i, j, !on(i, j - 1) ? [1, 1, 1] : j < h * 0.52 + ((i + j) % 2) ? A : B)
-      else { let near = false; for (let b = -2; b <= 1 && !near; b += 1) for (let a = -1; a <= 1; a += 1) if (on(i + a, j + b)) { near = true; break } if (near) put(i, j, K) }
+      const q = (j + 2) * W + i + 1
+      if (on[q]) px[j * w + i] = !on[q - W] ? 0xffffffff : j < h * 0.52 + ((i + j) % 2) ? A : B
+      else if (on[q - 1] | on[q + 1] | on[q - W - 1] | on[q - W] | on[q - W + 1] | on[q + W - 1] | on[q + W] | on[q + W + 1] | on[q - 2 * W - 1] | on[q - 2 * W] | on[q - 2 * W + 1]) px[j * w + i] = K
     }
     x.putImageData(out, 0, 0)
     const g = { tex: stage.prepare(new THREE.CanvasTexture(c)), w, h }

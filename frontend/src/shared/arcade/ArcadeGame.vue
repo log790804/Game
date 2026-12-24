@@ -42,9 +42,9 @@
 
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
-      <div v-if="screen === 'intro' && !error" class="panel">
-        <h2>{{ game.heading }}</h2>
-        <p>{{ game.blurb }}</p>
+      <div v-if="(screen === 'intro' || screen === 'paused') && !error" class="panel">
+        <h2>{{ screen === 'paused' ? '暫停中' : game.heading }}</h2>
+        <p v-if="screen === 'intro'">{{ game.blurb }}</p>
         <div class="keys">
           <section v-for="(c, i) in controls" :key="i" :class="`keys-${i + 1}`">
             <h3>{{ match ? `${names[i]}（玩家 ${i + 1}）` : `玩家 ${i + 1}` }}</h3>
@@ -53,17 +53,13 @@
             </dl>
           </section>
         </div>
-        <div class="actions">
-          <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
-          <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
-        </div>
-      </div>
-
-      <div v-else-if="screen === 'paused'" class="panel small">
-        <h2>暫停中</h2>
-        <div class="actions">
+        <div v-if="screen === 'paused'" class="actions">
           <button ref="resumeRef" type="button" class="go" @click="resume">繼續對戰</button>
           <button type="button" class="go second" @click="start(vsBot)">重新開始</button>
+        </div>
+        <div v-else class="actions">
+          <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
+          <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
         </div>
       </div>
 
@@ -77,6 +73,7 @@
             </tr>
           </tbody>
         </table>
+        <p class="tip"><b>訣竅</b>{{ result.tip }}</p>
         <template v-if="match">
           <p v-if="standing" class="standing">紅隊 <b>{{ standing.red }}</b> : <b>{{ standing.blue }}</b> 藍隊</p>
           <p v-else>這一局沒有存進賽程，請回到賽程重新比一次。</p>
@@ -129,6 +126,7 @@ import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
 import { playFanfare } from '@/shared/pixel/celebrate'
+import { warmStage } from '@/shared/pixel/stage'
 import WinnerBurst from './WinnerBurst.vue'
 
 const props = defineProps({ game: { type: Object, required: true } })
@@ -163,7 +161,7 @@ const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
 const records = ref([])
 const streak = reactive([0, 0])
-const result = reactive({ winner: -1, title: '', rows: [] })
+const result = reactive({ winner: -1, title: '', rows: [], tip: '' })
 const burst = ref(false) // 分出勝負後的慶祝，直到離開結算畫面
 const callout = reactive({ text: '', kind: '', key: 0 })
 const cutin = reactive({ name: '', id: 0, key: 0 })
@@ -182,6 +180,8 @@ let input = null
 let loop = null
 let observer = null
 let alive = true
+let tipAt = Math.floor(Math.random() * game.tips.length)
+let waking = 0 // 暫停後的倒數；換成新的數字就代表舊的倒數作廢
 const audio = createAudio()
 const timers = new Set()
 
@@ -211,6 +211,7 @@ const ctx = {
 }
 
 function start(bot) {
+  waking += 1
   timers.forEach(clearTimeout)
   timers.clear()
   burst.value = false
@@ -248,6 +249,8 @@ function toIntro() {
 
 function pause() {
   if (screen.value !== 'playing' || sim.phase === 'over') return
+  waking += 1
+  callout.text = ''
   loop.paused = true
   audio.stopMusic()
   game.onPause?.(ctx)
@@ -256,13 +259,29 @@ function pause() {
 }
 
 function resume() {
+  audio.unlock()
+  screen.value = 'playing'
+  document.activeElement?.blur?.()
+  waking += 1
+  // 有 onPause 的遊戲自己倒數；開場倒數還沒跑完時也不用再數一次
+  if (game.onPause || sim.phase === 'ready') wake()
+  else countIn(3, waking)
+}
+
+// 倒數完才繼續，兩個人都有時間把手放回按鍵上
+function countIn(n, id) {
+  if (id !== waking) return
+  if (!n) { wake(); return }
+  ctx.say(String(n), 'count', 480)
+  audio.sfx.tick()
+  later(() => countIn(n - 1, id), 500)
+}
+
+function wake() {
   input.clear()
   loop.reset()
   loop.paused = false
-  audio.unlock()
   if (!game.ownMusic) audio.startMusic(game.music)
-  screen.value = 'playing'
-  document.activeElement?.blur?.()
 }
 
 function handle(e) {
@@ -281,6 +300,8 @@ function finish() {
   result.winner = w
   result.title = w < 0 ? '平手' : `${names.value[w]} 獲勝`
   result.rows = rows
+  // 每場輪流教一個訣竅，不用捲到下面也看得到
+  result.tip = game.tips[tipAt++ % game.tips.length]
   if (w >= 0) {
     streak[w] += 1
     streak[1 - w] = 0
@@ -402,6 +423,9 @@ onMounted(async () => {
     view = game.createView(THREE, canvasRef.value, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
     // 有圖檔的畫面等載入完再開放開始
     await view.ready
+    if (!alive) return
+    // 先編好所有特效的著色器，第一次出招與中招才不會卡住
+    await (view.warm ? view.warm() : warmStage(canvasRef.value))
     if (!alive) return
   } catch (err) {
     console.error(err)
@@ -598,6 +622,8 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .panel .standing { margin: 14px 0 0; }
 .result tbody th { font-weight: 500; }
 .result tbody td { font-size: 19px; font-weight: 700; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.panel .tip { margin: 12px 0 0; font-size: 14px; line-height: 1.5; text-align: left; }
+.tip b { margin-right: 0.6em; color: var(--gold); }
 .result tbody td.best { opacity: 1; font-weight: 900; }
 
 .below { max-width: 1500px; margin: 22px auto 0; display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; }
@@ -615,6 +641,17 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 @keyframes ready { to { filter: brightness(1.25); } }
 @keyframes cutin { 0% { transform: translateX(var(--from)) rotate(-4deg); } 25%, 80% { transform: rotate(-4deg); opacity: 1; } 100% { transform: rotate(-4deg) scaleY(0.2); opacity: 0; } }
 @keyframes throb { to { transform: translateX(-50%) scale(1.12); } }
+/* 舞台偏矮時收緊說明，招式多的遊戲也不用捲動 */
+@container (max-height: 660px) {
+  .panel { padding: 14px 26px 18px; }
+  .panel h2 { font-size: 28px; }
+  .panel p { margin-bottom: 10px; }
+  .keys section { padding: 8px 14px; }
+  .keys dl { gap: 2px; }
+  .keys dd { line-height: 1.3; }
+  kbd { padding: 2px 6px; border-bottom-width: 3px; }
+  .actions { margin-top: 12px; }
+}
 @media (max-width: 760px) {
   .below, .keys { grid-template-columns: 1fr; }
   .stage { aspect-ratio: auto; height: calc(100vh - 84px); }

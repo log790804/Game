@@ -1,6 +1,15 @@
 // 像素舞台：先把世界畫到低解析畫布（1 公尺 = ppm 像素），再銳利放大到螢幕並加光暈。
 // 座標單位為公尺，y 向上。所有材質都直接輸出 sRGB 顏色，不經過色彩空間轉換。
 const LIGHTS = 8
+// 外殼用畫布找到對應的舞台，開打前先暖機
+const stages = new WeakMap()
+export const warmStage = (canvas) => stages.get(canvas)?.warm()
+
+// 等著色器編譯完成；瀏覽器支援時在背景進行，不卡住畫面。最多等 limit 毫秒，免得一直停在載入中
+export async function programsReady(renderer, limit = 8000) {
+  const end = performance.now() + limit
+  while (performance.now() < end && renderer.info.programs.some((p) => !p.isReady())) await new Promise((ok) => setTimeout(ok, 10))
+}
 
 // 共用 GLSL：4x4 抖色與雜訊
 export const GLSL = `
@@ -66,6 +75,8 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
 
   const loader = new THREE.TextureLoader()
   const loads = []
+  const images = []
+  let disposed = false
   let aspect = 16 / 9
   let outH = 1
   const cam = { x: 0, y: 3, view: 360, trauma: 0, fx: 0, fy: 0, ft: 0, fz: 1, flash: 0, split: 0 }
@@ -78,6 +89,7 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
     texture(url) {
       let t
       loads.push(new Promise((ok, bad) => { t = loader.load(url, ok, undefined, () => bad(new Error(`圖片載入失敗：${url}`))) }))
+      images.push(t)
       return stage.prepare(t)
     },
     prepare(t) {
@@ -85,6 +97,33 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
       return t
     },
     loaded: () => Promise.all(loads),
+    // 特效平常是隱藏的，著色器和圖片要到第一次出現才會編譯、上傳，結果第一次出招或中招就卡一下。
+    // 開打前把所有東西都畫一次，之後就不會再停頓。
+    async warm() {
+      const hidden = []
+      const culled = []
+      scene.traverse((o) => {
+        if (!o.visible) { hidden.push(o); o.visible = true }
+        if (o.frustumCulled) { culled.push(o); o.frustumCulled = false }
+      })
+      try {
+        renderer.setRenderTarget(world)
+        renderer.compile(scene, camera)
+        await programsReady(renderer)
+        if (disposed) return
+        images.forEach((t) => renderer.initTexture(t))
+        renderer.setRenderTarget(world)
+        renderer.render(scene, camera)
+      } finally {
+        hidden.forEach((o) => { o.visible = false })
+        culled.forEach((o) => { o.frustumCulled = true })
+      }
+      renderer.setRenderTarget(world)
+      renderer.clear()
+      blurMat.uniforms.map.value = world.texture
+      run(blurMat, glowA, 4, 4)
+      run(outMat, null)
+    },
     shake(k) { cam.trauma = Math.min(1, cam.trauma + k * (calm ? 0.25 : 1)) },
     flash(k, color = '#ffffff') { if (!calm) { cam.flash = Math.max(cam.flash, k); outMat.uniforms.flash.value.set(...new THREE.Color().setStyle(color, THREE.LinearSRGBColorSpace).toArray(), 0) } },
     split(k) { if (!calm) cam.split = Math.max(cam.split, k) },
@@ -165,6 +204,7 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
       run(outMat, null)
     },
     dispose() {
+      disposed = true
       scene.traverse((m) => {
         m.geometry?.dispose()
         for (const u of Object.values(m.material?.uniforms ?? {})) if (u.value?.isTexture) u.value.dispose()
@@ -177,5 +217,6 @@ export function createPixelStage(THREE, canvas, { ppm = 40, minView = 330, maxVi
   }
   // 光暈貼圖的有效範圍只佔一部分，換算到 0~1
   outMat.fragmentShader = outMat.fragmentShader.replace('texture2D(glow, t/(size + 2.))', 'texture2D(glow, min(t/full, 1.))')
+  stages.set(canvas, stage)
   return stage
 }

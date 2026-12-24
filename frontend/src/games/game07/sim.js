@@ -8,12 +8,13 @@ export const BUMPERS = [{ x: 0, y: 3.1 }, { x: 0, y: -3.1 }]
 export const FRENZY_AT = 50
 const MAX_PUCK = 27
 export const SWEET = [0.6, 0.8] // 吸住多久後放開是會心射門
+const WHIFF = 0.4 // 連續落空時，每次多等的秒數（最多三次）
 const FIELD = 0.34 // 按一下吸球，力場張開多久
 const PERFECT = 0.1 // 衝撞後多久內碰到來球算完美回擊
 
 const makeMallet = (id) => ({
   id, x: id ? 6 : -6, y: 0, px: 0, py: 0, vx: 0, vy: 0, dirX: id ? -1 : 1, dirY: 0,
-  dash: 0, dashCd: 0, hold: null, holdT: 0, catchCd: 0, reach: 0, gauge: 0, fire: false, big: 0, wall: 0, stun: 0, ice: 0, field: 0, dashBuf: 0, catchBuf: 0, ix: 0, iy: 0,
+  dash: 0, dashCd: 0, hold: null, holdT: 0, catchCd: 0, reach: 0, whiff: 0, dryT: 0, gauge: 0, fire: false, big: 0, wall: 0, stun: 0, ice: 0, field: 0, dashBuf: 0, catchBuf: 0, ix: 0, iy: 0,
   stats: { hits: 0, saves: 0, best: 0, shots: 0, fires: 0, perfects: 0 }
 })
 const makePuck = (id, x = 0, y = 0) => ({ id, x, y, px: x, py: y, vx: 0, vy: 0, fire: 0, by: -1, extra: false, spin: 0, rest: 0, heat: 0, sharp: 0, banks: 0, last: '' })
@@ -63,7 +64,12 @@ export function createSim({ seed = 1 } = {}) {
     p.big -= DT
     p.stun -= DT
     p.ice -= DT
+    const open = p.field > 0
     p.field -= DT
+    p.dryT -= DT
+    // 連續落空要等更久，連點就不如看準時機；停手一下就恢復正常
+    if (open && p.field <= 0 && !p.hold) { p.catchCd += WHIFF * p.whiff; p.whiff = Math.min(3, p.whiff + 1) }
+    if (p.catchCd < -1) p.whiff = 0
     p.dashBuf -= DT
     p.catchBuf -= DT
     if (p.stun > 0) inp = noInput()
@@ -75,7 +81,10 @@ export function createSim({ seed = 1 } = {}) {
     p.iy = iy
     // 冷卻中提早按也算數
     if (inp.attackPress) p.dashBuf = BUFFER
-    if (inp.powerPress) p.catchBuf = BUFFER
+    if (inp.powerPress) {
+      p.catchBuf = BUFFER
+      if (!p.hold && p.catchCd > BUFFER && p.field <= 0 && p.dryT <= 0) { p.dryT = 0.5; sim.emit('dry', { id: p.id, x: p.x, y: p.y }) }
+    }
     if (chord(p, inp) && p.gauge >= 100) {
       p.gauge = 0
       p.fire = true
@@ -109,7 +118,7 @@ export function createSim({ seed = 1 } = {}) {
       if (q && sim.serve <= 0 && o.hold !== q) {
         p.hold = q
         p.holdT = 0
-        p.reach = p.field = 0
+        p.reach = p.field = p.whiff = 0
         if (q.by === o.id && Math.hypot(q.vx, q.vy) > 12) {
           p.stats.saves += 1
           gain(sim, p, 7)
