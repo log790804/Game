@@ -142,7 +142,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const fresh = () => ({ beam: null, shake: 0, squash: 0, pop: 0, ox: 0, oy: 0, bend: createSway({ stiff: 120, damp: 7, max: 1 }), lean: 0 })
   let sides = [fresh(), fresh()]
   let falling = []
-  const cx = (id) => (id ? 1 : -1) * (halfW / 2 + 0.35)
+  // 手機把電腦的樓往中間移，才不會被右下角的按鍵蓋住
+  const cx = (id) => (id ? 1 : -1) * (halfW / 2 + 0.35) - (id && isTouch ? 1.9 : 0)
   const sx = (id, x) => cx(id) + x + sides[id].ox
   // 吊臂比樓頂高 8 公尺，平常貼在計分板下方；畫面太矮時改以樓頂為準，至少留 SHOW 公尺看得到最上層
   const REACH = RULES.drop + RULES.rope + 1.2
@@ -278,7 +279,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   function notices(sim) {
     labelAt = 0
     for (const q of labels) q.hide()
-    if (sim.phase !== 'over') sim.players.forEach((p) => slots(sim, p))
+    if (sim.phase !== 'over') sim.players.forEach((p) => { if (!(isTouch && p.id)) slots(sim, p) })
     else for (const q of racks) q.hide()
     for (const p of sim.players) {
       const id = p.id
@@ -503,7 +504,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     }
     drawMap(sim, real)
     // 上方留給時鐘
-    meter.put(0, -0.9, 2.6, halfH * 2 - 3.9)
+    meter.put(isTouch ? -0.9 : 0, -0.9, 2.6, halfH * 2 - 3.9)
     fx.update(dt)
     stage.look(0, 0, VIEW, 100)
     stage.render(dt, real)

@@ -132,11 +132,12 @@ onBeforeUnmount(() => props.pad.clear())
 
 button {
   position: absolute; display: grid; place-items: center; width: 70px; height: 70px; padding: 4px; pointer-events: auto; color: #fff4e0; font-family: inherit; font-weight: 900; font-size: 16px; line-height: 1.15;
-  background: rgb(74 58 134 / 0.78); border: 3px solid #120a24; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 244 224 / 0.4);
+  background: rgb(74 58 134 / 0.46); border: 3px solid rgb(18 10 36 / 0.8); border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 244 224 / 0.5);
+  text-shadow: 0 0 3px #120a24, 0 0 3px #120a24, 0 0 5px #120a24; /* 底色半透明才看得到後面的角色，字靠描邊看清楚 */
 }
 button img { width: 46px; height: 46px; image-rendering: pixelated; pointer-events: none; }
-button.lit { color: #120a24; background: rgb(255 200 58 / 0.92); box-shadow: inset 0 0 0 2px #fff6c8; }
-button.super { color: #120a24; background: #ffc83a; animation: call 0.5s steps(3) infinite alternate; }
+button.lit { color: #120a24; text-shadow: none; background: rgb(255 200 58 / 0.8); box-shadow: inset 0 0 0 2px #fff6c8; }
+button.super { color: #120a24; text-shadow: none; background: #ffc83a; animation: call 0.5s steps(3) infinite alternate; }
 button.down { transform: scale(0.9); filter: brightness(1.35); }
 .solo button { right: calc(var(--x) + env(safe-area-inset-right)); bottom: calc(var(--y) + env(safe-area-inset-bottom)); }
 .solo .b1 { --x: 20px; --y: 20px; width: 88px; height: 88px; font-size: 19px; }
