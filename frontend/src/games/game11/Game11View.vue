@@ -1,5 +1,5 @@
 <template>
-  <div class="tank-war">
+  <div class="tank-war" :class="{ phone: isTouch }">
     <ArcadeGame :game="game" />
   </div>
 </template>
@@ -7,6 +7,7 @@
 <script setup>
 import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim } from './sim'
 import { createBot } from './bot'
 import { createScene, HEART } from './render/scene'
@@ -56,6 +57,22 @@ const game = {
     '空投箱有散彈、貫通砲、追蹤彈、地雷和護盾。有基地受損後，還會出現維修箱。',
     '最後 45 秒是狂熱時間：基地受到的傷害變成 1.5 倍，空投也更頻繁。'
   ],
+  touch: {
+    stick: true,
+    help: [['左手滑動', '移動與瞄準，共八個方向'], ['開火', '點一下開砲；按住蓄力，發光瞬間放開最強'], ['衝刺', '撞飛對手、撞碎磚牆、反彈砲彈'], ['等待重生', '往上或往下滑，選重生點']],
+    buttons: [
+      { keys: ['attack'], text: '開火', lit: (sim, i) => sim.tanks[i].charge >= 1 },
+      { keys: ['power'], text: '衝刺', lit: (sim, i) => sim.tanks[i].dashCd <= 0 },
+      { keys: ['attack', 'power'], text: '必殺', super: true }
+    ],
+    // 搖桿吸附到八個方向，沿著通道走才不會卡牆角
+    map([me]) {
+      if (Math.hypot(me.x, me.y) < 0.3) return
+      const a = Math.round(Math.atan2(me.y, me.x) / (Math.PI / 4)) * (Math.PI / 4)
+      me.x = Math.round(Math.cos(a))
+      me.y = Math.round(Math.sin(a))
+    }
+  },
   createSim,
   createBot,
   createView: createScene,
@@ -69,7 +86,7 @@ const game = {
       heat: (100 - sim.bases[i].hp) * 1.4,
       gauge: Math.floor(t.gauge),
       ready: READY(i),
-      note: !t.alive ? `${Math.max(1, Math.ceil(t.dead))} 秒後重生　上下選位置` : [t.weapon && `${WEAPON[t.weapon]} ×${t.ammo}`, t.gauge >= 100 && READY(i)].filter(Boolean).join('　')
+      note: !t.alive ? `${Math.max(1, Math.ceil(t.dead))} 秒後重生${isTouch ? (i ? '' : '　上下滑選位置') : '　上下選位置'}` : [t.weapon && `${WEAPON[t.weapon]} ×${t.ammo}`, t.gauge >= 100 && READY(i)].filter(Boolean).join('　')
     }))
   }),
   result: (sim) => {
@@ -131,4 +148,14 @@ const game = {
 .tank-war :deep(.pixel .callout.small) { font-size: 5.4cqh; padding-bottom: 66cqh; }
 .tank-war :deep(.pixel .cutin) { top: 12%; bottom: auto; font-size: 6.5cqh; padding: 0.6cqh 0; -webkit-text-stroke-width: 1cqh; }
 .tank-war :deep(.keys dl div) { grid-template-columns: 124px 1fr; }
+/* 手機：名牌放大並避開瀏海 */
+.tank-war.phone :deep(.pixel .plate) { top: 4px; width: 210px; height: 40px; padding: 3px 5px; gap: 2px 6px; grid-template: 'face name hp pct' 15px 'face gauge gauge pct' 11px / 30px auto minmax(0, 1fr) auto; }
+.tank-war.phone :deep(.pixel .plate-1) { left: calc(4px + env(safe-area-inset-left)); }
+.tank-war.phone :deep(.pixel .plate-2) { right: calc(4px + env(safe-area-inset-right)); grid-template: 'pct hp name face' 15px 'pct gauge gauge face' 11px / auto minmax(0, 1fr) auto 30px; }
+.tank-war.phone :deep(.pixel .portrait) { width: 30px; height: 30px; }
+.tank-war.phone :deep(.pixel .plate-name) { font-size: 13px; }
+.tank-war.phone :deep(.pixel .pct) { font-size: 22px; }
+.tank-war.phone :deep(.pixel .hp) { height: 13px; }
+.tank-war.phone :deep(.pixel .gauge) { height: 9px; }
+.tank-war.phone :deep(.pixel .note) { font-size: 13px; }
 </style>
