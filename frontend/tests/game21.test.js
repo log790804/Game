@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BALL_R, COURT, createSim, DT, moveBall, NET, NET_R, RULES, spikeVelocity } from '../src/games/game21/sim.js'
+import { BALL_R, COURT, createSim, DT, landing, moveBall, NET, NET_R, RULES, spikeVelocity } from '../src/games/game21/sim.js'
 import { createBot } from '../src/games/game21/bot.js'
 import { noInput } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
@@ -223,4 +223,44 @@ test('兩個電腦對打：一定會分出勝負，強的贏得多，兩邊公�
   const a = series(16, [0.9, 0.3])
   const b = series(16, [0.3, 0.9])
   assert.ok(a[0] > a[1] && b[1] > b[0], `${a} ${b}`)
+})
+
+test('按著跳躍起跳後直接按攻擊是殺球；放開再按上才是高吊', () => {
+  const spike = (jump) => {
+    const sim = setup({ x: -1.8, foe: 7, ball: { x: -1.4, y: 6.4 } })
+    return find(run(sim, 1, (i) => ({ ...jump(i), attackPress: i === 32 }), {}, 'spike'), 'spike')
+  }
+  assert.equal(spike((i) => ({ jump: true, y: 1, jumpPress: i === 0 })).soft, false)
+  assert.equal(spike((i) => ({ jump: i < 10 || i > 20, jumpPress: i === 0 })).soft, true)
+})
+
+test('按住托球會等球來；放開就收手', () => {
+  const go = (hold) => {
+    const sim = setup({ x: -4, ball: { x: -3.6, y: 6 } })
+    return run(sim, 0.7, (i) => ({ power: hold || i < 5, powerPress: i === 0 }), {}, 'set')
+  }
+  assert.ok(has(go(true), 'set'))
+  assert.ok(!has(go(false), 'set'))
+})
+
+test('在頭頂前方最高處打到是重砲，球比一般殺球快', () => {
+  const hit = (y) => {
+    const sim = setup({ x: -1.6, foe: 7, ball: { x: -1.25, y } })
+    air(sim.players[0], 1.6, 2)
+    return find(run(sim, 0.4, { attackPress: true }, {}, 'spike'), 'spike')
+  }
+  const good = hit(4.1)
+  const low = hit(3)
+  assert.equal(good.crisp, true)
+  assert.equal(low.crisp, false)
+  assert.ok(good.vx > low.vx)
+})
+
+test('落點標記與球實際落地的位置一致', () => {
+  for (const vx of [-9, 3, 12]) {
+    const b = { x: -3, y: 5, vx, vy: 4 }
+    const x = landing(b)
+    while (b.y > BALL_R) moveBall(b, DT)
+    assert.ok(Math.abs(x - b.x) < 0.35, `${x} ${b.x}`)
+  }
 })

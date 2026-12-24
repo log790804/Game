@@ -39,12 +39,14 @@ const game = {
     ['up', '跳躍'],
     ['attack', '空中：殺球，搭配方向鍵改變角度'],
     ['attack', '地面：撲球，救遠處的球'],
-    ['power', '地面：托球，朝網按住會高吊過網'],
-    ['power', '空中：攔網；球不快時是輕吊'],
+    ['power', '地面：托球，可以按住等球；加朝網方向會高吊過網'],
+    ['power', '空中：攔網，可以按住；球不快時是輕吊'],
     ['attack power', '能量滿時同時按：蓄勢，下一球變必殺']
   ],
   tips: [
-    '空中殺球時按住方向：朝網是平射、下是重扣、朝網加下是斜殺、上是高吊。落地前還能改方向。',
+    '空中殺球時按住方向：朝網是平射、下是重扣、朝網加下是斜殺、放開再按上是高吊。打到球之前還能改方向。',
+    '球在頭頂前方、手伸到最高時才按殺球，會打出更快的「重砲」。',
+    '地上的虛線圈是球的落點，先跑到那裡再出手。',
     '離網越近、跳得越高，球才能打得越陡。離網遠時會自動抬高到剛好過網。',
     '對手殺球過來時，在球碰到你的瞬間按托球就是完美接球，會多拿能量。',
     '看到對手在網前起跳，跟著跳起來攔網，可以把殺球直接打回去。',
@@ -67,7 +69,7 @@ const game = {
     const row = (label, key) => ({ label, a: a.stats[key], b: b.stats[key] })
     return {
       scores: [a.score, b.score],
-      rows: [{ label: '得分', a: a.score, b: b.score }, row('殺球', 'spikes'), row('殺球得分', 'aces'), row('攔網', 'blocks'), row('完美接球', 'perfect'), row('撲救', 'dives'), row('輕吊', 'tips'), row('必殺球', 'supers'), { label: '最長來回', a: `${sim.best} 拍`, b: `${sim.best} 拍` }]
+      rows: [{ label: '得分', a: a.score, b: b.score }, row('殺球', 'spikes'), row('重砲', 'crisp'), row('殺球得分', 'aces'), row('攔網', 'blocks'), row('完美接球', 'perfect'), row('撲救', 'dives'), row('輕吊', 'tips'), row('必殺球', 'supers'), { label: '最長來回', a: `${sim.best} 拍`, b: `${sim.best} 拍` }]
     }
   },
   onEvent(e, { say, sfx: s, slowMo, rumble, cutin, combo, audio, sim }) {
@@ -92,7 +94,7 @@ const game = {
       case 'tip': tone({ f: 620, to: 420, t: 0.07, type: 'triangle', v: 0.25 }); break
       case 'spike':
         if (e.big) { s.superStart(); s.boom(); cutin(e.id, SUPER[e.id]); rumble(e.id, 1, 300); cheer(audio, 0.8) } else if (e.soft) pop(300, 0.35)
-        else { s.hit(0.55); pop(200, 0.5); hiss({ t: 0.22, v: 0.22, f: 3200, to: 700, q: 1.2, at: 0.05 }); rumble(e.id, 0.5, 110) }
+        else { s.hit(e.crisp ? 0.85 : 0.55); if (e.crisp) tone({ f: 1400, to: 500, t: 0.16, type: 'square', v: 0.1 }); pop(200, 0.5); hiss({ t: 0.22, v: 0.22, f: 3200, to: 700, q: 1.2, at: 0.05 }); rumble(e.id, 0.5, 110) }
         break
       case 'block': s.hit(e.big ? 1 : 0.75); s.clash(); cheer(audio, e.big ? 1 : 0.5); slowMo(0.35, e.big ? 0.45 : 0.25); rumble(e.id, 0.9, 220); break
       case 'dive': hiss({ t: 0.26, v: 0.26, f: 1400, to: 350, q: 0.7 }); break

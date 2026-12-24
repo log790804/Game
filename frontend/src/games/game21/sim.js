@@ -23,21 +23,23 @@ const JUMP = 12.6
 const GRAVITY = 24
 const FALL_MORE = 16 // 按住下會快速落地
 const CEIL = 11
-const SPIKE = { from: 0.03, to: 0.24, end: 0.38 }
-const BLOCK = { from: 0.03, to: 0.36, end: 0.46 }
-const SET = { from: 0, to: 0.24, end: 0.32, perfect: 0.13 }
-const DIVE = { to: 0.46, end: 0.8, v: 10.5 }
+// again：揮空後多久可以再揮一次。hold：按住不放時，姿勢最多維持多久等球來
+const SPIKE = { from: 0.03, to: 0.3, end: 0.4, again: 0.32 }
+const BLOCK = { from: 0.03, to: 0.36, end: 0.46, hold: 1 }
+const SET = { from: 0, to: 0.24, end: 0.32, hold: 0.8, perfect: 0.13 }
+const DIVE = { to: 0.46, end: 0.74, cancel: 0.58, v: 10.5 }
+const CRISP = 1.12 // 打在甜蜜點的球速倍率
 const SERVE_WAIT = 0.9
 const { abs, hypot, max, min, sign, sqrt } = Math
 
-const newStats = () => ({ spikes: 0, aces: 0, blocks: 0, perfect: 0, dives: 0, supers: 0, tips: 0 })
+const newStats = () => ({ spikes: 0, aces: 0, blocks: 0, perfect: 0, dives: 0, supers: 0, tips: 0, crisp: 0 })
 
 function newPlayer(id) {
   const dir = id === 0 ? 1 : -1
   return {
     id, dir, x: -dir * SERVE_X, y: 0, px: -dir * SERVE_X, py: 0, vx: 0, vy: 0, face: dir, ground: true,
     state: 'free', t: 0, // free | spike | block | set | dive | stun
-    aim: '', lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
+    aim: '', lifted: false, holding: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
     gauge: 0, armed: false, score: 0, streak: 0, stats: newStats()
   }
 }
@@ -55,8 +57,8 @@ export function spikeVector(aim) {
 }
 
 // 殺球的實際速度。離網遠或打點低時自動抬高到剛好過網；直接往下打（down）修正較少，要在網前跳得夠高才會過
-export function spikeVelocity(b, dir, aim, big = false) {
-  const k = big ? 1.32 : 1
+export function spikeVelocity(b, dir, aim, big = false, crisp = false) {
+  const k = big ? 1.32 : crisp ? CRISP : 1
   const [vx, base] = spikeVector(aim).map((v) => v * k)
   const gap = -b.x * dir
   if (gap <= 0.2) return [dir * vx, base]
@@ -68,7 +70,8 @@ export function spikeVelocity(b, dir, aim, big = false) {
 const aimOf = (p, inp) => {
   const f = inp.x * p.dir > 0.3
   if (inp.down || inp.y < -0.3) return f ? 'downForward' : 'down'
-  if (inp.jump || inp.y > 0.3) return f ? 'upForward' : 'up'
+  // 起跳時按著的「上」不算方向，放開再按才是高吊
+  if (p.lifted && (inp.jump || inp.y > 0.3)) return f ? 'upForward' : 'up'
   return f ? 'forward' : ''
 }
 
@@ -103,6 +106,13 @@ export function moveBall(b, dt) {
     }
   }
   return hit
+}
+
+// 球接下來會落在哪裡，給畫面標示落點用
+export function landing(ball) {
+  const b = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy }
+  for (let i = 0; i < 300 && b.y > BALL_R; i += 1) moveBall(b, 1 / 60)
+  return b.x
 }
 
 export function createSim({ seed = 1, target = RULES.target } = {}) {
@@ -182,7 +192,9 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
   function doSpike(p) {
     if (!touch(p)) return
     const big = p.armed
-    ;[ball.vx, ball.vy] = spikeVelocity(ball, p.dir, p.aim, big)
+    // 甜蜜點：剛按下就在頭頂前方的最高處打到，球速更快
+    const crisp = !big && !p.aim.startsWith('up') && p.t <= 0.12 && abs(ball.x - p.x - p.dir * 0.35) < 0.6 && ball.y > p.y + 1.9 && ball.y < p.y + 2.95
+    ;[ball.vx, ball.vy] = spikeVelocity(ball, p.dir, p.aim, big, crisp)
     ball.kind = big ? 'super' : p.aim.startsWith('up') ? 'free' : 'smash'
     ball.by = p.id
     p.hitCd = 0.25
@@ -192,10 +204,11 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       p.stats.supers += 1
       sim.hitstop(0.55)
     } else {
-      gain(sim, p, 5)
-      sim.hitstop(ball.kind === 'smash' ? 0.055 : 0.02)
+      if (crisp) p.stats.crisp += 1
+      gain(sim, p, crisp ? 7 : 5)
+      sim.hitstop(crisp ? 0.085 : ball.kind === 'smash' ? 0.055 : 0.02)
     }
-    emit('spike', { id: p.id, big, aim: p.aim, soft: ball.kind === 'free', x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy })
+    emit('spike', { id: p.id, big, crisp, aim: p.aim, soft: ball.kind === 'free', x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy })
   }
 
   function doBlock(p) {
@@ -310,17 +323,25 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     }
     const dead = sim.mode === 'dead'
     const move = abs(inp.x) > 0.25 ? sign(inp.x) : 0
+    if (!p.ground && !inp.jump && inp.y <= 0.3) p.lifted = true
+    p.holding = !!inp.power
 
     if (p.state === 'stun') {
       p.vx = approach(p.vx, 0, (p.ground ? 16 : 3) * DT)
       if (p.t >= p.stunFor && p.ground) setState(p, 'free')
     } else if (p.state === 'dive') {
       p.vx = p.t < DIVE.to ? p.dodge * DIVE.v * (1 - (p.t / DIVE.to) * 0.55) : approach(p.vx, 0, 40 * DT)
-      if (p.t >= DIVE.end) setState(p, 'free')
+      // 滑行結束後，移動或跳躍可以提早起身
+      if (p.t >= DIVE.end || (p.t >= DIVE.cancel && (move || p.buf.jump > 0))) setState(p, 'free')
     } else {
-      const slow = p.state === 'set' ? 0.35 : 1
+      const slow = p.state === 'set' ? 0.5 : 1
       p.vx = approach(p.vx, move * RUN * slow, (p.ground ? 90 : 46) * DT)
-      const end = { spike: SPIKE.end, block: BLOCK.end, set: SET.end }[p.state]
+      // 托球時自己往球的方向墊一小步
+      const off = ball.x - p.x - p.dir * 0.2
+      if (p.state === 'set' && !move && live() && abs(off) < 2 && ball.y < 5) p.vx = approach(p.vx, clamp(off * 5, -2.6, 2.6), 60 * DT)
+      if (p.state === 'spike' && p.t >= SPIKE.again && p.buf.attack > 0) setState(p, 'free')
+      const hold = p.holding && p.hitCd <= 0
+      const end = { spike: SPIKE.end, block: hold ? BLOCK.hold : BLOCK.end, set: hold ? SET.hold : SET.end }[p.state]
       if (end && p.t >= end) setState(p, 'free')
       if (p.ground && p.state === 'spike') setState(p, 'free')
       if (p.ground && p.state === 'block') setState(p, 'free')
@@ -328,6 +349,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       if (p.buf.jump > 0 && p.ground && (p.state === 'free' || p.state === 'set') && !dead) {
         p.buf.jump = 0
         p.ground = false
+        p.lifted = false
         p.vy = JUMP
         setState(p, 'free')
         emit('jump', { id: p.id, x: p.x })
@@ -385,8 +407,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     if (!live()) return
     if (p.hitCd <= 0) {
       if (p.state === 'spike' && p.t >= SPIKE.from && p.t <= SPIKE.to && inReach(p, 1.25, 0.7, 3.35)) { doSpike(p); return }
-      if (p.state === 'block' && p.t >= BLOCK.from && p.t <= BLOCK.to && inReach(p, 1.05, 0.9, 3.4)) { doBlock(p); return }
-      if (p.state === 'set' && p.t >= SET.from && p.t <= SET.to && inReach(p, 1.2, -0.2, 2.9)) { doSet(p); return }
+      if (p.state === 'block' && p.t >= BLOCK.from && (p.t <= BLOCK.to || p.holding) && inReach(p, 1.05, 0.9, 3.4)) { doBlock(p); return }
+      if (p.state === 'set' && p.t >= SET.from && (p.t <= SET.to || p.holding) && inReach(p, 1.2, -0.2, 2.9)) { doSet(p); return }
       if (p.state === 'dive' && p.t <= DIVE.to + 0.08 && abs(ball.x - p.x - p.dodge * 0.55) < 1.45 && ball.y < p.y + 1.5) { doDive(p); return }
     }
     if (p.cool <= 0 && p.hitCd <= 0 && p.state !== 'dive') bump(p)

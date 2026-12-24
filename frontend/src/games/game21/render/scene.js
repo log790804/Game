@@ -4,7 +4,7 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createPlayer } from './player'
 import { art, cells, createQuad, createWorld } from './world'
-import { BALL_R, RULES } from '../sim'
+import { BALL_R, landing, RULES } from '../sim'
 
 const RAMP = ['fire', 'ice']
 const TINT = ['#ff4a5a', '#3f9dff']
@@ -40,9 +40,37 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const trail = Array.from({ length: 8 }, () => ({ s: kit.sprite(ballSheet, { z: 24, lit: false }).show(false), life: 0, max: 1 }))
   const ball = kit.sprite(ballSheet, { z: 26 })
   // 必殺球的外焰：前端圓、後端拖尾
-  const comet = quad(190, 90, 25, { c2: new THREE.Color(), dir: new THREE.Vector2(1, 0) }, `
-    void main(){ vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x))); float back = max(0., -q.x); float n = fbm(vec2(q.x*.05 + t*13., q.y*.10)); float w = 27.*(1. - back/92.) + (n - .5)*18.; float d = (q.x > 0. ? length(q) : abs(q.y))/max(w, .1);
+  const comet = quad(190, 90, 25, { k: 1, c2: new THREE.Color(), dir: new THREE.Vector2(1, 0) }, `
+    void main(){ vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x))); float back = max(0., -q.x); float n = fbm(vec2(q.x*.05 + t*13., q.y*.10)); float w = (27.*(1. - back/92.) + (n - .5)*18.)*k; float d = (q.x > 0. ? length(q) : abs(q.y))/max(w, .1);
       if (d > 1. || back > 88.) discard; d += bayer(gl_FragCoord.xy)*.16; vec3 k = d < .45 ? vec3(1.,.99,.90) : d < .72 ? mix(c, vec3(1.), .45) : d < .9 ? c : c2; gl_FragColor = vec4(k, .85); }`)
+  // 飛行中的空氣環：垂直於球路的橢圓，被球一路穿過
+  const gusts = Array.from({ length: 10 }, () => ({ m: quad(100, 100, 24, { r: 10, dir: new THREE.Vector2(1, 0) }, `
+    void main(){ vec2 q = vec2(dot(p, dir)/.32, dot(p, vec2(-dir.y, dir.x))); float d = length(q); float w = 5.*(1. - t) + 1.; if (abs(d - r*(.45 + t*.75)) > w || hash(floor(p/3.)) < t*t) discard; gl_FragColor = vec4(mix(vec3(1.), c, .25 + t*.6), .8*(1. - t*.5)); }`), life: 0, max: 1 }))
+  let gustAt = 0
+  let gustT = 0
+  const gust = (x, y, vx, vy, r, hex, life = 0.26) => {
+    const g = gusts[gustAt]
+    gustAt = (gustAt + 1) % gusts.length
+    const v = hypot(vx, vy) || 1
+    g.life = g.max = life
+    g.m.u.r.value = r
+    g.m.u.c.value.copy(color(hex))
+    g.m.u.dir.value.set(vx / v, vy / v)
+    place(g.m, x, y)
+  }
+  // 攔網時手前張開的光盾
+  const shields = [0, 1].map((i) => {
+    const m = quad(60, 120, 25, { k: 0 }, `
+      void main(){ float x = (p.x*${i ? '-1.' : '1.'} + 14.); float e = x - 26.*(1. - pow(abs(p.y)/54., 2.)); if (abs(p.y) > 54. || e > 0. || e < -9.) discard;
+        vec2 h = floor(vec2(p.x, p.y + t*40.)/7.); float g = step(.45, hash(h)); float v = e > -3. ? 1. : .28 + g*.3; if (hash(floor(p/2.)) > a*1.4) discard; gl_FragColor = vec4(mix(c, vec3(1.), max(k, e > -3. ? .6 : 0.))*v, v*.75); }`)
+    m.u.c.value.copy(color(LIGHT[i]))
+    return { m, a: 0, k: 0 }
+  })
+  // 落點標記：只看得到球會掉在哪，快落地時收緊並變亮
+  const aimMark = quad(76, 24, 4, { near: 0 }, `
+    void main(){ vec2 q = vec2(p.x, p.y*3.2); float d = length(q); float r = 34. - near*12.; float g = fract(atan(q.y, q.x)/6.2832*4. + t*.5);
+      if (d < 3.) { gl_FragColor = vec4(c, 1.); return; } if (abs(d - r) < 4.6 && g < .68) { gl_FragColor = abs(d - r) < 3. ? vec4(c, 1.) : vec4(.16, .06, .22, .8); return; } if (d < r) { gl_FragColor = vec4(c, 1.)*(.10 + near*.22); return; } discard; }`)
+  const turn = [0, 0]
   let roll = 0
   let trailAt = 0
   let trailT = 0
@@ -115,8 +143,24 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const p = sim.players[e.id]
     const c = RAMP[e.id]
     switch (e.type) {
-      case 'jump': fx.dust(e.x, 0, 8, 0.9, SAND); m.impulse(4); break
-      case 'land': fx.dust(e.x, 0, 7, min(1.2, e.v / 11), SAND); m.land(); m.impulse(-min(4, e.v * 0.28)); break
+      case 'jump':
+        fx.dust(e.x, 0, 12, 1.2, SAND)
+        fx.ring(e.x, 0.05, 1.5, SAND, { squash: 0.26, thick: 3, life: 0.28 })
+        fx.sparks(e.x, 0.1, 10, SAND, { angle: PI / 2, spread: 0.5, speed: 10, life: 0.3, g: 18 })
+        for (let i = 0; i < 6; i += 1) fx.dot({ x: e.x + fx.R(-0.45, 0.45), y: fx.R(0.2, 1.4), vy: fx.R(8, 14), life: 0.2, size: 2, streak: 0.05, ramp: c })
+        m.impulse(5.5)
+        break
+      case 'swing':
+        fx.slash(p.x + p.dir * 0.2, p.y + 1.7, { from: 150, to: -30, r: 1.2, width: 0.26, ramp: 'white', life: 0.18, facing: p.dir })
+        break
+      case 'reach':
+        shields[e.id].a = 1
+        fx.sparks(p.x + p.dir * 0.5, p.y + 2.4, 8, c, { angle: PI / 2, spread: 0.8, speed: 6, life: 0.25 })
+        break
+      case 'ready':
+        fx.ring(p.x, 0.05, 1.1, c, { squash: 0.26, thick: 3, life: 0.26 })
+        break
+      case 'land': fx.dust(e.x, 0, 10, min(1.4, e.v / 9), SAND); if (e.v > 9) fx.ring(e.x, 0.05, 1.4, SAND, { squash: 0.24, thick: 3, life: 0.26 }); m.land(); m.impulse(-min(4, e.v * 0.28)); break
       case 'serve':
         fx.ring(e.x, e.y, 1.6, c, { life: 0.4 })
         fx.gather(e.x, e.y, c, 1.8, 16)
@@ -153,9 +197,20 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           break
         }
         if (e.soft) { fx.ring(e.x, e.y, 1.3, c, { life: 0.26 }); fx.sparks(e.x, e.y, 8, c, { angle: a, spread: 0.6, speed: 8, life: 0.3 }); break }
-        fx.star(e.x, e.y, 1.5, c, { n: 13, life: 0.22 })
-        fx.ring(e.x, e.y, 2.1, c, { life: 0.32, thick: 5 })
-        fx.sparks(e.x, e.y, 24, c, { angle: a, spread: 0.5, speed: 17, life: 0.38 })
+        for (let i = 0; i < 3; i += 1) gust(e.x + cos(a) * i * 0.75, e.y + sin(a) * i * 0.75, e.vx, e.vy, (e.crisp ? 44 : 32) - i * 8, LIGHT[e.id], 0.26 + i * 0.05)
+        if (e.crisp) {
+          fx.star(e.x, e.y, 2.7, 'white', { n: 8, life: 0.2 })
+          fx.ring(e.x, e.y, 3.4, 'gold', { life: 0.4, thick: 6 })
+          fx.sparks(e.x, e.y, 30, 'gold', { angle: a, spread: 0.9, speed: 19, life: 0.45 })
+          fx.glow(e.x, e.y, 3.8, c, { life: 0.4, light: 1.6 })
+          say('重砲！', e.x, e.y + 1, 27, TINT[e.id])
+          stage.flash(0.14, '#ffffff')
+          stage.shake(0.3)
+          stage.split(1.4)
+        }
+        fx.star(e.x, e.y, 1.9, c, { n: 13, life: 0.24 })
+        fx.ring(e.x, e.y, 2.5, c, { life: 0.34, thick: 6 })
+        fx.sparks(e.x, e.y, 34, c, { angle: a, spread: 0.5, speed: 17, life: 0.38 })
         fx.sparks(e.x, e.y, 8, 'white', { speed: 9, life: 0.22 })
         fx.glow(e.x, e.y, 2.4, c, { life: 0.28 })
         stage.split(1.6)
@@ -164,12 +219,16 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       }
       case 'tip':
         m.act('tip')
-        fx.ring(e.x, e.y, 0.9, 'white', { life: 0.24, thick: 2 })
-        fx.sparks(e.x, e.y, 7, c, { speed: 5, life: 0.3, g: 4 })
+        fx.ring(e.x, e.y, 1.2, c, { life: 0.3, thick: 3 })
+        fx.star(e.x, e.y, 0.8, 'white', { n: 6, life: 0.2 })
+        for (let i = 0; i < 12; i += 1) fx.dot({ x: e.x, y: e.y, vx: p.dir * fx.R(0, 4), vy: fx.R(1, 6), g: 7, sway: 6, life: fx.R(0.4, 0.8), size: 3, ramp: c, glow: 0.6 })
         say('輕吊', p.x, p.y + 3, 15, TINT[e.id], { life: 0.6 })
         break
       case 'block':
         m.act('block')
+        shields[e.id].a = 1.3
+        shields[e.id].k = 1
+        for (let i = 0; i < 3; i += 1) gust(e.x + p.dir * i * 0.7, e.y - i * 0.3, p.dir, -0.4, 50 - i * 11, LIGHT[e.id], 0.3)
         m.impulse(-3)
         stretch = 1
         fx.star(e.x, e.y, e.big ? 3 : 2, c, { n: 15, life: 0.3 })
@@ -188,7 +247,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       case 'set':
         m.act('set')
         m.impulse(e.perfect ? 5 : 3)
+        gust(e.x, e.y + 0.3, 0, 1, e.perfect ? 40 : 26, e.perfect ? '#a8ffb0' : LIGHT[e.id])
         if (e.perfect) {
+          fx.pillar(p.x, 0, 4.5, 1.1, PI / 2, GREEN, 0.35)
+          fx.ring(p.x, 0.05, 3, GREEN, { squash: 0.26, thick: 5, life: 0.4 })
           fx.star(e.x, e.y, e.big ? 2.4 : 1.5, GREEN, { n: 13, life: 0.28 })
           fx.ring(e.x, e.y, e.big ? 3.6 : 2.4, GREEN, { life: 0.4, thick: 5 })
           fx.sparks(e.x, e.y, 26, GREEN, { angle: PI / 2, spread: 1, speed: 12, life: 0.45 })
@@ -204,14 +266,18 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         m.impulse(-3)
         fx.ring(e.x, e.y - 0.4, 0.9, e.hot ? c : 'white', { life: 0.22, thick: 3 })
         fx.sparks(e.x, e.y - 0.4, e.hot ? 14 : 6, e.hot ? c : 'white', { speed: e.hot ? 9 : 5, life: 0.28 })
+        gust(e.x, e.y, 0, 1, e.hot ? 30 : 18, e.hot ? LIGHT[1 - e.id] : '#ffffff', 0.2)
+        if (e.hot) fx.dust(p.x, 0, 10, 1.2, SAND)
         if (e.hot) { m.hit(0.6); stage.shake(0.18) }
         count(sim, e.x, e.y)
         break
-      case 'dive': fx.dust(e.x - e.dir * 0.4, 0, 12, 1.4, SAND); fx.sparks(e.x, 0.3, 8, c, { angle: e.dir > 0 ? PI : 0, spread: 0.4, speed: 9, life: 0.25 }); break
+      case 'dive': fx.dust(e.x - e.dir * 0.4, 0, 16, 1.6, SAND); gust(e.x, 0.7, e.dir, 0, 34, LIGHT[e.id]); sand(e.x - e.dir * 0.4, 10, 0.5); m.impulse(-3); fx.sparks(e.x, 0.3, 8, c, { angle: e.dir > 0 ? PI : 0, spread: 0.4, speed: 9, life: 0.25 }); break
       case 'save':
         fx.star(e.x, e.y, 1.2, 'gold', { n: 11, life: 0.24 })
         fx.ring(e.x, e.y, 1.9, 'gold', { life: 0.32, thick: 4 })
-        sand(e.x, 14, 0.7)
+        sand(e.x, 24, 0.9)
+        gust(e.x, e.y + 0.4, 0, 1, 34, '#ffe27a')
+        fx.glow(e.x, e.y, 2.4, 'gold', { life: 0.3 })
         say('救球！', e.x, 1.9, 21, TINT[e.id])
         stage.shake(0.2)
         world.cheer(0.7, e.id)
@@ -287,9 +353,15 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       g.s.copy(ball).show(true).flash(TINT[b.by], 0.8)
       g.life = g.max = 0.15
     }
-    comet.visible = b.kind === 'super'
+    // 殺球也有焰尾，必殺更大
+    comet.visible = hot && speed > 4
+    if (hot && sim.freeze <= 0 && dt > 0) {
+      gustT -= dt
+      if (gustT <= 0) { gustT = b.kind === 'super' ? 0.045 : 0.07; gust(x, y, b.vx, b.vy, b.kind === 'super' ? 40 : 24, LIGHT[b.by]) }
+    }
     if (comet.visible) {
       comet.u.t.value = clock
+      comet.u.k.value = b.kind === 'super' ? 1.1 : 0.72
       comet.u.c.value.copy(color(b.by ? '#5ad0ff' : '#ff9a2a'))
       comet.u.c2.value.copy(color(b.by ? '#2a5cf0' : '#e0283a'))
       comet.u.dir.value.set(b.vx / (speed || 1), b.vy / (speed || 1))
@@ -297,8 +369,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       comet.u.s.value.set(190, 190)
       comet.scale.set(190 / ppm, 190 / ppm, 1)
       place(comet, x, y)
-      stage.light(x, y, LIGHT[b.by], 5, 1.2, 0.03)
-    } else if (hot) stage.light(x, y, LIGHT[b.by], 3, 0.8, 0.03)
+      stage.light(x, y, LIGHT[b.by], b.kind === 'super' ? 5 : 3.2, b.kind === 'super' ? 1.2 : 0.9, 0.03)
+    }
     return { x, y }
   }
 
@@ -332,6 +404,30 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       marks[2].scale.set((40 * bk) / ppm, (10 * bk) / ppm, 1)
       place(marks[2], b.x, 0)
 
+      for (const g of gusts) {
+        g.life -= step
+        g.m.visible = g.life > 0
+        g.m.u.t.value = 1 - max(0, g.life) / g.max
+      }
+      shields.forEach((s, i) => {
+        const p = sim.players[i]
+        s.a = p.state === 'block' ? max(s.a - dt * 0.8, 0.75) : max(0, s.a - dt * 5)
+        s.k = max(0, s.k - dt * 5)
+        s.m.visible = s.a > 0.05
+        s.m.u.a.value = s.a
+        s.m.u.k.value = s.k
+        s.m.u.t.value = clock
+        place(s.m, models[i].x + p.dir * 0.7, p.y + 2.3)
+      })
+      aimMark.visible = sim.mode === 'rally' && b.y > 1
+      if (aimMark.visible) {
+        const x = landing(sim.ball)
+        aimMark.u.t.value = clock
+        aimMark.u.near.value = clamp(1 - (b.y - 1) / 6, 0, 1)
+        aimMark.u.c.value.copy(color(sim.ball.kind === 'free' ? '#ffe27a' : TINT[sim.ball.by]))
+        place(aimMark, x, 0)
+      }
+
       // 持續性特效以固定頻率產生，與更新率無關
       emitT += frozen ? 0 : dt
       while (emitT > 1 / 60) {
@@ -353,7 +449,18 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
             stage.light(p.x, p.y + 1, LIGHT[p.id], 3, 0.8, 0.03)
           } else if (p.gauge >= 100 && tick % 3 === 0) fx.dot({ x: p.x + fx.R(-0.5, 0.5), y: p.y + fx.R(0, 0.6), vy: fx.R(2, 5), life: 0.4, size: 2, ramp: 'gold', glow: 0.6 })
           if (p.state === 'dive' && p.ground && abs(p.vx) > 2 && p.t > 0.2) fx.dot({ x: p.x + fx.R(-0.5, 0.5), y: 0.05, vx: -p.vx * 0.2, vy: fx.R(1, 4), g: 14, life: 0.4, size: 3, ramp: SAND, glow: 0, ground: 0 })
-          if (p.state === 'free' && p.ground && abs(p.vx) > 5 && Math.random() < 0.16) fx.puff(p.x - Math.sign(p.vx) * 0.3, 0.05, 0.1, SAND, { vx: -Math.sign(p.vx) * 1.2, life: 0.3 })
+          if (p.state === 'free' && p.ground && abs(p.vx) > 4) {
+            // 跑步踢沙；急轉彎時甩出一片
+            const d = Math.sign(p.vx)
+            if (tick % 6 === p.id * 3) {
+              fx.puff(p.x - d * 0.3, 0.05, fx.R(0.09, 0.15), SAND, { vx: -d * 1.4, vy: 0.6, life: 0.34 })
+              for (let i = 0; i < 3; i += 1) fx.dot({ x: p.x - d * 0.25, y: 0.05, vx: -d * fx.R(1, 4), vy: fx.R(1, 4), g: 18, life: 0.35, size: 2, ramp: SAND, glow: 0, ground: 0 })
+            }
+            if (turn[p.id] === -d) { fx.dust(p.x + d * -0.3, 0, 10, 1.1, SAND); fx.sparks(p.x, 0.1, 10, SAND, { angle: d > 0 ? PI * 0.8 : PI * 0.2, spread: 0.4, speed: 8, life: 0.3, g: 18 }) }
+            turn[p.id] = d
+          } else if (abs(p.vx) < 0.1) turn[p.id] = 0
+          // 來回越多拍，球越燙
+          if (p.id === 0 && s.kind === 'free' && sim.mode === 'rally' && sim.rally >= 10 && tick % (sim.rally >= 20 ? 1 : 2) === 0) fx.dot({ x: b.x + fx.R(-0.3, 0.3), y: b.y + fx.R(-0.3, 0.3), vy: fx.R(0.5, 2), life: 0.35, size: sim.rally >= 20 ? 6 : 4, ramp: 'gold', glow: 0.7 })
         }
         if (party > 0) {
           party -= 1 / 60
