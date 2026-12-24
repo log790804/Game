@@ -40,6 +40,7 @@ const game = {
     ['shield', '護盾：抓準時機把砲彈彈回去'],
     ['fire shield', '能量滿時同時按：必殺技']
   ],
+  duoGoal: '按住開火鍵蓄力，放開發射，打中對手的坦克',
   solo: {
     goal: '按住空白鍵蓄力，放開發射，打中電腦的坦克',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', fire: 'space a', shield: 's', super: 'd' },

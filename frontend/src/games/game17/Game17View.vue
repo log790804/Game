@@ -31,6 +31,7 @@ const game = {
     ['power', '有道具先用道具，沒有就在身後變石牆'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
+  duoGoal: '拿到中間的鑰匙，帶到對面的終點',
   solo: {
     goal: '拿到中間的鑰匙，帶到右邊的終點',
     keys: { left: 'left', right: 'right', jump: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },

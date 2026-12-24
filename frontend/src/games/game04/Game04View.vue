@@ -47,6 +47,7 @@ const game = {
     ['dash', '能量滿時狂衝'],
     ['brake', '煞車、倒車']
   ],
+  duoGoal: `車會自己跑，專心轉彎，比對手先跑完 ${RULES.laps} 圈`,
   solo: {
     goal: `車會自己跑，專心轉彎，比電腦先跑完 ${RULES.soloLaps} 圈`,
     strip: { top: '19cqh', bottom: 'auto' }, // 開場按鍵列避開畫面上的資訊

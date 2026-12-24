@@ -37,6 +37,7 @@ const game = {
     ['power', '衝刺：撞飛對手、撞碎磚牆、反彈砲彈'],
     ['attack power', '能量滿時同時按：流星轟炸']
   ],
+  duoGoal: '轟掉對手的基地，也要守住自己的',
   solo: {
     goal: '轟掉右邊藍色基地，也要守住自己的',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },

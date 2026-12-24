@@ -35,6 +35,7 @@ const game = {
     ['attack', '圈出不同的地方，圈上下哪一張都可以'],
     ['power', '丟出干擾卡（每找到一處拿一張）']
   ],
+  duoStrip: { top: '1cqh', bottom: 'auto' }, // 開場比分都是 0，蓋住比分比蓋住圖片好
   solo: {
     goal: '上下兩張圖有五處不同，比電腦先找到三處',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 'd s' },
