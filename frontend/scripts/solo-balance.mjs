@@ -1,5 +1,6 @@
 // 校正單人電腦的強度：讓模擬的真人（玩家 1）和實際的單人電腦打很多場，列出真人勝率。
 // 用法：node scripts/solo-balance.mjs [場數] [遊戲編號...]，例如 node scripts/solo-balance.mjs 60 05 14
+// 加上 STRENGTH=normal 或 hard 可以看玩家調強之後的勝率
 // 模擬的真人 = 低等級電腦 + 恍神 + 動作延遲。這只是估計，仍要以實際遊玩的感覺為準。
 import { readdirSync } from 'node:fs'
 import { createRandom } from '../src/shared/arcade/core.js'
@@ -30,7 +31,7 @@ for (const g of ids) {
       const game = { id: `game${g}`, createBot: (id, o) => createBot(id, { ...o, seed: s * 3 + id * 7, random: rnd, rnd, rng: rnd }) }
       const lag = NO_LAG.includes(g) ? 0 : h.lag
       const human = lagged(distract(game.createBot(0, { level: h.level }), h.lapse, rnd), lag)
-      const bot = soloBot(game, 1, 0, rnd)
+      const bot = soloBot(game, 1, 0, rnd, process.env.STRENGTH ?? 'easy')
       for (let k = 0; sim.phase !== 'over' && k < 120 * 700; k += 1) {
         sim.step([human(sim), bot(sim)])
         sim.events.length = 0
