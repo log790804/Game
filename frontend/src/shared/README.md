@@ -87,8 +87,8 @@
 要讓一款遊戲支援手機，在 `game` 加上 `touch`，並在 `data/gameLobby.js` 標上 `touch: 'solo'` 或 `'duo'`（`tests/touch.test.js` 會檢查兩邊一致）：
 
 - `help: [[名稱, 說明], …]`、選填 `blurb`：手機的操作說明。
-- `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`。
-- `buttons`（最多 4 個）：`{ keys: ['attack'], text, lit?, show?, super? }`。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
+- `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`；`stick: 'x'` 只管左右（賽車）。
+- `buttons`（最多 4 個）：`{ keys: ['attack'], text, icon?, lit?, show?, super? }`。`icon: (sim, 玩家) => 圖片網址` 會畫在文字上方。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
 - 電腦版開場面板要放遊戲自己的選項，用 `#pc-options` 插槽；手機版用 `#options`。
 - `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
 

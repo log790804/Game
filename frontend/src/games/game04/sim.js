@@ -34,9 +34,10 @@ function makeKart(id, track) {
   }
 }
 
-export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2 } = {}) {
+export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2, solo = false } = {}) {
   const track = buildTrack(course)
   const sim = createCore({ seed, ready: 2.4 }, {
+    solo, // 只有一位真人，畫面不分割
     track, course, elapsed: 0, lead: -1, finalLap: false, duel: false, sprint: false,
     karts: Array.from({ length: 2 + cpus }, (_, i) => makeKart(i, track)),
     boxes: track.boxes.map((b) => ({ ...b, off: 0 })),

@@ -4,14 +4,30 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
-import { createSim, RULES } from './sim'
+import { createSim, ITEMS, RULES } from './sim'
 import { COURSES } from './track'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
+import { iconUrl } from './render/look'
+import { isTouch } from '@/shared/touch/device'
 import { assetUrl } from '@/utils/assetUrl'
 
+const NAMES = Object.keys(ITEMS)
+const SEATS = isTouch ? 1 : 2 // 有自己畫面的玩家數；手機只有單人
 // 每比完一場換下一條賽道
 let course = Math.floor(Math.random() * COURSES.length)
+
+// 甩尾鍵在不同時機有不同作用，按鍵文字跟著換
+function driftText(sim, i) {
+  const k = sim.karts[i]
+  if (k.spin > 0) return k.spin <= RULES.recover && !k.fumble && !k.air ? '回正' : '甩尾'
+  return k.air && k.ramped ? '特技' : '甩尾'
+}
+function itemIcon(sim, i) {
+  const k = sim.karts[i]
+  const name = k.roll > 0 ? NAMES[Math.floor(sim.time * 12) % NAMES.length] : k.item
+  return name ? iconUrl(name) : ''
+}
 
 const game = {
   id: 'game04',
@@ -51,7 +67,18 @@ const game = {
     '兩人靠得很近時會進入貼身對決，雙方能量都漲得更快。最後一圈的加速板也會更強。',
     '在身後放香蕉皮也能擋掉甲蟲。被花粉糊住時，加速可以更快甩乾淨。'
   ],
-  createSim: ({ seed }) => createSim({ seed, course }),
+  touch: {
+    blurb: `自動加油，先跑完 ${RULES.laps} 圈就贏。加速撞上對手的尾巴可以咬過來，尾巴越長跑越快。`,
+    stick: 'x',
+    help: [['左邊滑動', '轉向，推越多轉越大'], ['甩尾', '轉彎時按住，放開就加速'], ['道具', '撿到箱子後，按圖示使用'], ['狂衝', '能量滿時出現'], ['煞車', '減速，按住會倒車']],
+    buttons: [
+      { keys: ['drift'], text: driftText, lit: (sim, i) => sim.karts[i].tier > 0 || driftText(sim, i) !== '甩尾' },
+      { keys: ['item'], text: (sim, i) => (sim.karts[i].item ? '' : '道具'), icon: itemIcon, lit: (sim, i) => !!sim.karts[i].item },
+      { keys: ['brake'], text: '煞車' },
+      { keys: ['dash'], text: '狂衝', super: true }
+    ]
+  },
+  createSim: ({ seed }) => createSim({ seed, course, solo: isTouch }),
   createBot,
   createView: createScene,
   hud: (sim) => {
@@ -61,7 +88,7 @@ const game = {
       hurry: sim.finalLap,
       plates: [0, 1].map((i) => {
         const k = sim.karts[i]
-        return { value: k.rank, unit: '名', gauge: Math.floor(k.gauge), ready: `${i ? '↑' : 'W'} 狂衝`, pips: k.seg, pipsMax: RULES.maxSeg }
+        return { value: k.rank, unit: '名', gauge: Math.floor(k.gauge), ready: isTouch ? '狂衝！' : `${i ? '↑' : 'W'} 狂衝`, pips: k.seg, pipsMax: RULES.maxSeg }
       })
     }
   },
@@ -85,7 +112,7 @@ const game = {
   onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin, sim }) {
     if (e.type === 'duel') { audio.setHot(e.on || sim.finalLap); if (e.on) s.guard(); return }
     if (e.type === 'sprint') { s.go(); return }
-    const mine = e.id < 2 || (e.type === 'item' && e.target >= 0 && e.target < 2)
+    const mine = e.id < SEATS || (e.type === 'item' && e.target >= 0 && e.target < SEATS)
     // 電腦車的聲音只留下重要的，避免蓋過玩家
     if (!mine && !['hit', 'pop', 'bump', 'bite', 'final', 'over', 'swap'].includes(e.type)) return
     switch (e.type) {

@@ -1,10 +1,11 @@
-// 左右分割的追車畫面：3D 場景先畫到低解析畫布，描上 1 像素外框後以整數倍放大。
+// 左右分割的追車畫面（手機單人時只有一個全寬畫面）：3D 場景先畫到低解析畫布，描上 1 像素外框後以整數倍放大。
 import { createWorld } from './world.js'
 import { createAtlas } from './sprites.js'
 import { createHud } from './hud.js'
 import { KARTS, TIERS, ITEM_COLORS } from './look.js'
 import { assetUrl } from '@/utils/assetUrl'
 import { programsReady } from '@/shared/pixel/stage'
+import { isTouch } from '@/shared/touch/device'
 import { place, inGap } from '../track.js'
 import { ITEMS, RULES } from '../sim.js'
 import atlasData from './atlas.json'
@@ -17,6 +18,8 @@ const R = (a, b) => a + Math.random() * (b - a)
 const lerp = (a, b, t) => a + (b - a) * t
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const FIRE = ['#fffbe0', '#ffd45a', '#ff7a2a', '#c22a3a']
+// 手機橫放時畫面很寬，垂直視角要收窄，兩側才不會拉長變形
+const WIDE = 11
 const DUST = ['#a89ac8', '#7d6ea0', '#564a78']
 
 export function createScene(THREE, canvas, { calm = false, sim: first }) {
@@ -48,8 +51,10 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   const fxBatch = fxAtlas.batch(420)
   fxBatch.mesh.renderOrder = 3
   scene.add(fxBatch.mesh)
-  const hud = createHud()
-  const cams = [0, 1].map(() => ({ cam: new THREE.PerspectiveCamera(62, 0.89, NEAR, FAR), yaw: 0, x: 0, y: 0, z: 0, fov: 62, shake: 0, flash: 0, split: 0, kick: 0, dip: 0, lift: 0, fresh: true, tint: [1, 1, 1] }))
+  const panes = first.solo ? 1 : 2
+  const narrow = panes === 1 ? WIDE : 0
+  const hud = createHud(panes)
+  const cams = [0, 1].slice(0, panes).map(() => ({ cam: new THREE.PerspectiveCamera(62, 0.89, NEAR, FAR), yaw: 0, x: 0, y: 0, z: 0, fov: 62, shake: 0, flash: 0, split: 0, kick: 0, dip: 0, lift: 0, fresh: true, tint: [1, 1, 1] }))
 
   // ---- 後製：外框、抖色、整數倍放大 ----
   const target = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })
@@ -58,13 +63,13 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   Object.assign(hudTex, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace, premultiplyAlpha: false })
   const post = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { map: { value: target.texture }, depth: { value: target.depthTexture }, hud: { value: hudTex }, glow: { value: glow[1].texture }, size: { value: new THREE.Vector2(4, 4) }, flashA: { value: new THREE.Vector4() }, flashB: { value: new THREE.Vector4() }, split: { value: new THREE.Vector2() } },
+    uniforms: { map: { value: target.texture }, depth: { value: target.depthTexture }, hud: { value: hudTex }, glow: { value: glow[1].texture }, size: { value: new THREE.Vector2(4, 4) }, flashA: { value: new THREE.Vector4() }, flashB: { value: new THREE.Vector4() }, split: { value: new THREE.Vector2() }, panes: { value: panes } },
     vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 v; uniform sampler2D map, depth, hud, glow; uniform vec2 size, split; uniform vec4 flashA, flashB;
+    fragmentShader: `varying vec2 v; uniform sampler2D map, depth, hud, glow; uniform vec2 size, split; uniform float panes; uniform vec4 flashA, flashB;
       float bayer(vec2 p){ vec2 q = floor(mod(p, 4.)); float a = mod(q.x,2.), b = mod(q.y,2.), c = floor(q.x/2.), d = floor(q.y/2.); return (mod(c+d,2.)*2.+d)/16. + (mod(a+b,2.)*2.+b)/4. - .47; }
       float D(vec2 p){ return 1. - texture2D(depth, (p + .5)/size).x; }
       void main(){
-        vec2 p = floor(v*size); float right = step(.5, v.x);
+        vec2 p = floor(v*size); float right = step(1.5, panes)*step(.5, v.x);
         float s = mix(split.x, split.y, right);
         vec3 c = texture2D(map, (p + .5)/size).rgb;
         if (s > .5) { c.r = texture2D(map, (p + vec2(floor(s), 0.) + .5)/size).r; c.b = texture2D(map, (p - vec2(floor(s), 0.) + .5)/size).b; }
@@ -76,7 +81,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
         c = mix(c, vec3(.07,.04,.14), on*.88);
         // 光暈與暗角
         c = 1. - (1. - c)*(1. - texture2D(glow, v).rgb*.62);
-        vec2 q = vec2(fract(v.x*2.) - .5, v.y - .5); c *= 1. - .42*smoothstep(.16, .6, dot(q, q)*1.5);
+        vec2 q = vec2(fract(v.x*panes) - .5, v.y - .5); c *= 1. - .42*smoothstep(.16, .6, dot(q, q)*1.5);
         c = floor(c*28. + bayer(p)*.9 + .5)/28.;
         vec4 f = mix(flashA, flashB, right); c = mix(c, f.rgb, f.a);
         vec4 h = texture2D(hud, v); c = mix(c, h.rgb, h.a);
@@ -221,8 +226,8 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     karts.forEach((k) => { Object.assign(k.view, { flip: 0, spin: 0, squash: 0, wing: 0, tumble: 0, past: [] }) })
   }
 
-  const shake = (i, k) => { if (i < 2 && !calm) cams[i].shake = Math.min(1, cams[i].shake + k) }
-  const flash = (i, k, c) => { if (i < 2 && !calm) { cams[i].flash = k; cams[i].tint = rgb(c) } }
+  const shake = (i, k) => { if (cams[i] && !calm) cams[i].shake = Math.min(1, cams[i].shake + k) }
+  const flash = (i, k, c) => { if (cams[i] && !calm) { cams[i].flash = k; cams[i].tint = rgb(c) } }
 
   // ---- 事件特效 ----
   const FX = {
@@ -231,8 +236,8 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       ring(e.x, e.y + 0.6, e.z, 3, c, 0.3, false)
       burst(e.x, e.y + 0.4, e.z, 16, 9, ['#ffffff', c, c, '#4a2a6a'])
       ground(e, 'ring', 0.8, c, 0.3)
-      if (e.kind === 'mushroom' || e.kind === 'mini3') { play('boom', e.x, e.y + 0.7, e.z, { life: 0.42, size: 0.62, near: -0.6, tie: e.id, back: 1.3 }); if (!calm && e.id < 2) cams[e.id].kick = 1 }
-      if (!calm && e.id < 2) cams[e.id].split = 2
+      if (e.kind === 'mushroom' || e.kind === 'mini3') { play('boom', e.x, e.y + 0.7, e.z, { life: 0.42, size: 0.62, near: -0.6, tie: e.id, back: 1.3 }); if (!calm && cams[e.id]) cams[e.id].kick = 1 }
+      if (!calm && cams[e.id]) cams[e.id].split = 2
       const t = { mini1: '甩尾加速', mini2: '強力甩尾', mini3: '極限甩尾！', draft: '氣流加速', trick: '特技加速！', landing: '完美落地', launch: '完美起跑！', recover: '快速回正！', dodge: '完美閃避！' }[e.kind]
       if (t) hud.say(e.id, t, c, { size: ['mini3', 'launch', 'recover'].includes(e.kind) ? 22 : e.kind === 'dodge' ? 28 : 15 })
       karts[e.id].view.squash = 0.3
@@ -247,16 +252,16 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       puffs(e, e.big ? 14 : 8, e.big ? 9 : 6)
       if (e.big) { play('spark', e.x, e.y + 0.6, e.z, { life: 0.22, size: 1.3, tint: rgb('#ffe27a') }); burst(e.x, e.y + 0.3, e.z, 26, 12, FIRE) }
       shake(e.id, e.big ? 0.75 : 0.35)
-      if (e.id < 2) cams[e.id].dip = e.big ? 1 : 0.5
+      if (cams[e.id]) cams[e.id].dip = e.big ? 1 : 0.5
     },
     ramp(e) {
       play('boom', e.x, e.y + 0.6, e.z, { life: 0.42, size: e.big ? 0.85 : 0.6, near: -0.8, tie: e.id, back: 1.6 })
       puffs(e, 7, 6)
       burst(e.x, e.y, e.z, 20, 10, FIRE)
       karts[e.id].view.squash = -0.45
-      if (e.big && e.id < 2 && !calm) { cams[e.id].kick = 1; cams[e.id].split = 2 }
+      if (e.big && cams[e.id] && !calm) { cams[e.id].kick = 1; cams[e.id].split = 2 }
       hud.say(e.id, e.big ? '飛越！' : '起飛！', '#ffc83a', { size: e.big ? 30 : 20, ms: 1000 })
-      hud.say(e.id, `按${e.id ? '／' : ' G '}做特技`, '#fff4e0', { size: 16, ms: 900 })
+      hud.say(e.id, isTouch ? '按「特技」翻滾' : `按${e.id ? '／' : ' G '}做特技`, '#fff4e0', { size: 16, ms: 900 })
     },
     trick(e) {
       const v = karts[e.id].view
@@ -266,7 +271,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       sparkle(e, 10, 7, RAINBOW)
       hud.say(e.id, ['', '翻滾！', '連續翻滾！', '超級翻滾！'][e.n], '#5affa8', { size: 16 + e.n * 4 })
     },
-    dash(e) { ground(e, 'ring', 1.8, KARTS[e.id].light, 0.5); ground(e, 'sigil', 1, KARTS[e.id].light, 0.5, { turn: 5, grow: 0.6, tie: e.id }); play(['boom', 'warp', 'dust', 'warp'][e.id], e.x, e.y + 0.8, e.z, { life: 0.5, size: 0.95, near: -0.8, tie: e.id, back: 1.4 }); if (e.id < 2 && !calm) cams[e.id].kick = 1; ring(e.x, e.y + 0.3, e.z, 7, KARTS[e.id].light, 0.5); star(e.x, e.y + 1, e.z, 4, '#ffffff', 0.14); burst(e.x, e.y + 0.5, e.z, 40, 15, ['#ffffff', KARTS[e.id].light, KARTS[e.id].main, KARTS[e.id].dark]); hud.say(e.id, '狂衝！', '#ffc83a', { size: 28 }); shake(e.id, 0.5); flash(e.id, 0.5, KARTS[e.id].light) },
+    dash(e) { ground(e, 'ring', 1.8, KARTS[e.id].light, 0.5); ground(e, 'sigil', 1, KARTS[e.id].light, 0.5, { turn: 5, grow: 0.6, tie: e.id }); play(['boom', 'warp', 'dust', 'warp'][e.id], e.x, e.y + 0.8, e.z, { life: 0.5, size: 0.95, near: -0.8, tie: e.id, back: 1.4 }); if (cams[e.id] && !calm) cams[e.id].kick = 1; ring(e.x, e.y + 0.3, e.z, 7, KARTS[e.id].light, 0.5); star(e.x, e.y + 1, e.z, 4, '#ffffff', 0.14); burst(e.x, e.y + 0.5, e.z, 40, 15, ['#ffffff', KARTS[e.id].light, KARTS[e.id].main, KARTS[e.id].dark]); hud.say(e.id, '狂衝！', '#ffc83a', { size: 28 }); shake(e.id, 0.5); flash(e.id, 0.5, KARTS[e.id].light) },
     hit(e) {
       const big = e.kind === 'beetle'
       const name = { beetle: 'hex', peel: 'dust', snail: 'warp' }[e.kind] ?? 'boom'
@@ -276,7 +281,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       ground(e, 'ring', big ? 1.9 : 1.3, '#ffd45a', 0.45)
       puffs(e, 9, 6)
       burst(e.x, e.y + 1, e.z, 40, 14, FIRE, { size: 1.4 })
-      shake(e.id, 1); flash(e.id, 0.6, big ? '#e8a0ff' : '#ffffff'); if (e.id < 2 && !calm) cams[e.id].split = 5
+      shake(e.id, 1); flash(e.id, 0.6, big ? '#e8a0ff' : '#ffffff'); if (cams[e.id] && !calm) cams[e.id].split = 5
       const mark = { beetle: 'beetle', peel: 'peel' }[e.kind] ?? ''
       const by = { beetle: '被甲蟲炸飛！', peel: '踩到香蕉皮！', snail: '撞到蝸牛！', ram: '被撞飛！' }[e.kind]
       hud.banner(e.id, mark, by, '#ff7a5a')
@@ -336,7 +341,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       ring(e.x, e.y + 0.9, e.z, 5, '#ffffff', 0.3, false)
       sparkle(e, 14, 9, ['#ffffff', '#8af0ff', '#ffe27a'])
       flash(e.id, 0.35, '#8af0ff')
-      if (e.id < 2 && !calm) cams[e.id].kick = 1
+      if (cams[e.id] && !calm) cams[e.id].kick = 1
       if (e.by >= 0 && e.by < 2) hud.say(e.by, '被閃掉了！', '#c8b8e8', { size: 18 })
     },
     fumble(e) { hud.say(e.id, '太早按了', '#c8b8e8', { size: 15, ms: 600 }) },
@@ -356,7 +361,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     sprint() { for (const i of [0, 1]) hud.banner(i, '', '最後 300 公尺！', '#ffc83a') },
     lap(e) { if (e.id < 2) { hud.banner(e.id, '', `第 ${e.lap}／${RULES.laps} 圈`, '#ffe27a'); hud.say(e.id, `單圈 ${e.time.toFixed(1)} 秒`, '#fff4e0', { size: 18, ms: 1800 }) } },
     mud(e) { burst(e.x, e.y + 0.3, e.z, 14, 6, ['#a07a6a', '#7a544a', '#5a3a3a']) },
-    gaugeFull(e) { hud.say(e.id, `按 ${e.id ? '↑' : 'W'} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
+    gaugeFull(e) { hud.say(e.id, isTouch ? '能量滿了，按「狂衝」' : `按 ${e.id ? '↑' : 'W'} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
     over(e, sim) {
       const w = e.winner
       if (w < 0) return
@@ -448,7 +453,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     else c.yaw += wrapA(v.a + (k.v < -1 ? 0 : k.slip * -0.12) - c.yaw) * f(k.spin > 0 ? 2 : 7.5)
     c.y += (v.y - c.y) * f(k.air ? 7.5 : 11)
     const rush = k.dash > 0 ? 1 : k.boost > 0 ? 0.6 : 0
-    c.fov += ((calm ? 62 : 60 + Math.min(1, k.v / 27) * 4 + rush * 14 + c.lift * 10 + c.kick * 8) - c.fov) * f(6)
+    c.fov += ((calm ? 62 - narrow : 60 - narrow + Math.min(1, k.v / 27) * 4 + rush * 14 + c.lift * 10 + c.kick * 8) - c.fov) * f(6)
     c.shake = Math.max(0, c.shake - real * 2.4)
     c.flash = Math.max(0, c.flash - real * 5)
     c.split = Math.max(0, c.split - real * 14)
@@ -627,7 +632,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
 
       renderer.setRenderTarget(target)
       target.scissorTest = true
-      const hw = W / 2
+      const hw = W / panes
       cams.forEach((c, i) => {
         target.viewport.set(i * hw, 0, hw, H)
         target.scissor.set(i * hw, 0, hw, H)
@@ -648,7 +653,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
         renderer.render(scene, c.cam)
         post.uniforms[i ? 'flashB' : 'flashA'].value.set(...c.tint, Math.min(0.8, c.flash))
       })
-      post.uniforms.split.value.set(cams[0].split, cams[1].split)
+      post.uniforms.split.value.set(cams[0].split, cams[1]?.split ?? 0)
       quad.material = blur
       blur.uniforms.map.value = target.texture; blur.uniforms.dir.value.set(2.5 / W, 0); blur.uniforms.cut.value = 0.72
       renderer.setRenderTarget(glow[0])
@@ -664,17 +669,19 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       renderer.setPixelRatio(ratio)
       renderer.setSize(w, h, false)
       // 整數倍放大，像素才會一樣大；低解析畫面高約 340～480
-      const k = Math.max(1, Math.round((h * ratio) / 400))
+      const k = Math.max(1, panes === 1 ? Math.ceil((h * ratio) / 420) : Math.round((h * ratio) / 400))
       W = Math.max(4, Math.ceil((w * ratio) / k / 2) * 2)
       H = Math.max(4, Math.ceil((h * ratio) / k))
       target.setSize(W, H)
       glow.forEach((g) => g.setSize(Math.ceil(W / 4), Math.ceil(H / 4)))
-      hud.resize(W, H)
+      // 單人的文字要和觸控按鍵對齊，所以用網頁的尺寸排版
+      if (panes === 1) hud.resize(w, h, parseFloat(getComputedStyle(canvas).getPropertyValue('--safe-left')) || 0)
+      else hud.resize(W, H)
       hudWait = 0
       pMat.uniforms.top.value = Math.max(6, Math.round(H * 0.03))
       hudTex.dispose()
       post.uniforms.size.value.set(W, H)
-      cams.forEach((c) => { c.cam.aspect = W / 2 / H })
+      cams.forEach((c) => { c.cam.aspect = W / panes / H })
     },
     dispose() {
       gone = true
