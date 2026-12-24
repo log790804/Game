@@ -43,7 +43,7 @@
       <template v-if="isTouch && screen === 'playing'">
         <TouchPad
           v-for="(set, i) in padSets" :id="i" :key="`${vsBot}${i}`" :pad="pad" :buttons="set" :state="padState[i]"
-          :stick="!!game.touch.stick" :layout="padSets.length > 1 ? 'side' : 'solo'" :class="{ shared: !vsBot }"
+          :stick="game.touch.stick ?? false" :layout="padSets.length > 1 ? 'side' : 'solo'" :class="{ shared: !vsBot }"
         />
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>
@@ -231,7 +231,7 @@ const padSets = computed(() => {
   const b = game.touch.duo?.buttons ?? game.touch.buttons
   return game.touch.duo?.shared ? [b] : [b, b]
 })
-const padState = reactive([0, 1].map(() => Array.from({ length: 4 }, () => ({ text: '', lit: false, show: true }))))
+const padState = reactive([0, 1].map(() => Array.from({ length: 4 }, () => ({ text: '', icon: '', lit: false, show: true }))))
 function drawPad() {
   padSets.value.forEach((set, i) => {
     const id = who(i)
@@ -239,6 +239,7 @@ function drawPad() {
       const full = hud.plates[id].gauge >= 100
       const p = padState[i][k]
       p.text = typeof b.text === 'function' ? b.text(sim, id) : b.text
+      p.icon = b.icon?.(sim, id) ?? ''
       p.lit = !!b.lit?.(sim, id)
       p.show = b.super ? full : !b.show || !!b.show(sim, id)
     })
@@ -756,7 +757,7 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
   .panel { padding: 16px; }
 }
 /* 手機版：舞台佔滿整個螢幕，選單改成大按鈕 */
-.brawl.phone { position: fixed; inset: 0; min-height: 0; padding: 0; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.brawl.phone { --safe-left: env(safe-area-inset-left, 0px); position: fixed; inset: 0; min-height: 0; padding: 0; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .phone .stage, .pixel.phone .stage { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: 0; box-shadow: none; }
 .phone.live, .phone.live :is(.stage, canvas) { touch-action: none; }
 .pixel.phone .plate-1 { left: calc(8px + env(safe-area-inset-left)); }
@@ -793,6 +794,12 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .phone .panel .install { margin: 10px 0 0; font-size: 13px; }
 .extras { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 .phone .chip { display: inline-grid; place-items: center; min-height: 44px; }
+/* 小手機加上網址列時高度很矮，選單排緊一點，不用捲動 */
+@media (max-height: 340px) {
+  .phone .panel { padding: 8px 18px 10px; }
+  .phone .panel h2 { margin-bottom: 4px; font-size: 20px; }
+  .phone .actions, .phone .panel .install, .phone .extras { margin-top: 8px; }
+}
 .rotate { display: none; }
 @media (orientation: portrait) {
   .rotate { position: absolute; inset: 0; z-index: 5; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #1e1238; }

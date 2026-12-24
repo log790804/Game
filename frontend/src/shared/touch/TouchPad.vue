@@ -17,7 +17,7 @@
         @pointerup="release(i, $event)"
         @pointercancel="release(i, $event)"
         @lostpointercapture="release(i, $event)"
-      >{{ state[i].text }}</button>
+      ><img v-if="state[i].icon" :src="state[i].icon" alt="">{{ state[i].text }}</button>
     </div>
   </div>
 </template>
@@ -30,9 +30,9 @@ const props = defineProps({
   pad: { type: Object, required: true },
   id: { type: Number, default: 0 },
   layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排
-  stick: { type: Boolean, default: false },
+  stick: { type: [Boolean, String], default: false }, // 'x'：只管左右，拇指上下偏掉也不影響
   buttons: { type: Array, required: true }, // [{ keys: ['attack'], … }]
-  state: { type: Array, required: true } // [{ text, lit, show }]，由外殼每格更新
+  state: { type: Array, required: true } // [{ text, icon, lit, show }]，由外殼每格更新
 })
 
 const REACH = 46
@@ -53,7 +53,7 @@ function move(e) {
   if (e.pointerId !== finger.value) return
   const o = origin.value
   let dx = e.clientX - o.cx
-  let dy = e.clientY - o.cy
+  let dy = props.stick === 'x' ? 0 : e.clientY - o.cy
   const len = Math.hypot(dx, dy)
   // 推過頭時搖桿跟著手指走，往回推馬上有反應
   if (len > REACH) {
@@ -103,6 +103,7 @@ button {
   position: absolute; display: grid; place-items: center; width: 70px; height: 70px; padding: 4px; pointer-events: auto; color: #fff4e0; font-family: inherit; font-weight: 900; font-size: 16px; line-height: 1.15;
   background: rgb(74 58 134 / 0.78); border: 3px solid #120a24; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 244 224 / 0.4);
 }
+button img { width: 46px; height: 46px; image-rendering: pixelated; pointer-events: none; }
 button.lit { color: #120a24; background: rgb(255 200 58 / 0.92); box-shadow: inset 0 0 0 2px #fff6c8; }
 button.super { color: #120a24; background: #ffc83a; animation: call 0.5s steps(3) infinite alternate; }
 button.down { transform: scale(0.9); filter: brightness(1.35); }

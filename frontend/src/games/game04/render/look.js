@@ -65,6 +65,13 @@ export function icon(name) {
   return icons.get(name)
 }
 
+// 觸控按鍵用的圖示網址
+const urls = new Map()
+export function iconUrl(name) {
+  if (!urls.has(name)) urls.set(name, icon(name).toDataURL())
+  return urls.get(name)
+}
+
 // 文字以兩倍解析度繪製並加深色描邊，中文在小視窗也看得清楚；回傳的 w、h 是 HUD 的邏輯尺寸
 export const TEXT_SCALE = 2
 const words = new Map()
