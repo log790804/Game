@@ -34,11 +34,28 @@ const TIPS = {
   },
   game14: ({ boards: [me] }) => (me.over ? ['line', '', '泡泡超過紅線了，快消掉最下面的', true] : null),
   game17: ({ key }) => (key.holder === 0 ? ['run', '', '你拿到鑰匙了，往右邊的終點跑'] : key.holder === 1 ? ['steal', '空白鍵', '鑰匙在電腦手上，追上去斬他就會掉'] : null),
+  game18: ({ phase, duel: [me] }) => {
+    if (phase === 'clash') return ['mash', '空白鍵', '子彈撞在一起了，狂按推過去！', true]
+    if (phase === 'hit') return me.act === 'hit' && me.why !== 'early' ? ['dodge', 'S', '下次子彈飛到面前時按這個，就能閃開', true] : null
+    return phase === 'live' && me.gold > 0 && me.ammo > 0 ? ['gold', '空白鍵', '你有黃金子彈，趕快開槍', true] : null
+  },
   game19: ({ fighters: [me, foe] }) => {
     if (me.respawn <= 0 && !me.out && Math.abs(me.x) > 9.5) return ['back', '空白鍵', ['掉出場外了，往島上按方向鍵再跳', '掉出場外了，搖桿推向島上再跳'], true]
     return foe.damage >= 80 ? ['smash', 'S', '電腦的傷害很高了，靠近後按住蓄力再放開'] : null
   },
-  game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null)
+  game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null),
+  game22: (s) => {
+    const [me] = s.players
+    if (s.mode !== 'hunt') return null
+    if (me.cards.length) return ['card', 'D', '拿到干擾卡了，丟給電腦拖慢他']
+    return !me.finds && s.quiet > 6 ? ['how', '', ['上下兩張圖對照著看，一次只看一小塊', '左右兩張圖對照著看，一次只看一小塊']] : null
+  },
+  game23: (s) => {
+    if (s.mode === 'answer' && s.turn.by === 0) return ['answer', '空白鍵', ['搶到了！移到兇手身上，再按一次', '搶到了！點兇手，再按確定'], true]
+    if (s.mode !== 'think' || s.grade !== 'easy') return null
+    if (s.round === 0) return ['mark', '', ['移到嫌疑人身上，和他矛盾的證詞會打 ✗', '點一位嫌疑人，和他矛盾的證詞會打 ✗']]
+    return s.case.clues.length === s.case.all.length ? ['count', '', '✗ 的句數剛好等於假話數，那位就是兇手', true] : null
+  }
 }
 
 const TIMES = 2 // 同一句最多出現幾次，看會了就不再打擾

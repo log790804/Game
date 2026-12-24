@@ -52,7 +52,8 @@ const game = {
     ['skip', '點一下換技能牌，按住出牌']
   ],
   solo: {
-    strip: { maxWidth: '58%' },
+    goal: '八句證詞裡有幾句是假的會先公布，比電腦先找出兇手',
+    strip: { maxWidth: '58%', bottom: '0.3cqh' }, // 蓋住下方按鍵說明就好，不擋住案情
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', power: 'space a', attack: 's', skip: 'f' },
     controls: [
       ['up down left right', '移動游標'],

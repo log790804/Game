@@ -36,7 +36,7 @@ const game = {
     ['power', '丟出干擾卡（每找到一處拿一張）']
   ],
   solo: {
-    goal: '兩張圖有五處不同，比電腦先找到三處',
+    goal: '上下兩張圖有五處不同，比電腦先找到三處',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 'd s' },
     controls: [
       ['up down left right', '移動放大鏡，按住越走越快'],
@@ -61,6 +61,7 @@ const game = {
   createView,
   touch: {
     blurb: `左右兩張圖有 ${RULES.diffs} 處不同，和電腦比誰先找到。先找到 ${RULES.need} 處拿下一張圖，先拿下 ${RULES.wins} 張獲勝。`,
+    goal: '左右兩張圖有五處不同，比電腦先找到三處',
     help: [['點一下', '圈出不同的地方，點左圖或右圖都可以'], ['按住滑動', '移動放大鏡，可以擦掉霧、照亮暗處'], ['干擾卡', '找到一處就拿一張，按右下角丟給電腦'], ['點錯', '會暫停一下，看準再點']],
     buttons: [{ keys: ['power'], text: (sim, i) => CARDS[sim.players[i].cards[0]]?.name ?? '', icon: (sim, i) => (sim.players[i].cards[0] ? icon(sim.players[i].cards[0]) : ''), show: (sim, i) => sim.players[i].cards.length > 0, lit: () => true }]
   },
