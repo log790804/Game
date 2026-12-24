@@ -1,5 +1,5 @@
 // 配樂合成：以模擬的樂曲時間為準往前排程，因此暫停、卡頓後聲音與音符仍然對齊。
-import { lanePitch } from './chart.js'
+import { chordAt, lanePitch } from './chart.js'
 
 const AHEAD = 0.14
 const hz = (m) => 440 * 2 ** ((m - 69) / 12)
@@ -91,44 +91,58 @@ export function createMusic() {
   }
   const snare = (at, v = 0.6) => { hit(at, 0.17, v, 1700, 'bandpass', 0.6); osc(at, 230, 0.1, 'triangle', v * 0.6, drums, { to: 150 }) }
 
+  // 主旋律音色：弦樂、撥弦、銅管；音量比玩家打出的聲音小，漏接時仍聽得出是哪首歌
+  function lead(at, midi, t, kind, v) {
+    const f = hz(midi)
+    if (kind === 'pluck') {
+      osc(at, f, Math.max(0.3, t), 'triangle', v * 1.3, master)
+      osc(at, f * 2, 0.14, 'square', v * 0.25, master, { cut: 4200 })
+    } else for (const d of [-7, 7]) osc(at, f, t * 1.25 + 0.08, 'sawtooth', v * 0.62, master, { cut: kind === 'brass' ? 2400 : 3400, detune: d, attack: kind === 'brass' ? 0.015 : 0.03 })
+    osc(at, f, t, 'sine', v * 0.3, echo)
+  }
+
   function step(i, at) {
-    const { song: tune, bars } = chart
-    const bar = Math.floor(i / 16)
+    const { song: tune, bars, steps, beats } = chart
+    const bar = Math.floor(i / steps)
     const info = bars[bar]
     if (!info) {
-      if (i === bars.length * 16) { kick(at); hit(at, 1.4, 0.5, 5000); [0, 1, 2, 3].forEach((l) => osc(at, hz(lanePitch(tune, 0, l)), 1.6, 'sawtooth', 0.2, synth, { cut: 3000 })) }
+      if (i === bars.length * steps) { kick(at); hit(at, 1.4, 0.5, 5000); [0, 1, 2, 3].forEach((l) => osc(at, hz(lanePitch(chart, tune.verse ? bars.length - 1 : 0, l, steps - 1 - ((steps - 1) % 4))), 1.6, 'sawtooth', 0.2, synth, { cut: 3000 })) }
       return
     }
-    const s = i % 16
+    const s = i % steps
     const { kind } = info
     const full = kind === 'finale'
     const quiet = kind === 'intro' || kind === 'call'
-    const [root, minor] = tune.chords[bar % 4]
-    const base = tune.key + root - 24
+    const chord = chordAt(chart, bar, s)
+    const { minor } = chord
+    const base = chord.root - 24
+    const waltz = beats === 3
+    const melody = chart.tune.get(i)
+    if (melody) lead(at, melody.midi, melody.len * chart.step, tune.lead, full ? 0.13 : 0.11)
     const len = chart.step
     if (kind === 'intro') {
       if (s % 4 === 0) { hit(at, 0.05, 0.4, 6000); osc(at, s ? 880 : 1320, 0.06, 'square', 0.14, drums) }
       if (bar === 1 && s === 0) hit(at, chart.bar, 0.35, 400, 'bandpass', 1.2, 7000)
-      if (bar === 1 && s >= 12) snare(at, 0.2 + (s - 12) * 0.12)
+      if (bar === 1 && s >= steps - 4 && !tune.verse) snare(at, 0.2 + (s - steps + 4) * 0.12)
     } else {
       if (info.first && s === 0) hit(at, 1.2, 0.5, 5200)
-      if (s % 4 === 0 || (full && s === 14)) kick(at)
-      if (s % 8 === 4) snare(at, kind === 'call' ? 0.4 : 0.6)
+      if (waltz ? s === 0 : s % 4 === 0 || (full && s === 14)) kick(at)
+      if (waltz ? s === 4 || s === 8 : s % 8 === 4) snare(at, waltz ? 0.28 : kind === 'call' ? 0.4 : 0.6)
       if (s % 4 === 2) hit(at, 0.07, 0.24, 8500)
       else if (!quiet) hit(at, 0.025, full ? 0.15 : 0.09, 9500)
       // 每四小節的過門
-      if (bar % 4 === 1 && !quiet && s >= 13) snare(at, 0.3 + (s - 13) * 0.1)
+      if (bar % 4 === 1 && !quiet && s >= steps - 3) snare(at, 0.3 + (s - steps + 3) * 0.1)
     }
-    const line = { gallop: [0, 3, 4, 6, 8, 11, 12, 14], offbeat: [2, 6, 10, 14, 15], walk: [0, 4, 6, 8, 12, 14] }[tune.bass]
+    const line = { gallop: [0, 3, 4, 6, 8, 11, 12, 14], offbeat: [2, 6, 10, 14, 15], walk: [0, 4, 6, 8, 12, 14], waltz: [0, 6] }[tune.bass]
     if (kind !== 'intro' && line.includes(s)) {
       const m = base + (tune.bass === 'walk' ? [0, 0, 0, 0, minor ? 3 : 4, 0, 7, 0, 7][Math.floor(s / 2)] ?? 0 : s === 14 || s === 11 ? 12 : 0)
       osc(at, hz(m), len * 1.9, 'sawtooth', 0.62, synth, { cut: full ? 1500 : 800 })
       osc(at, hz(m - 12), len * 1.9, 'sine', 0.5, synth)
     }
     const third = minor ? 3 : 4
-    if (s % 8 === 0 && kind !== 'intro') for (const k of [12, 12 + third, 19]) for (const d of [-9, 9]) osc(at, hz(base + 12 + k), len * 8, 'sawtooth', kind === 'call' ? 0.05 : 0.085, synth, { cut: full ? 3600 : 1700, detune: d, attack: 0.04 })
-    // 琶音鋪底，最終樂章加倍
-    if ((kind === 'bridge' && s % 2 === 0) || full || (kind === 'intro' && s % 2 === 0)) osc(at, hz(base + 36 + [0, third, 7, 12, 7, third][(i * (full ? 1 : 0.5)) % 6 | 0]), len * 1.4, 'square', full ? 0.1 : 0.12, synth, { cut: 2800 })
+    if ((waltz ? s === 4 || s === 8 || (s === 0 && kind === 'call') : s % 8 === 0) && kind !== 'intro') for (const k of [12, 12 + third, 19]) for (const d of [-9, 9]) osc(at, hz(base + 12 + k), len * (waltz ? 3 : 8), 'sawtooth', kind === 'call' ? 0.05 : 0.085, synth, { cut: full ? 3600 : 1700, detune: d, attack: 0.04 })
+    // 琶音鋪底，最終樂章加倍；有原曲旋律時讓開，不搶主角
+    if (!melody && ((kind === 'bridge' && s % 2 === 0) || full || (kind === 'intro' && s % 2 === 0))) osc(at, hz(base + 36 + [0, third, 7, 12, 7, third][(i * (full ? 1 : 0.5)) % 6 | 0]), len * 1.4, 'square', full ? 0.1 : 0.12, synth, { cut: 2800 })
   }
 
   return {
@@ -160,7 +174,7 @@ export function createMusic() {
         offset = want
         if (back) { next = Math.max(0, Math.ceil(time / sim.chart.step - 0.2)); master.gain.cancelScheduledValues(ac.currentTime) }
       } else offset += (want - offset) * 0.04
-      master.gain.setTargetAtTime(muted ? 0 : 0.85, ac.currentTime, 0.01)
+      master.gain.setTargetAtTime(muted ? 0 : 0.7, ac.currentTime, 0.01)
       while (next * sim.chart.step < time + AHEAD + lag) {
         const at = offset + next * sim.chart.step
         if (at > ac.currentTime - 0.04) step(next, Math.max(at, ac.currentTime))
@@ -186,6 +200,21 @@ export function createMusic() {
         osc(at, f * 2, t * 0.7, 'triangle', v * 0.8, pan)
       }
       hit(at, 0.03, 0.3, 4200)
+    },
+    // 太鼓般的敲擊：內側兩軌是渾厚的「咚」，外側兩軌是清脆的「喀」；大音符更重，空打較輕
+    drum(lane, power = 1) {
+      if (!on || !ac) return
+      const at = ac.currentTime
+      const v = Math.min(1.5, power)
+      if (lane === 0 || lane === 3) {
+        hit(at, 0.05, 0.75 * v, 2300, 'bandpass', 1.6)
+        osc(at, 1050, 0.06, 'triangle', 0.4 * v, drums, { to: 620 })
+        if (power > 1) hit(at, 0.12, 0.5, 3400, 'bandpass', 0.8)
+      } else {
+        osc(at, 190, 0.2 + 0.1 * v, 'sine', 0.95 * v, drums, { to: 72 })
+        osc(at, 330, 0.07, 'triangle', 0.35 * v, drums, { to: 160 })
+        hit(at, 0.03, 0.4 * v, 900, 'lowpass')
+      }
     },
     // 力拼連打：越接近推倒對方音越高
     mash(id, tug) {

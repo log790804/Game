@@ -5,7 +5,7 @@ import { arrange, BOTH, buildChart, has, lanePitch, LANES, LEVELS, SONGS } from 
 
 export const WINDOW = { perfect: 0.045, great: 0.085, good: 0.12 }
 const WIDEST = Math.max(...LEVELS.map((l) => l.window))
-export const RULES = { hp: 100, approach: 1.5, resume: 1.5, jamBars: 2, maxWrite: 8, pick: 15, tug: 16 }
+export const RULES = { hp: 100, approach: 1.5, resume: 1.5, jamBars: 2, maxWrite: 8, pick: 25, tug: 16 }
 export const JAMS = { fog: '濃霧', sway: '亂流', rush: '疾落' }
 const POINTS = { perfect: 3, great: 2, good: 1 }
 const SCORE = { perfect: 100, great: 70, good: 40 }
@@ -23,7 +23,7 @@ export function createSim({ seed = 1 } = {}) {
     chart, song: -0.3, hold: 0, players: [newPlayer(0), newPlayer(1)], bar: -1, beat: -1, settled: -1, fill: [0, 0],
     lag: 0, // 喇叭與螢幕延遲的校正量（秒），只套用在附有確切時間的按鍵
     mash: null, // 力拼連打：{ tug: -1~1，正值代表玩家 1 佔優 }
-    phase: 'pick', pick: { left: RULES.pick, time: 0, from: 0, done: 0, step: [0, 0], song: [-1, -1], level: [1, 1] }
+    phase: 'pick', pick: { left: RULES.pick, time: 0, from: 0, done: 0, step: [0, 0], cur: [0, 0], song: [-1, -1], level: [1, 1] }
   })
   const windowOf = (p) => LEVELS[p.level].window
   const late = () => Math.max(0, sim.lag)
@@ -43,7 +43,7 @@ export function createSim({ seed = 1 } = {}) {
 
   function pickStep(inputs) {
     const k = sim.pick
-    if (k.time === 0) sim.emit('pickOpen')
+    if (k.time === 0) { sim.chart = chart = buildChart(seed, 0); sim.emit('pickOpen') }
     k.time += DT
     if (k.done > 0) {
       k.done -= DT
@@ -58,11 +58,10 @@ export function createSim({ seed = 1 } = {}) {
       for (let l = 0; l < LANES; l += 1) {
         if (!inp[`l${l}Press`]) continue
         if (k.step[i] === 0) {
-          k.song[i] = l < SONGS.length ? l : -1
-          k.step[i] = 1
-          // 選了哪首就試聽哪首
-          sim.chart = chart = buildChart(seed, k.song[i])
-          k.from = k.time
+          // 上一首、下一首、選定、隨機；翻到哪首就試聽哪首
+          if (l < 2) k.cur[i] = (k.cur[i] + (l ? 1 : -1) + SONGS.length) % SONGS.length
+          else { k.song[i] = l === 2 ? k.cur[i] : -1; k.step[i] = 1 }
+          if (l < 3 && chart.song !== SONGS[k.cur[i]]) { sim.chart = chart = buildChart(seed, k.cur[i]); k.from = k.time }
         } else if (l === 3) k.step[i] = 0
         else { k.level[i] = l; k.step[i] = 2 }
         sim.emit('pick', { id: i, step: k.step[i], lane: l })
@@ -127,7 +126,7 @@ export function createSim({ seed = 1 } = {}) {
     p.stats[grade] += 1
     p.stats.maxCombo = Math.max(p.stats.maxCombo, p.combo)
     p.score += Math.round(SCORE[grade] * (1 + Math.min(p.combo, 50) / 50))
-    gain(sim, p, CHARGE[grade])
+    gain(sim, p, CHARGE[grade] * (n.big ? 1.5 : 1))
     const b = tally(p, n.bar)
     b.count += 1
     b.max += POINTS.perfect
@@ -147,11 +146,19 @@ export function createSim({ seed = 1 } = {}) {
     let gap = reach
     for (const n of p.notes) {
       if (n.t - t > reach) break
-      if (n.state !== 'wait' || (n.lane !== lane && !n.duel)) continue
+      if (n.state !== 'wait' || n.roll || (n.lane !== lane && !n.duel)) continue
       const d = Math.abs(n.t - t)
       if (d <= gap) { gap = d; best = n }
     }
     if (!best) {
+      const roll = p.notes.find((n) => n.roll && n.state === 'wait' && t > n.t - 0.08 && t < n.t + n.len + 0.05)
+      if (roll) {
+        roll.hits = (roll.hits ?? 0) + 1
+        p.score += 40
+        gain(sim, p, 0.5)
+        sim.emit('roll', { id: p.id, lane, n: roll.hits, full: roll.hits >= roll.need, pitch: lanePitch(chart, roll.bar, lane) })
+        return
+      }
       // 亂按會拉低這個小節的評價
       const now = barOf(t)
       if (chart.bars[now] && !chart.bars[now].mash && (has(chart.bars[now].answerer, p.id) || !['intro', 'call'].includes(chart.bars[now].kind))) tally(p, now).pts -= 1
@@ -168,7 +175,7 @@ export function createSim({ seed = 1 } = {}) {
     const grade = score(p, best, err)
     best.state = best.len ? 'hold' : 'done'
     best.grade = grade
-    sim.emit('judge', { id: p.id, lane, grade, err, exact, pitch: best.pitch, len: best.len, combo: p.combo })
+    sim.emit('judge', { id: p.id, lane, grade, err, exact, big: best.big, pitch: best.pitch, len: best.len, combo: p.combo })
   }
 
   // 出題：對齊最近的八分音符，一小節後落到對手面前；踩得準就變成強化音符
@@ -179,7 +186,7 @@ export function createSim({ seed = 1 } = {}) {
     const n = barOf(at)
     if (!chart.bars[n] || !has(chart.bars[n].writer, p.id)) return
     const charged = Math.abs(t - at) <= WINDOW.perfect
-    if (put(p, lane, at, n, charged)) sim.emit('write', { id: p.id, lane, charged, pitch: lanePitch(chart.song, n, lane), t: at + chart.bar })
+    if (put(p, lane, at, n, charged)) sim.emit('write', { id: p.id, lane, charged, pitch: lanePitch(chart, n, lane), t: at + chart.bar })
     else sim.emit('stray', { id: p.id, lane })
   }
   function put(p, lane, at, n, charged) {
@@ -187,7 +194,7 @@ export function createSim({ seed = 1 } = {}) {
     const mine = foe.notes.filter((o) => o.echo && o.bar === n + 1)
     const t = at + chart.bar
     if (mine.length >= RULES.maxWrite || mine.some((o) => o.lane === lane && Math.abs(o.t - t) < 0.01)) return false
-    foe.notes.push({ t, bar: n + 1, step: Math.round((at - n * chart.bar) / chart.step), lane, len: 0, duel: false, echo: true, charged, born: sim.song, pitch: lanePitch(chart.song, n + 1, lane), state: 'wait' })
+    foe.notes.push({ t, bar: n + 1, step: Math.round((at - n * chart.bar) / chart.step), lane, len: 0, duel: false, echo: true, charged, born: sim.song, pitch: lanePitch(chart, n + 1, lane), state: 'wait' })
     foe.notes.sort((a, b) => a.t - b.t)
     return true
   }
@@ -201,7 +208,8 @@ export function createSim({ seed = 1 } = {}) {
     sim.fill[p.id] = slot
     const foe = sim.players[1 - p.id]
     const count = foe.notes.filter((o) => o.echo && o.bar === sim.bar + 1).length
-    if ((slot === 5 && count < 2) || (slot === 6 && count < 3) || (slot === 7 && count < 4)) {
+    const left = chart.steps / 2 - slot
+    if (left <= 3 && count < 5 - left) {
       const lane = Math.floor(sim.rnd() * LANES)
       if (put(p, lane, sim.bar * chart.bar + slot * chart.step * 2, sim.bar, false)) sim.emit('write', { id: p.id, lane, charged: false, auto: true })
     }
@@ -347,6 +355,16 @@ export function createSim({ seed = 1 } = {}) {
     for (const p of sim.players) {
       for (const o of p.notes) {
         if (o.t > sim.song) break
+        if (o.roll) {
+          if (o.state !== 'wait' || sim.song < o.t + o.len + 0.06 + late()) continue
+          o.state = 'done'
+          // 敲滿就是滿分，敲得多的人在這小節佔優
+          const b = tally(p, o.bar)
+          b.max += 4
+          b.pts += Math.min(1, (o.hits ?? 0) / o.need) * 4
+          sim.emit('rollEnd', { id: p.id, n: o.hits ?? 0, full: (o.hits ?? 0) >= o.need })
+          continue
+        }
         if (o.state === 'wait' && sim.song - o.t > WINDOW.good * windowOf(p) + late() + 0.017) drop(p, o)
         else if (o.state === 'hold') {
           const end = o.t + o.len

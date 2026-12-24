@@ -72,10 +72,12 @@ const game = {
   ],
   pad: { l0: [14], l1: [15], l2: [2], l3: [1], skill: [4, 5, 6, 7] },
   controls: [
-    ['lanes', '選歌、選難度；音符落到光圈時按下'],
+    ['lanes', '音符落到光圈時按下；選歌時依序是上一首、下一首、選定、隨機'],
     ['skill', '能量滿時干擾對手']
   ],
   tips: [
+    '收錄卡農、四季・春、命運、給愛麗絲等 13 首名曲，音符就跟著主旋律走。翻到哪首就會試聽哪首。',
+    '大顆的音符能量加成。寬版的金色長條是連打音符，什麼鍵都行，在它結束前敲越多下越好。',
     '開場先選歌，再各選各的難度。輕鬆的音符少、判定寬、受傷也輕，新手和高手也能一起打；狂熱的音符最多，留給想挑戰的人。',
     '長條音符要按住，到尾端再放開。亂按會拉低這個小節的評價。',
     '金色長音符按哪一軌都可以，兩人比誰更接近拍點，贏的人直接出手。',
@@ -140,13 +142,16 @@ const game = {
       case 'picked': s.go(); say(`${e.split ? '抽中' : '♪'} ${e.song}`, 'small', 1200); break
       case 'mashSoon': say('力拼！', 'hot', 700); break
       case 'mashStart': say('連打！', 'start', 600); s.go(); break
-      case 'mash': music.mash(e.id, ctx.sim.mash?.tug ?? 0); break
+      case 'mash': music.drum(e.lane, 0.8); music.mash(e.id, ctx.sim.mash?.tug ?? 0); break
       case 'mashEnd': s.boom(); break
       case 'finalSoon': say('決勝一擊！', 'hot', 1200); break
       case 'over': saveLag(); break
-      case 'judge': calibrate(e, ctx.sim); music.note(e.id, e.pitch, e.grade, e.len); break
-      case 'write': music.note(e.id, e.pitch ?? 69, e.charged ? 'perfect' : 'good'); break
-      case 'duelHit': music.note(e.id, e.pitch, e.grade, 0.5); break
+      case 'stray': music.drum(e.lane, 0.45); break
+      case 'roll': music.drum(e.lane, 0.9); music.note(e.id, e.pitch, 'good'); break
+      case 'rollEnd': if (e.full) s.full(); break
+      case 'judge': calibrate(e, ctx.sim); music.drum(e.lane, e.big ? 1.45 : e.grade === 'good' ? 0.7 : 1); music.note(e.id, e.pitch, e.grade, e.len); break
+      case 'write': if (!e.auto) music.drum(e.lane, 0.9); music.note(e.id, e.pitch ?? 69, e.charged ? 'perfect' : 'good'); break
+      case 'duelHit': music.drum(1, 1.5); music.note(e.id, e.pitch, e.grade, 0.5); break
       case 'miss': case 'holdBreak': music.slip(e.id); break
       case 'section':
         if (e.kind === 'intro') say(`♪ ${ctx.sim.chart.song.name}`, 'small', 2200)

@@ -16,9 +16,9 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
     const p = sim.players[id]
     const out = {}
     if (sim.phase === 'pick') {
-      // 隨機選歌，難度固定標準
+      // 選歌讓給對手（自己選隨機），難度固定標準
       picking += 1
-      if (picking % 70 === 0 && sim.pick.step[id] < 2) out[sim.pick.step[id] ? 'l1Press' : `l${Math.floor(rnd() * LANES)}Press`] = true
+      if (picking % 70 === 0 && sim.pick.step[id] < 2) out[sim.pick.step[id] ? 'l1Press' : 'l3Press'] = true
       return out
     }
     if (sim.phase !== 'fight' || sim.hold > 0) return out
@@ -26,6 +26,12 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
       if (n.t > sim.song + 0.2) break
       if (n.state === 'hold') { out[`l${n.lane}`] = true; continue }
       if (n.state !== 'wait') continue
+      if (n.roll) {
+        if (sim.song < n.t || sim.song > n.t + n.len) continue
+        mash += (4 + level * 5 + rnd() * 2) / 120
+        if (mash >= 1) { mash = 0; out[`l${1 + Math.floor(rnd() * 2)}Press`] = true }
+        continue
+      }
       if (!plans.has(n)) plans.set(n, rnd() < (1 - level) * (p.jam ? 0.3 : 0.14) ? Infinity : n.t + wobble() * (p.jam ? 1.4 : 1))
       if (sim.song >= plans.get(n)) {
         const lane = n.duel ? 1 : n.lane

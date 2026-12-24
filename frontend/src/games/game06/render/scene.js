@@ -30,7 +30,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const lanes = [0, 1].map((i) => createLanes(stage, i, TINT[i]))
   const actors = [0, 1].map((i) => createPerformer(kit, stage, i))
   const tags = [0, 1].map((i) => ({
-    grade: label(33), hint: label(33), pick: Array.from({ length: 6 }, () => label(33)), shown: '', combo: label(31), turn: label(32), keys: KEYS[i].map((k) => label(38).set(k, { size: 14, top: '#ffffff', bottom: '#d8c8ff' }))
+    grade: label(33), hint: label(33), pick: Array.from({ length: 6 }, () => label(33)), menu: Array.from({ length: 4 }, () => label(33)), roll: label(35), shown: '', combo: label(31), turn: label(32), keys: KEYS[i].map((k) => label(38).set(k, { size: 14, top: '#ffffff', bottom: '#d8c8ff' }))
   }))
   const chest = GROUND + 1
   // 力拼連打的兩道光束，交會點隨拉鋸移動
@@ -76,19 +76,30 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   function showPick(sim, id) {
     const k = sim.pick
     const step = sim.phase === 'pick' ? k.step[id] : -1
-    const key = `${step}|${k.done > 0}`
+    const key = `${step}|${k.cur[id]}|${k.done > 0}`
     const t = tags[id]
     if (t.shown === key) return
     t.shown = key
     t.pick.forEach((l) => l.hide())
-    if (step < 0) return
-    const names = step === 0 ? [...SONGS.map((s) => s.name), '隨機'] : [...LEVELS.map((l) => l.name), '重選歌']
+    if (step < 0) { t.menu.forEach((l) => l.hide()); return }
+    const plain = { size: 15, top: '#ffffff', bottom: '#d8c8ff' }
+    const dim = { size: 14, top: '#b8a8d8', bottom: '#8a7ab0' }
     t.pick[0].set(step === 0 ? '選一首歌' : step === 1 ? '選你的難度' : '準備好了！', { size: 19 })
-    if (step < 2) names.forEach((n, i) => t.pick[i + 1].set(`${KEYS[id][i]}  ${n}`, { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+    if (step === 0) {
+      const at = (d) => SONGS[(k.cur[id] + d + SONGS.length) % SONGS.length]
+      t.pick[1].set(at(-1).name, dim)
+      t.pick[2].set(at(0).name, { size: 21, top: '#ffffff', bottom: '#ffc83a' })
+      t.pick[3].set(at(0).by, { ...plain, size: 14 })
+      t.pick[4].set(at(1).name, dim)
+      ;['上首', '下首', '選定', '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+      return
+    }
+    t.menu.forEach((l) => l.hide())
+    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${KEYS[id][i]}  ${n}`, { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
     else {
-      t.pick[1].set(k.song[id] < 0 ? '隨機' : SONGS[k.song[id]].name, { size: 15, top: '#ffffff', bottom: '#d8c8ff' })
-      t.pick[2].set(LEVELS[k.level[id]].name, { size: 15, top: '#ffffff', bottom: '#d8c8ff' })
-      if (!(k.done > 0)) t.pick[4].set('等對手選完', { size: 12, top: '#d8c8ff', bottom: '#9a90b8' })
+      t.pick[1].set(k.song[id] < 0 ? '隨機' : SONGS[k.song[id]].name, plain)
+      t.pick[2].set(LEVELS[k.level[id]].name, plain)
+      if (!(k.done > 0)) t.pick[4].set('等對手選完', dim)
     }
   }
   function showCombo(sim, id) {
@@ -114,7 +125,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     reset() {
       actors.forEach((a) => a.reset())
       waiting.length = 0
-      tags.forEach((t) => { t.grade.hide(); t.combo.hide(); t.turn.hide(); t.hint.hide(); t.pick.forEach((l) => l.hide()); t.shown = '' })
+      tags.forEach((t) => { t.grade.hide(); t.combo.hide(); t.turn.hide(); t.hint.hide(); [...t.pick, ...t.menu, t.roll].forEach((l) => l.hide()); t.shown = '' })
       beam.visible = false
     },
     event(e, sim) {
@@ -122,6 +133,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       switch (e.type) {
         case 'judge':
           pop(id, e.lane, e.grade)
+          if (e.big) {
+            fx.ring(lanes[id].x(e.lane), HIT, 1.7, LANE_RAMPS[e.lane], { life: 0.35, thick: 5, squash: 0.7 })
+            fx.sparks(lanes[id].x(e.lane), HIT, 12, LANE_RAMPS[e.lane], { angle: PI / 2, spread: 1.1, speed: 11, life: 0.4 })
+            stage.shake(0.09)
+          }
           showGrade(id, e.grade, e.err)
           showCombo(sim, id)
           actors[id].hop(e.grade === 'perfect' ? 0.7 : 0.35)
@@ -132,6 +148,17 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
             actors[id].leap()
             world.cheer(1)
           }
+          break
+        // 連打音符：數字越敲越大
+        case 'roll':
+          lanes[id].flash(e.lane)
+          fx.star(lanes[id].x(e.lane), HIT, 0.9, 'gold', { n: 8, life: 0.14 })
+          fx.sparks(lanes[id].x(e.lane), HIT, 5, 'fire', { angle: PI / 2, spread: 0.9, speed: 9, life: 0.3 })
+          tags[id].roll.set(`${e.n} 連打`, { size: Math.min(30, 19 + e.n), top: '#ffffff', bottom: e.full ? '#ff5a3a' : '#ffc83a', life: 0.7 })
+          actors[id].hop(0.5)
+          break
+        case 'rollEnd':
+          if (e.full) { fx.text('敲好敲滿！', mid(id), HIT + 2.8, { size: 21, vy: 1.4, g: 1, life: 1 }); fx.ring(mid(id), HIT, 2.4, 'gold', { life: 0.4, thick: 6, squash: 0.5 }); world.cheer(1) }
           break
         case 'stray': lanes[id].flash(e.lane, 0.35); break
         case 'miss': case 'holdBreak':
@@ -316,6 +343,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         t.hint.update(cx, HIT + 1.35, dt)
         showPick(sim, i)
         t.pick.forEach((l, k) => l.update(cx, k ? 1.2 - k * 0.85 : 1.9, dt))
+        t.menu.forEach((l, k) => l.update(lanes[i].x(k), HIT + 0.75, dt))
+        t.roll.update(cx, HIT + 1.9, dt)
         t.combo.update(cx, 1.5, dt)
         t.turn.update(cx, -0.4, dt)
         t.keys.forEach((k, l) => k.update(lanes[i].x(l), HIT - 0.68, dt))
