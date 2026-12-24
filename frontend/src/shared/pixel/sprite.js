@@ -55,7 +55,10 @@ export function createSpriteKit(stage) {
     return api
   }
   // 載入圖集：base.png、base-n.png（法線）與 JSON
-  const sheet = (url, data) => ({ ...data, map: stage.texture(url), normal: stage.texture(url.replace('.png', '-n.png')) })
+  // flat：不下載法線圖，改用一格朝向鏡頭的法線，光源照樣有亮度，只少了立體明暗
+  let level
+  const flatNormal = () => { level ??= stage.prepare(new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1)); level.needsUpdate = true; return level }
+  const sheet = (url, data, { flat = false } = {}) => ({ ...data, map: stage.texture(url), normal: flat ? flatNormal() : stage.texture(url.replace('.png', '-n.png')) })
   const image = (url, w, h, { normal = false, ...o } = {}) => sprite({ map: stage.texture(url), normal: normal ? stage.texture(url.replace('.png', '-n.png')) : null, w, h, anims: {} }, o)
   return { sprite, sheet, image }
 }

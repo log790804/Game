@@ -6,7 +6,7 @@ import { assetUrl } from '@/utils/assetUrl'
 
 const open = gameLobbyCards.filter((c) => c.touch)
 const later = gameLobbyCards.filter((c) => !c.touch)
-const coverFor = (no) => assetUrl(`/assets/HOME/covers/cover-G${no}.png`)
+const coverFor = (no) => assetUrl(`/assets/HOME/covers/cover-G${no}.webp`)
 </script>
 
 <template>
