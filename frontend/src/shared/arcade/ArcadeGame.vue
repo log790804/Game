@@ -116,7 +116,7 @@
             </tr>
           </tbody>
         </table>
-        <p class="tip"><b>訣竅</b>{{ result.tip }}</p>
+        <p class="tip"><b>{{ result.advice ? '下次試試' : '訣竅' }}</b>{{ result.tip }}</p>
         <template v-if="match">
           <p v-if="standing" class="standing">紅隊 <b>{{ standing.red }}</b> : <b>{{ standing.blue }}</b> 藍隊</p>
           <p v-else>這一局沒有存進賽程，請回到賽程重新比一次。</p>
@@ -187,6 +187,7 @@ import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { soloBot } from './easy'
+import { adviceFor } from './advice'
 import { createLiveCoach } from './coach'
 import { play, soloBindings, soloHelp } from './solo'
 import { createAudio } from './audio'
@@ -263,7 +264,7 @@ const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
 const records = ref([])
 const streak = reactive([0, 0])
-const result = reactive({ winner: -1, title: '', rows: [], tip: '' })
+const result = reactive({ winner: -1, title: '', rows: [], tip: '', advice: false })
 const burst = ref(false) // 分出勝負後的慶祝，直到離開結算畫面
 const callout = reactive({ text: '', kind: '', key: 0 })
 const cutin = reactive({ name: '', id: 0, key: 0 })
@@ -284,6 +285,7 @@ let loop = null
 let observer = null
 let alive = true
 let tipAt = Math.floor(Math.random() * tips.length)
+let lastAdvice = ''
 let waking = 0 // 暫停後的倒數；換成新的數字就代表舊的倒數作廢
 const audio = createAudio()
 
@@ -482,8 +484,11 @@ function finish() {
   result.winner = w
   result.title = w < 0 ? '平手' : `${names.value[w]} 獲勝`
   result.rows = rows
-  // 每場輪流教一個訣竅，不用捲到下面也看得到
-  result.tip = tips[tipAt++ % tips.length]
+  // 輸給電腦時依這場的數據給建議；其他時候每場輪流教一個訣竅
+  const advice = vsBot.value && w === 1 ? adviceFor(game.id, sim, { touch: isTouch, last: lastAdvice }) : null
+  if (advice) lastAdvice = advice
+  result.advice = !!advice
+  result.tip = advice ?? tips[tipAt++ % tips.length]
   if (w >= 0) {
     streak[w] += 1
     streak[1 - w] = 0
