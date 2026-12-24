@@ -22,7 +22,8 @@ const games = {
     title: '空戰射擊',
     subtitle: '已開放遊玩',
     description: '兩人各守一片空域，用連環爆炸把敵機變成彗星砸向對手，還能翻滾彈回子彈、派母艦進攻，先贏兩回合獲勝。',
-    route: '/game02'
+    route: '/game02',
+    touch: 'solo'
   },
   2: {
     title: '高樓疊疊樂',
