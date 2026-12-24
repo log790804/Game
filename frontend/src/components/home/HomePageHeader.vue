@@ -1,6 +1,6 @@
 <template>
   <header class="lobby-header">
-    <HomeTitle :variant="variant" />
+    <HomeTitle />
     <nav class="modes" aria-label="遊玩模式">
       <button
         v-for="m in modes"
@@ -19,7 +19,6 @@
 </template>
 
 <script setup>
-import { assetUrl } from '@/utils/assetUrl'
 import HomeTitle from './HomeTitle.vue'
 
 defineProps({ mode: { type: String, default: 'normal' } })
@@ -29,9 +28,6 @@ const modes = [
   { id: 'normal', title: '一般對戰', text: '玩家 1 對玩家 2，自己選遊戲' },
   { id: 'team', title: '紅藍競賽', text: '兩隊隨機抽人、抽遊戲' }
 ]
-// 選款用：網址加 ?title=duel、neon、line 預覽，選定後移除
-const variant = new URLSearchParams(location.search).get('title') ?? 'duel'
-document.querySelector('link[rel=icon]').href = assetUrl(`/assets/HOME/title/${variant}-icon.png`)
 </script>
 
 <style scoped>

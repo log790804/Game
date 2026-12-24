@@ -1,13 +1,13 @@
-"""大廳標題視覺：騎士對死神（duel）、霓虹招牌（neon）、遊戲工廠（line）。
+"""大廳標題視覺「騎士對死神」與分頁圖示。
 
 用法（在 repo 根目錄）：python art/pixel/home_titles.py
-只需要 numpy、Pillow。角色直接取自 game19、game08 的圖集。
+只需要 numpy、Pillow。角色直接取自 game19 的圖集。
 """
 import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2] / 'frontend'
 OUT = ROOT / 'public/assets/HOME/title'
@@ -153,7 +153,7 @@ def save(a, name):
     print(name, im.size)
 
 
-# ---------- A 騎士對死神 ----------
+# ---------- 騎士對死神 ----------
 def duel():
     W, H = 262, 92
     a = new(W, H)
@@ -172,141 +172,13 @@ def duel():
     paint(a, on & (e < 4.6 * (1 - t) + 1.2), INK)
     paint(a, on & (e < 3.4 * (1 - t) + .3), rgb('#ffd45a'))
     paint(a, on & (e < 1.9 * (1 - t) + .1), (255, 255, 255))
-    save(a, 'duel-logo.png')
-    strip('game19', 'p1', 'idle', False, 'duel-p1.png')
-    strip('game19', 'p2', 'idle', True, 'duel-p2.png')
-
-
-# ---------- B 霓虹招牌 ----------
-def tube(m):
-    """把字形縮成管線：取外輪廓 2 像素。"""
-    inner = m & shift(m, 1, 0) & shift(m, -1, 0) & shift(m, 0, 1) & shift(m, 0, -1)
-    inner2 = inner & shift(inner, 1, 0) & shift(inner, -1, 0) & shift(inner, 0, 1) & shift(inner, 0, -1)
-    return m & ~inner2, m & ~inner
-
-
-def ball(d, cx, cy, r, pal):
-    for k, (f, off) in enumerate(((1, 0), (.84, .1), (.6, .24), (.26, .42))):
-        q = r * f
-        x, y = cx - r * off, cy - r * off
-        d.ellipse((x - q, y - q, x + q, y + q), fill=pal[k])
-
-
-def neon():
-    W, H = 330, 104
-    im = Image.new('RGBA', (W, H)); d = ImageDraw.Draw(im)
-    # 燈箱：外框、金屬邊、深色面板
-    x0, y0, x1, y1 = 42, 2, W - 43, H - 3
-    for k, col in ((0, INK), (2, '#ffcf5a'), (4, '#c8782a'), (12, INK), (14, '#1a0e34')):
-        d.rounded_rectangle((x0 + k, y0 + k, x1 - k, y1 - k), max(2, 9 - k // 2), fill=col)
-    for y in range(y0 + 16, y1 - 14, 4):
-        d.line((x0 + 15, y, x1 - 15, y), fill='#22133f')
-    bulbs = []
-    n = 22; step = (x1 - x0 - 16) / (n - 1)
-    for i in range(n):
-        x = round(x0 + 8 + i * step); bulbs += [(x, y0 + 8, i), (x, y1 - 8, i + 1)]
-    for j in range(1, 8):
-        y = round(y0 + 8 + j * (y1 - y0 - 16) / 8); bulbs += [(x0 + 8, y, j), (x1 - 8, y, j + 1)]
-    # 兩側搖桿：紅、藍
-    for cx, pal in ((20, ('#5c0c34', '#d8203c', '#ff5a5a', '#ffe4d8')), (W - 21, ('#142470', '#1c62d8', '#4aa8ff', '#e8fbff'))):
-        d.rounded_rectangle((cx - 20, 76, cx + 20, H - 3), 5, fill=INK)
-        d.rounded_rectangle((cx - 18, 78, cx + 18, H - 5), 4, fill=pal[1])
-        d.rectangle((cx - 18, 92, cx + 18, H - 7), fill=pal[0])
-        d.line((cx - 15, 79, cx + 15, 79), fill=pal[2])
-        d.ellipse((cx - 11, 73, cx + 11, 84), fill=INK); d.ellipse((cx - 8, 75, cx + 8, 81), fill='#4a3a86')
-        d.rectangle((cx - 4, 40, cx + 4, 78), fill=INK); d.rectangle((cx - 2, 40, cx + 2, 78), fill='#8a7cc0')
-        d.line((cx - 1, 40, cx - 1, 77), fill='#f0eaff')
-        d.ellipse((cx - 18, 11, cx + 18, 47), fill=INK); ball(d, cx, 29, 16, pal)
-    a = np.array(im)
-    g = word('GAME', 42, 34, 10, 6, 8)
-    f = word('FACTORY', 23, 22, 6, 4, 6)
-    lights = Image.new('RGBA', (W, H))
-    for m, y, hot, core, dim in ((g, 20, '#ff3c64', '#ffeee6', '#7c1640'), (f, 63, '#28b4ff', '#e6ffff', '#174a86')):
-        M = place(m, H, W, (W - m.shape[1]) // 2, y)
-        t, edge = tube(M)
-        paint(a, M, rgb(dim))
-        l = new(W, H); paint(l, t, rgb(hot)); paint(l, edge & (shift(M, 1, 0) | shift(M, 0, 1)) & t, rgb(core))
-        lights.alpha_composite(Image.fromarray(l))
-    for k in (0, 1):
-        out = Image.fromarray(a.copy()); l = lights.copy(); dl = ImageDraw.Draw(l)
-        do = ImageDraw.Draw(out)
-        for x, y, i in bulbs:
-            on = i % 2 == k
-            do.rectangle((x - 2, y - 2, x + 2, y + 2), fill='#7a3c1c')
-            (dl if on else do).rectangle((x - 1, y - 1, x + 1, y + 1), fill='#fff6d0' if on else '#b8742c')
-            if on:
-                for p in ((x - 2, y), (x + 2, y), (x, y - 2), (x, y + 2)):
-                    dl.point(p, fill='#ffd45a')
-        glow = np.array(l.filter(ImageFilter.GaussianBlur(5))).astype(float)
-        base = np.array(out).astype(float)
-        base[..., :3] = np.minimum(255, base[..., :3] + glow[..., :3] * (glow[..., 3:] / 255) * .95)
-        out = Image.fromarray(base.astype(np.uint8)); out.alpha_composite(l)
-        save(out, f'neon-{k}.png')
-
-
-# ---------- C 遊戲工廠 ----------
-def line():
-    W, H = 420, 118
-    im = Image.new('RGBA', (W, H)); d = ImageDraw.Draw(im)
-    # 輸送帶
-    by = 82
-    d.rounded_rectangle((0, by, W - 1, H - 1), 17, fill=INK)
-    d.rounded_rectangle((2, by + 2, W - 3, H - 3), 15, fill='#3a2c6c')
-    d.rounded_rectangle((2, by + 2, W - 3, by + 9), 4, fill='#8a7cc0')
-    for x in range(10, W - 10, 10):
-        d.line((x, by + 3, x - 3, by + 8), fill='#4a3a86', width=2)
-    d.rectangle((26, by + 9, W - 27, H - 3), fill='#20143e')
-    for cx in (17, W - 18):
-        d.ellipse((cx - 11, by + 9, cx + 11, by + 31), fill=INK); d.ellipse((cx - 9, by + 11, cx + 9, by + 29), fill='#c8b8f0')
-        d.ellipse((cx - 5, by + 15, cx + 5, by + 25), fill='#4a3a86'); d.rectangle((cx - 1, by + 12, cx + 1, by + 28), fill='#4a3a86')
-    # 側板警示條紋，中間留給 FACTORY
-    for x in range(-40, W, 16):
-        d.polygon([(x, H - 3), (x + 8, H - 3), (x + 8 + 25, by + 10), (x + 25, by + 10)], fill='#ffc83a')
-    d.rectangle((0, by + 10, 31, H - 1), fill=(0, 0, 0, 0)); d.rectangle((W - 32, by + 10, W - 1, H - 1), fill=(0, 0, 0, 0))
-    left = Image.new('RGBA', (W, H)); dl = ImageDraw.Draw(left)
-    dl.rounded_rectangle((0, by, W - 1, H - 1), 17, fill=INK); dl.rounded_rectangle((2, by + 2, W - 3, H - 3), 15, fill='#3a2c6c')
-    for cx in (17, W - 18):
-        dl.ellipse((cx - 11, by + 9, cx + 11, by + 31), fill=INK); dl.ellipse((cx - 9, by + 11, cx + 9, by + 29), fill='#c8b8f0')
-        dl.ellipse((cx - 5, by + 15, cx + 5, by + 25), fill='#4a3a86')
-    left.alpha_composite(im); im = left; d = ImageDraw.Draw(im)
-    f = word('FACTORY', 22, 19, 6, 3, 6)
-    fw = f.shape[1]; fx = (W - fw) // 2
-    d.rectangle((fx - 14, by + 9, fx + fw + 13, H - 1), fill=INK)
-    d.rectangle((fx - 12, by + 11, fx + fw + 11, H - 3), fill='#ffc83a')
-    d.line((fx - 12, by + 11, fx + fw + 11, by + 11), fill='#fff0b8')
-    a = np.array(im)
-    paint(a, place(f, H, W, fx, by + 14), INK)
-    # 木箱字塊：四個高低傾斜略有不同
-    img = Image.fromarray(a)
-    for i, ch in enumerate('GAME'):
-        s = 52
-        c = Image.new('RGBA', (s, s)); q = ImageDraw.Draw(c)
-        q.rectangle((0, 0, s - 1, s - 1), fill=INK); q.rectangle((2, 2, s - 3, s - 3), fill='#ff9a3c')
-        q.rectangle((2, s - 9, s - 3, s - 3), fill='#a8402c')
-        q.line((2, 2, s - 3, 2), fill='#ffe49a', width=2); q.line((2, 2, 2, s - 10), fill='#ffc06a', width=2)
-        q.rectangle((6, 6, s - 7, s - 12), fill='#fff4e0')
-        q.rectangle((6, 6, s - 7, 7), fill='#d8b890')
-        for x, y in ((4, 4), (s - 5, 4), (4, s - 11), (s - 5, s - 11)):
-            q.point((x, y), fill='#6a2424')
-        m = np.array(c); paint(m, place(glyph(ch, 32, 29, 9, 5), s, s, 10, 10), INK); c = Image.fromarray(m)
-        img.alpha_composite(c, ((W - 4 * 53) // 2 + i * 53, by - s + 4 - (0, 0, 14, 0)[i]))
-    # 夾爪吊著 M
-    d = ImageDraw.Draw(img); cx = (W - 4 * 53) // 2 + 2 * 53 + 26; ty = by - 52 + 4 - 14
-    d.rectangle((cx - 2, 0, cx + 2, ty - 6), fill=INK); d.line((cx, 0, cx, ty - 6), fill='#c8b8f0')
-    d.rectangle((cx - 13, ty - 8, cx + 13, ty + 1), fill=INK); d.rectangle((cx - 11, ty - 6, cx + 11, ty - 1), fill='#ff5a5a')
-    d.line((cx - 11, ty - 6, cx + 11, ty - 6), fill='#ffc8b0')
-    for q in (-1, 1):
-        d.line([(cx + q * 12, ty - 4), (cx + q * 27, ty - 2), (cx + q * 27, ty + 13), (cx + q * 23, ty + 16)], fill=INK, width=6)
-        d.line([(cx + q * 12, ty - 4), (cx + q * 27, ty - 2), (cx + q * 27, ty + 13), (cx + q * 23, ty + 16)], fill='#c8b8f0', width=2)
-    save(img, 'line-logo.png')
-    strip('game08', 'p1', 'guard', False, 'line-p1.png')
-    strip('game08', 'p2', 'guard', True, 'line-p2.png')
+    save(a, 'logo.png')
+    strip('game19', 'p1', 'idle', False, 'p1.png')
+    strip('game19', 'p2', 'idle', True, 'p2.png')
 
 
 # ---------- 分頁圖示：16 格設計，放大 4 倍 ----------
-def icons():
-    def out(a, n):
-        save(Image.fromarray(a).resize((64, 64), 0), n)
+def icon():
     yy, xx = np.mgrid[0:16, 0:16]
     full = np.ones((16, 16), bool)
     for y, x in ((0, 0), (0, 15), (15, 0), (15, 15)):
@@ -316,19 +188,9 @@ def icons():
     paint(a, full, rgb('#f0323c')); paint(a, full & (k > 0), rgb('#2c8cf4'))
     paint(a, full & (yy >= 13) & (k < 0), rgb('#b4143c')); paint(a, full & (yy >= 13) & (k > 0), rgb('#1c54c8'))
     paint(a, full & (np.abs(k) < 1.6), (255, 255, 255))
-    out(a, 'duel-icon.png')
-    im = Image.new('RGBA', (16, 16)); d = ImageDraw.Draw(im)   # 搖桿
-    d.rectangle((1, 11, 14, 15), fill='#2c8cf4'); d.rectangle((1, 14, 14, 15), fill='#1c3c98')
-    d.rectangle((7, 7, 8, 11), fill='#f0eaff')
-    d.ellipse((3, 0, 12, 9), fill='#f0323c'); d.rectangle((5, 2, 6, 3), fill='#ffe4d8')
-    out(np.array(im), 'neon-icon.png')
-    a = new(16, 16)                                   # 木箱 G
-    paint(a, full, rgb('#ff9a3c')); paint(a, full & (yy >= 14), rgb('#a8402c'))
-    paint(a, (xx > 1) & (xx < 14) & (yy > 1) & (yy < 13), rgb('#fff4e0'))
-    paint(a, place(glyph('G', 8, 9, 2, 1), 16, 16, 4, 3), INK)
-    out(a, 'line-icon.png')
+    save(Image.fromarray(a).resize((64, 64), 0), 'icon.png')
 
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    duel(); neon(); line(); icons()
+    duel(); icon()
