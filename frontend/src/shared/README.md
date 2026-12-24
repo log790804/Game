@@ -87,8 +87,8 @@
 要讓一款遊戲支援手機，在 `game` 加上 `touch`，並在 `data/gameLobby.js` 標上 `touch: 'solo'` 或 `'duo'`（`tests/touch.test.js` 會檢查兩邊一致）：
 
 - `help: [[名稱, 說明], …]`、選填 `blurb`：手機的操作說明。
-- `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`。
-- `buttons`（最多 4 個）：`{ keys: ['attack'], text, lit?, show?, super? }`。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
+- `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`；`stick: 'x'` 只管左右（賽車）。
+- `buttons`（最多 4 個）：`{ keys: ['attack'], text, icon?, lit?, show?, super? }`。`icon: (sim, 玩家) => 圖片網址` 會畫在文字上方。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
 - `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
 
 縮放手勢由 `lockZoom()`（`main.js` 啟動）與外殼在比賽中擋下，因為 iPhone 會忽略 viewport 的禁止縮放。比賽中舞台上的 `touchstart` 已被取消，不會產生 `click`，所以遊戲要收 `pointerdown`。
