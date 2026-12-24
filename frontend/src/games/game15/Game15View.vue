@@ -14,6 +14,7 @@ import { art } from './render/art'
 const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const SUPER_NAMES = ['赤鱗狂宴', '蒼海雷域']
 let snd = null
+let rung = 0 // 單人連勝時對手會一場比一場強，輸了就降一級
 
 const game = {
   id: 'game15',
@@ -21,7 +22,7 @@ const game = {
   theme: { pixel: true, page: '#0e1a44', chip: '#24407e' },
   portraits: [art('face1'), art('face2')],
   heading: '吃到比對手大，然後吞掉他',
-  blurb: `吃小魚進化，共五階。比對手高一階就能一口叼住他。${RULES.seconds} 秒後分數高的人獲勝。`,
+  blurb: `畫面跟著你的魚走。綠邊的魚吃得下，紅邊的會咬你。比對手高一階就能吞掉他，${RULES.seconds} 秒後分數高的人獲勝。`,
   goText: '開吃！',
   overText: '時間到！',
   controls: [
@@ -43,7 +44,10 @@ const game = {
     ]
   },
   tips: [
-    '有顏色描邊的魚，只有那個顏色的玩家吃得下。',
+    '綠邊的魚吃得下，紅邊的會咬人，暗色的還太大。',
+    '越深的地方魚越大。先在上層吃小魚進化，再往下找大魚。',
+    '連吃 10 條會進入狂吃模式：游得更快，還會把小魚吸過來。',
+    '畫面邊緣的頭像指向對手：綠色可以去吞他，紅色要快逃。',
     '被叼住時快速連按攻擊就能掙脫，叼人的一方也可以連按來更快吞下。',
     '從後面衝刺咬對手的尾巴會咬下大量肉塊，體型小也能把大魚咬瘦。',
     '對手咬過來的瞬間往旁邊衝刺，就能完美閃避，對手會撲空發暈，正好反擊。',
@@ -55,7 +59,7 @@ const game = {
     '最後 20 秒分數加倍。落後的一方會長得比較快。'
   ],
   createSim,
-  createBot,
+  createBot: (id, o) => createBot(id, { ...o, level: Math.min(0.95, o.level * 0.65 + rung * 0.12) }),
   createView: createScene,
   hud: (sim) => ({
     clock: Math.ceil(sim.left),
@@ -70,10 +74,13 @@ const game = {
       rows: [{ label: '分數', a: a.score, b: b.score }, row('吃掉的魚', 'eaten'), row('吞掉對手', 'swallows'), row('咬中對手', 'bites'), row('完美閃避', 'dodges'), row('成功掙脫', 'escapes'), row('最長連吃', 'chain')]
     }
   },
-  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio }) {
+  onEvent(e, { say, sfx, slowMo, rumble, combo, cutin, audio, sim }) {
     snd ??= createSounds(audio)
     switch (e.type) {
       case 'eat': snd.eat(e.rank, e.chain, e.kind === 'gold'); if (e.chain >= 3) combo(e.id, e.chain, '連吃'); if (e.rank >= 3) rumble(e.id, 0.3, 80); break
+      case 'go': if (sim.solo) say(`開吃！對手 ${rung + 1} 級`, 'start'); break
+      case 'over': if (sim.solo) rung = Math.max(0, Math.min(6, rung + (sim.winner === 0 ? 1 : -1))); break
+      case 'gorge': snd.gorge(); rumble(e.id, 0.4, 200); break
       case 'orb': snd.orb(); break
       case 'dash': snd.dash(); break
       case 'tired': snd.tired(); break

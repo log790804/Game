@@ -2,7 +2,8 @@
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
-import { canEat, canSwallow, MOVE, PEARL, RULES, SHARK, SUPER, REEFS } from '../sim'
+import { canEat, canSwallow, KINDS, LEVELS, MOVE, PEARL, RULES, SHARK, SUPER, REEFS } from '../sim'
+import { createViews } from './views'
 import { createWorld, bubbles, FOAM } from './world'
 import { createNpc, createPlayer } from './fish'
 import { art } from './art'
@@ -17,9 +18,15 @@ const MEAT = ['#ffffff', '#ffd0d8', '#ff6a8a', '#a82a5a']
 const { PI } = Math
 
 export function createScene(THREE, canvas, { calm = false } = {}) {
-  const stage = createPixelStage(THREE, canvas, { calm, minView: 240, maxView: 560, bloom: 0.34 })
+  const stage = createPixelStage(THREE, canvas, { calm, minView: 240, maxView: 480, bloom: 0.34 })
   const kit = createSpriteKit(stage)
+  const cams = createViews(stage)
   const fx = createPixelFx(stage)
+  // 鏡頭拉近後特效會跟著變大，統一縮小，才不會蓋住自己的魚
+  const { star, ring, glow } = fx
+  fx.star = (x, y, r, ...o) => star(x, y, r * 0.6, ...o)
+  fx.ring = (x, y, r, c, o = {}) => ring(x, y, r * 0.78, c, { ...o, thick: Math.min(3, o.thick ?? 3) })
+  fx.glow = (x, y, r, c, o = {}) => glow(x, y, r * 0.75, c, { ...o, power: (o.power ?? 0.8) * 0.7 })
   const world = createWorld(kit, stage, fx)
   const players = [p1, p2].map((d, i) => createPlayer(kit, kit.sheet(art(`p${i + 1}`), d), i))
   const sheet = kit.sheet(art('npc'), npc)
@@ -79,7 +86,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     return m
   })
   // 巨鯊來襲的警告帶
-  const lane = quad(26, SHARK.half * 2, 4, { d: { value: 1 } }, `
+  const lane = quad(RULES.w + 6, SHARK.half * 2, 4, { d: { value: 1 } }, `
     void main(){ vec2 q = floor(p); float e = abs(q.y)/(s.y*.5); float ch = step(.5, fract((q.x*d - abs(q.y)*.9)/64. - t*2.4)); float k = (e > .93 ? .9 : ch*.42 + .10)*a; k = ditherStep(k, 6.); if (k <= 0.) discard; gl_FragColor = vec4(vec3(1.,.16,.26)*k, k*.6); }`)
   // 雷光領域的力場
   const field = quad(SUPER.storm.range * 2, SUPER.storm.range * 2, 7, {}, `
@@ -87,6 +94,45 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const cine = quad(40, 24, 9, { o: { value: new THREE.Vector2() } }, `
     void main(){ vec2 d = p - o; float g = atan(d.y, d.x)*16.; float k = hash(vec2(floor(g), floor(t*15.))); float w = step(.6, k)*smoothstep(90. + k*120., 330., length(d))*smoothstep(.5, .2, abs(fract(g) - .5));
       float v = floor(a*.8*24. + .5)/24.; gl_FragColor = vec4(mix(vec3(.02,.01,.10), c, w*.85)*v, v); }`)
+
+  // 自己腳下的光圈：混在魚群裡也一眼找得到
+  const halo = quad(3, 3, 6, {}, 'void main(){ float r = length(p)/(s.x*.5); if (r > 1.) discard; float ring = smoothstep(.80, .84, r)*smoothstep(.94, .90, r)*(.55 + .45*step(.5, fract(atan(p.y, p.x)*.6366*2. + t*.5))); float k = ditherStep((1. - r)*(1. - r)*.5 + ring*.6, 6.); if (k <= 0.) discard; gl_FragColor = vec4(c*k, k*.25); }')
+  // 成長條：再吃多少就進化
+  const grow = quad(1.7, 0.2, 61, { v: { value: 0 } }, 'void main(){ vec2 q = floor(p + s*.5); bool rim = q.x < 1. || q.y < 1. || q.x >= s.x - 1. || q.y >= s.y - 1.; vec3 z = rim ? vec3(.05,.03,.13) : q.x/s.x < v ? (q.y > s.y*.5 ? vec3(.80,1.,.45) : vec3(.36,.86,.30)) : vec3(.14,.16,.34); gl_FragColor = vec4(z, 1.); }')
+  // 畫面外的對手與珍珠：貼在畫面邊緣的指標
+  const pins = [0, 1].map(() => {
+    const m = quad(1.9, 1.9, 70, { g: { value: 0 } }, 'void main(){ vec2 q = floor(p) + .5; float d = length(q); vec2 u = vec2(cos(g), sin(g)); float f = dot(q, u); float w = abs(dot(q, vec2(-u.y, u.x))); if (d < 23.) { gl_FragColor = d > 19. ? vec4(c, 1.) : vec4(.07,.09,.24, 1.); return; } if (f > 18. && f < 36. && w < (36. - f)*.75) { gl_FragColor = vec4(c, 1.); return; } if (d < 25. || (f > 18. && f < 38. && w < (39. - f)*.8)) { gl_FragColor = vec4(.05,.03,.13,1.); return; } discard; }')
+    const pin = {
+      m, on: false, x: 0, y: 0,
+      set(cx, cy, o, want, hex, hurry) {
+        const hw = stage.vw / 80
+        const hh = stage.vh / 80
+        const dx = o.x - cx
+        const dy = o.y - cy
+        pin.on = want && (Math.abs(dx) > hw - 0.2 || Math.abs(dy) > hh - 0.2)
+        m.visible = pin.on
+        if (!pin.on) return
+        // 上方讓出計分板的位置
+        pin.x = cx + Math.max(-hw + 1, Math.min(hw - 1, dx))
+        pin.y = cy + Math.max(-hh + 1.1, Math.min(hh - 2.5, dy))
+        m.position.set(stage.snap(pin.x), stage.snap(pin.y), 0)
+        m.scale.setScalar(1.9 * (hurry && Math.sin(clock * 16) > 0 ? 1.12 : 1))
+        m.material.uniforms.g.value = Math.atan2(o.y - pin.y, o.x - pin.x)
+        colour(m, hex)
+      }
+    }
+    return pin
+  })
+  const faces = [0, 1].map((i) => kit.image(art(`face${i + 1}`), 34, 34, { z: 71 }).show(false))
+  faces.forEach((f) => f.u.scale.value.set(0.8, 0.8))
+  const gem = quad(0.6, 0.6, 71, {}, 'void main(){ vec2 q = floor(p) + .5; float d = length(q); if (d > 11.) discard; vec3 k = length(q - vec2(-4., 4.)) < 2.6 ? vec3(1.) : q.y - q.x > -3. ? vec3(1.,.88,.95) : vec3(.80,.62,.90); gl_FragColor = vec4(k, 1.); }')
+  let hudFor = null
+  const cu = cine.material.uniforms
+  const follow = stage.onCamera
+  stage.onCamera = (x, y) => { follow(x, y); hudFor?.(x, y) }
+
+  // 特寫只給主角自己的畫面，別人出招時鏡頭不會離開自己的魚
+  const closeUp = (id, ...a) => { cams.only(id); stage.focus(...a); cams.again() }
 
   let clock = 0
   let emitT = 0
@@ -96,13 +142,73 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const danger = [0, 0] // 正被對手盯上、可能被吞的時間
   let ghosts = []
   let quiet = 0 // 吞噬大字顯示期間不疊其他字
-  const text = (s, x, y, o) => fx.text(s, Math.max(stage.cam.x - stage.vw / 80 + 1.6, Math.min(stage.cam.x + stage.vw / 80 - 1.6, x)), Math.min(stage.cam.y + stage.vh / 80 - 2.2, y), o)
+  const text = (s, x, y, o) => fx.text(s, x, Math.min(RULES.top - 0.4, y), { ...o, size: Math.round((o.size ?? 16) * 0.8) })
+
+  // 鏡頭以自己的魚為中心，往前進方向多看一點；越長越大就拉得越遠
+  function goal(sim, at, id, single, over) {
+    const p = sim.players[id]
+    const q = sim.players[1 - id]
+    const [x, y] = at(p)
+    let view = (single ? [300, 325, 355, 390, 430] : [345, 370, 400, 435, 475])[p.level - 1]
+    if (over) view = 300
+    // 對手靠近時拉遠一點，讓兩條魚都在畫面裡
+    else if (single && q.state !== 'out' && Math.hypot(q.x - x, q.y - y) < 10) view += 45
+    const hw = (view / 80) * (stage.vw / stage.vh)
+    const hh = view / 80
+    const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)))
+    return [fit(x + (over ? 0 : p.vx * 0.16), -RULES.w / 2 - 0.5 + hw, RULES.w / 2 + 0.5 - hw), fit(y + (over ? 0 : p.vy * 0.1 + 0.3), RULES.floor - 0.9 + hh, RULES.top + 2 - hh), view, over ? 2.6 : 7]
+  }
+
+  // 只屬於某一位玩家的畫面：魚能不能吃的顏色、自己的光圈與成長條、指向對手與珍珠的箭頭
+  function mine(sim, at, id, over) {
+    const me = sim.players[id]
+    const foe = sim.players[1 - id]
+    const [x, y] = at(me)
+    for (const f of sim.fish) {
+      const v = live.get(f.n)
+      if (!v) continue
+      // 看不到的魚不畫，兩個畫面才不會加倍負擔
+      v.s.show(Math.abs(f.x - stage.cam.x) < stage.vw / 80 + 3 && Math.abs(f.y - stage.cam.y) < stage.vh / 80 + 2.5)
+      const ok = canEat(me, f)
+      v.mood(f, f.kind === 'gold' ? 'gold' : ok ? 'food' : KINDS[f.kind].hunts ? 'danger' : 'big', clock)
+    }
+    const on = me.state !== 'out' && !over
+    halo.visible = on && me.state !== 'held'
+    halo.position.set(x, y, 0)
+    const size = 1 + me.r * 2.7
+    halo.scale.setScalar(size)
+    halo.material.uniforms.s.value.setScalar(size * stage.ppm)
+    halo.material.uniforms.t.value = clock
+    colour(halo, TINT[id])
+    grow.visible = on && me.state !== 'held'
+    const top = LEVELS[me.level + 1]?.mass
+    grow.material.uniforms.v.value = top ? (me.mass - LEVELS[me.level].mass) / (top - LEVELS[me.level].mass) : 1
+    grow.position.set(stage.snap(x), stage.snap(y - me.r * 1.05 - 0.25), 0)
+    marks.forEach((m, i) => { m.visible = m.visible && !over })
+
+    const risk = canSwallow(foe, me)
+    const prey = canSwallow(me, foe)
+    if (foe.state !== 'out' && !over) players[1 - id].s.edge(risk ? '#ff2a4a' : prey ? '#8dff7a' : '#ffffff', risk || prey ? 1 : 0.6)
+    players[id].s.edge(me.rage > 0 ? '#ffd45a' : id ? '#8feaff' : '#ffc0a8', me.rage > 0 ? 1 : 0.7)
+    hudFor = (cx, cy) => {
+      const o = sim.pearl
+      pins[0].set(cx, cy, foe, foe.state !== 'out' && !over, risk ? '#ff2a4a' : prey ? '#6fe85a' : '#e8f0ff', risk)
+      faces.forEach((f, i) => f.show(pins[0].on && i === 1 - id).at(pins[0].x, pins[0].y))
+      pins[1].set(cx, cy, o ?? foe, !!o && o.by < 0 && !over, '#ffd45a', false)
+      gem.visible = pins[1].on
+      gem.position.set(pins[1].x, pins[1].y, 0)
+      cine.visible = cu.a.value > 0.02 && !calm && cineId === id
+      cine.position.set(cx, cy, 0)
+      cine.material.uniforms.o.value.set((sim.players[cineId].x - cx) * 40, (sim.players[cineId].y - cy) * 40)
+    }
+  }
 
   const api = {
     stage, players,
     ready: stage.loaded(),
     resize: stage.resize,
     reset() {
+      cams.reset()
       for (const v of live.values()) { v.s.show(false); pool.push(v) }
       live.clear()
       players.forEach((v) => v.reset())
@@ -114,6 +220,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const c = RAMP[e.id]
       const me = players[e.id]
       const by = RAMP[e.by] ?? 'white'
+      cams.aim([e.id, e.by], e.x, e.y)
       switch (e.type) {
         case 'dash':
           bubbles(fx, e.x, e.y, 12, 1.3, -e.ax * 4, -e.ay * 4)
@@ -134,6 +241,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (e.kind === 'gold') { stage.flash(0.18, '#ffe27a'); fx.sparks(e.x, e.y, 26, 'gold', { speed: 10, life: 0.6, g: 3 }) }
           break
         }
+        case 'gorge':
+          fx.ring(e.x, e.y, 2.6, 'gold', { life: 0.45, thick: 4 })
+          fx.sparks(e.x, e.y, 30, 'gold', { speed: 12, life: 0.5, g: 0 })
+          text('狂吃模式！', e.x, e.y + 1.3, { size: 26, vy: 1.6, g: 1.4, life: 1, top: '#ffffff', bottom: '#ffb02a' })
+          me.impulse(-9)
+          stage.shake(0.25)
+          break
         case 'orb': fx.star(e.x, e.y, 0.3, c, { n: 6, life: 0.12 }); break
         case 'level':
           if (e.up) {
@@ -235,7 +349,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           quiet = clock + 0.8
           text(`${e.upset ? '逆轉吞噬' : '吞噬'}！+${e.n}`, e.x, e.y + 2, { size: 30, vy: 2, g: 1.6, life: 1.2, top: '#ffffff', bottom: '#ff5a3a' })
           players[e.by].impulse(-12)
-          stage.focus(e.x, e.y, 0.5, 0.72)
+          closeUp(e.by, e.x, e.y, 0.5, 0.72)
           stage.flash(0.25, LIGHT[e.by])
           stage.shake(0.75)
           stage.split(3.4)
@@ -268,13 +382,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           fx.sparks(e.x, e.y, 60, c, { speed: 17, life: 0.8, g: -3, size: 3 })
           bubbles(fx, e.x, e.y, 30, 3)
           me.impulse(-10)
-          stage.focus(e.x, e.y, 0.6, 0.62)
+          closeUp(e.id, e.x, e.y, 0.6, 0.62)
           stage.flash(0.5, LIGHT[e.id])
           stage.shake(0.5)
           break
         case 'storm':
           fx.star(e.x, e.y, 2.6, 'ice', { n: 20, life: 0.25 })
-          fx.ring(e.x, e.y, SUPER.storm.range, 'ice', { life: 0.5, thick: 6 })
+          ring(e.x, e.y, SUPER.storm.range, 'ice', { life: 0.5, thick: 6 })
           fx.ring(e.x, e.y, SUPER.storm.range * 0.7, 'white', { life: 0.35, thick: 3 })
           fx.glow(e.x, e.y, 6, 'ice', { life: 0.4, power: 0.45, light: 0.9 })
           e.hits.slice(-10).forEach(([x, y]) => { fx.bolt(e.x, e.y, x, y, '#e8fbff', { w: 3, life: 0.35 }); fx.star(x, y, 0.7, 'ice', { n: 8, life: 0.25 }) })
@@ -331,7 +445,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         pip.visible = shown && !held && p.stamina < MOVE.stamina && !over
         pip.material.uniforms.v.value = p.stamina
         pip.userData.shake = Math.max(0, (pip.userData.shake ?? 0) - dt)
-        pip.position.set(stage.snap(x + (pip.userData.shake > 0 ? Math.sin(clock * 90) * 0.06 : 0)), stage.snap(y - p.r * 1.05 - 0.25), 0)
+        pip.position.set(stage.snap(x + (pip.userData.shake > 0 ? Math.sin(clock * 90) * 0.06 : 0)), stage.snap(y - p.r * 1.05 - 0.48), 0)
         const cone = cones[i]
         cone.visible = p.suck > 0 && p.state === 'free'
         if (cone.visible) {
@@ -354,22 +468,18 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         // 玩家 1 固定在左邊
         tug.material.uniforms.v.value = h.id === 0 ? share : 1 - share
         colour(tug, '#ff4a4a')
-        tug.position.set(stage.snap(Math.max(-9.4, Math.min(9.4, x + Math.sin(clock * 70) * 0.03))), stage.snap(y + h.r + 0.9), 0)
+        tug.position.set(stage.snap(x + Math.sin(clock * 70) * 0.03), stage.snap(y + h.r + 0.9), 0)
       }
 
       // 魚群
       for (const [n, v] of live) if (!sim.fish.some((f) => f.n === n)) { v.s.show(false); pool.push(v); live.delete(n) }
       let cap = 0
       const wrap = (x, y, r) => { const b = caps[cap]; if (!b) return; cap += 1; b.show(true).at(x, y); const k = Math.round(r * 2.5 * 40) / 48; b.u.scale.value.set(k * (1 + Math.sin(clock * 9 + cap) * 0.04), k * (1 - Math.sin(clock * 9 + cap) * 0.04)) }
-      const [A, B] = sim.players
       for (const f of sim.fish) {
         let v = live.get(f.n)
         if (!v) { v = pool.pop() ?? makeNpc(); v.bind(f); live.set(f.n, v) }
         const [x, y] = at(f)
-        const ea = canEat(A, f)
-        const eb = canEat(B, f)
-        // 只有一方吃得下的魚，用那位玩家的顏色描邊
-        v.update(f, frozen ? 0 : dt, clock, x, y, f.kind === 'gold' ? '#fff0a0' : ea === eb ? null : ea ? TINT[0] : TINT[1])
+        v.update(f, frozen ? 0 : dt, clock, x, y)
         if (f.bubble > 0) wrap(x, y, f.kind === 'cuda' ? f.r * 1.4 : f.r)
         if (f.kind === 'gold') stage.light(x, y, '#ffd45a', 2.2, 0.8)
       }
@@ -410,7 +520,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         shark.frame(near ? 'shark-o' : 'shark-s', Math.floor(clock * 13)).at(x, y)
         shark.u.flip.value = s.dir
         shark.edge('#ff2a4a', 0.8)
-        if (s.warn <= 0) stage.shake(0.02)
+        if (s.warn <= 0) { cams.aim([], x, s.y); stage.shake(0.03) }
       }
 
       emitT += frozen ? 0 : dt
@@ -432,6 +542,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
             fx.dot({ x: mx + Math.cos(g) * d, y: my + Math.sin(g) * d, vx: (-Math.cos(g) * d) / 0.32, vy: (-Math.sin(g) * d) / 0.32, life: 0.3, size: 2, streak: 0.04, ramp: tick % 3 ? FOAM : c })
             if (p.suck > MOVE.suck.full) fx.gather(mx, my, c, 0.9, 1)
           }
+          if (p.gorge > 0) fx.dot({ x: p.x + fx.R(-1, 1) * p.r, y: p.y + fx.R(-0.8, 0.8) * p.r, vx: -p.vx * 0.15, vy: 1, life: 0.35, size: 3, ramp: 'gold' })
           if (p.rage > 0) {
             fx.dot({ x: p.x + fx.R(-1, 1) * p.r, y: p.y + fx.R(-0.7, 0.8) * p.r, vx: -p.vx * 0.2, vy: fx.R(1, 4), life: 0.4, size: 4, ramp: 'fire' })
             fx.dot({ x: p.x - p.ax * p.r, y: p.y + fx.R(-0.4, 0.4), vx: -p.vx * 0.3, vy: 1, life: 0.35, size: 3, streak: 0.08, ramp: 'fire' })
@@ -458,28 +569,16 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       field.position.set(caster.x, caster.y, 0)
 
       cineLeft -= real
-      const cu = cine.material.uniforms
       cu.a.value = Math.max(0, Math.min(1, cu.a.value + (cineLeft > 0 ? real * 9 : -real * 4)))
       cu.t.value = clock
-      cine.visible = cu.a.value > 0.02 && !calm
-      cine.position.set(stage.cam.x, stage.cam.y, 0)
       colour(cine, cineId ? '#3f8dff' : '#ff4a3a')
-      cu.o.value.set((sim.players[cineId].x - stage.cam.x) * 40, (sim.players[cineId].y - stage.cam.y) * 40)
 
-      // 鏡頭：盡量看到整個海域，兩人靠近時稍微推近
-      const seen = sim.players.filter((p) => p.state !== 'out')
-      const gap = seen.length > 1 ? Math.max(Math.abs(A.x - B.x), Math.abs(A.y - B.y) * 1.6) : 14
-      let view = 500 + Math.min(1, gap / 11) * 40
-      let mx = seen.length ? seen.reduce((n, p) => n + p.x, 0) / seen.length : 0
-      let my = seen.length ? seen.reduce((n, p) => n + p.y, 0) / seen.length : 0
-      if (over && sim.winner >= 0) { mx = sim.players[sim.winner].x; my = sim.players[sim.winner].y; view = 300 }
-      const asp = stage.vw / stage.vh
-      const freeX = Math.max(0, RULES.w / 2 + 0.6 - (view * asp) / 80)
-      // 上方多留一段水面，計分板才不會蓋住魚
-      const freeY = Math.max(0, 6.8 - view / 80)
-      stage.look(Math.max(-freeX, Math.min(freeX, mx)), Math.max(-freeY, Math.min(freeY, my)) + 0.62, view, over ? 2.4 : 3)
       fx.update(frozen ? dt * 0.25 : dt)
-      stage.render(dt, real)
+
+      // 單人、選單與結算用一個大畫面，雙人對戰左右各看自己的魚
+      const star = over && sim.winner >= 0 ? sim.winner : 0
+      const single = sim.solo || over
+      cams.render(single ? 1 : 2, dt, real, (v) => goal(sim, at, single ? star : v.id, single, over), (v) => mine(sim, at, single ? star : v.id, over))
     },
     dispose: stage.dispose
   }

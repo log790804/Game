@@ -89,7 +89,19 @@ export function createNpc(kit, sheet) {
   return {
     s,
     bind(f) { turn = turner(0.22); phase = f.n * 1.7; s.mesh.renderOrder = 8 + f.rank; s.show(true) },
-    update(f, dt, clock, x, y, tint) {
+    // 依觀看的玩家上色：綠邊吃得下，紅邊會咬人，暗色的還太大
+    mood(f, kind, clock) {
+      const angry = f.target >= 0 || f.lunge > 0
+      const [r, g, b] = f.kind === 'clown' ? [0.86, 1, 0.55] : [1, 1, 1]
+      const k = kind === 'big' ? 0.5 : kind === 'danger' ? 0.8 : 1
+      s.u.mul.value.set(r * k, g * k, b * (kind === 'big' ? 0.68 : k))
+      if (kind === 'danger') s.edge('#ff2a4a', angry ? 1 : 0.75)
+      else if (kind === 'big') s.edge('#ffffff', 0)
+      else s.edge(kind === 'gold' ? '#fff0a0' : '#8dff7a', 1)
+      if (angry) s.flash('#ff3a3a', f.lunge > 0 ? 0.12 : 0.25 * (Math.sin(clock * 30) > 0 ? 1 : 0))
+      else s.flash('#c8f8ff', f.stun > 0 && Math.sin(clock * 40 + f.n) > 0.4 ? 0.5 : 0)
+    },
+    update(f, dt, clock, x, y) {
       const speed = Math.hypot(f.vx, f.vy)
       const limp = f.stun > 0 || f.bubble > 0
       phase += dt * (limp ? 3 : 4 + speed * 2.2)
@@ -103,8 +115,6 @@ export function createNpc(kit, sheet) {
       s.u.flip.value = flip
       s.u.rot.value = Math.round((tilt * flip) / STEP5) * STEP5
       s.at(x + shiver, y)
-      if (f.target >= 0 || f.lunge > 0) { s.edge('#ff2a4a', 1); s.flash('#ff3a3a', f.lunge > 0 ? 0.12 : 0.25 * (Math.sin(clock * 30) > 0 ? 1 : 0)) }
-      else { s.edge(tint ?? '#ffffff', tint ? 1 : 0); s.flash('#c8f8ff', f.stun > 0 && Math.sin(clock * 40 + f.n) > 0.4 ? 0.5 : 0) }
     }
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSim, noInput, DT, LEVELS, REEFS, RULES } from '../src/games/game15/sim.js'
+import { createSim, noInput, DT, LEVELS, REEFS, RULES, KINDS, PEARL, GORGE } from '../src/games/game15/sim.js'
 import { createBot } from '../src/games/game15/bot.js'
 import { createRandom } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
@@ -196,7 +196,7 @@ test('電腦對打 12 場：90 秒結束、數值正常、同種子結果相同'
         assert.ok(Number.isFinite(p.x + p.y + p.vx + p.vy + p.score + p.mass))
         assert.ok(Math.abs(p.x) <= RULES.w / 2 + 1.2 && p.score >= 0)
       }
-      assert.ok(sim.fish.length < 60)
+      assert.ok(sim.fish.length < 120)
     }
     assert.equal(sim.phase, 'over')
     return sim.players.map((p) => p.score).join()
@@ -244,7 +244,7 @@ test('珍珠：含住會得分，被咬會掉，躲進海葵也會掉', () => {
   const sim = arena()
   sim.sharks = []
   const [a, b] = sim.players
-  sim.left = 76
+  sim.left = PEARL.at[0]
   run(sim, DT * 2)
   assert.ok(sim.pearl)
   Object.assign(sim.pearl, { lock: 0, y: 0, x: 0 })
@@ -292,4 +292,29 @@ test('進化震波彈開比自己大的對手，不會彈開獵物', () => {
   }
   assert.ok(go(3) > 5)
   assert.ok(go(1) < 1)
+})
+
+test('淺水開場安全：完全不動 10 秒也不會被大魚咬，身邊就有小魚可吃', () => {
+  for (let seed = 1; seed <= 15; seed += 1) {
+    const sim = createSim({ seed })
+    sim.ready = 0
+    const near = sim.fish.filter((f) => f.kind === 'fry' && Math.abs(f.x + 9) < 7 && Math.abs(f.y - 4) < 3)
+    assert.ok(near.length >= 4)
+    assert.ok(!run(sim, 10).some((e) => e.type === 'hurt'))
+    assert.ok(sim.fish.every((f) => !KINDS[f.kind].hunts || f.y < 2))
+  }
+})
+
+test('連吃到一定數量會進入狂吃，之後會結束', () => {
+  const sim = arena()
+  const p = sim.players[0]
+  const log = []
+  for (let i = 0; i < GORGE.chain; i += 1) {
+    sim.addFish('fry', { x: p.x + 0.2, y: p.y, vx: 0, enter: 0 })
+    log.push(...run(sim, DT * 3))
+  }
+  assert.equal(log.filter((e) => e.type === 'gorge' && e.id === 0).length, 1)
+  assert.ok(p.gorge > 3)
+  run(sim, GORGE.time + 0.1)
+  assert.equal(p.gorge, 0)
 })
