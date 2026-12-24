@@ -1,9 +1,5 @@
 <template>
-  <ArcadeGame :game="game">
-    <template #pc-options>
-      <p class="solo"><b>單人練習</b>直接用滑鼠點，按右鍵丟干擾卡。用鍵盤的話：方向鍵移動，空白鍵圈選，D 丟干擾卡。</p>
-    </template>
-  </ArcadeGame>
+  <ArcadeGame :game="game" />
 </template>
 
 <script setup>
@@ -39,6 +35,15 @@ const game = {
     ['attack', '圈出不同的地方，圈上下哪一張都可以'],
     ['power', '丟出干擾卡（每找到一處拿一張）']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 'd s' },
+    controls: [
+      ['up down left right', '移動放大鏡，按住越走越快'],
+      ['space a', '圈出不同的地方'],
+      ['d', '丟出干擾卡（每找到一處拿一張）']
+    ],
+    note: '用滑鼠更快：直接點不同的地方，按右鍵丟干擾卡。'
+  },
   tips: [
     '兩人對戰時兩邊都用鍵盤；單人練習可以直接用滑鼠點，按右鍵丟干擾卡，或用方向鍵、空白鍵與 D。',
     '點錯會暫停一下，連續點錯會停更久，看準再出手。',
@@ -110,8 +115,6 @@ const game = {
 </script>
 
 <style scoped>
-.solo { margin: 0; font-size: 14px; }
-.solo b { margin-right: 10px; color: var(--gold); }
 :deep(.note) { grid-area: gauge; justify-self: stretch; white-space: nowrap; color: var(--gold); }
 :deep(.plate-2 .note) { text-align: right; }
 </style>
