@@ -27,7 +27,8 @@ export const PLAYABLE_ROUTES = [
   '/game19',
   '/game20',
   '/game21',
-  '/game22'
+  '/game22',
+  '/game23'
 ]
 
 const VALID_TEAMS = ['p1', 'p2', 'draw']
