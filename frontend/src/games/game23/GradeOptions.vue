@@ -13,9 +13,9 @@ import { GRADES } from './sim'
 
 defineProps({ settings: { type: Object, required: true } })
 const NOTE = {
-  easy: '時間較長，會標出矛盾的證詞並數好假話；電腦比較老實。',
-  normal: '時間正常，會標出矛盾的證詞；電腦常常騙人。',
-  hard: '沒有任何提示，一開始就有複雜線索；電腦會騙人，也會亂畫記號。'
+  easy: '時間較長，游標指到誰，和他矛盾的證詞就會打 ✗。',
+  normal: '要自己比對證詞；電腦會賭，也會用記號騙你。',
+  hard: '時間短，一開始就有複雜證詞；電腦想得快，常插隊和激將。'
 }
 </script>
 

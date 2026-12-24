@@ -1,93 +1,87 @@
-// 電腦偵探。只用 known() 給的合法資訊推理：算出每位嫌疑人的可能性，再決定要不要冒險。
-import { COLS, COUNT, fits } from './case.js'
-import { known, thinking } from './sim.js'
+// 電腦偵探。和玩家看到一樣的公開資訊，差別只在想得多快、敢不敢賭，以及會不會用記號騙人。
+import { COLS, COUNT, fits, SAY } from './case.js'
+import { answering, chances, known, thinking } from './sim.js'
 
 const idle = () => ({ x: 0, y: 0, left: false, right: false, up: false, down: false, attack: false, power: false, skip: false })
 
-// accuse / expose：多有把握才出手；wait：想多久（秒）；bluff：亂畫記號的機率；honest：照實畫記號
+// accuse／expose：多有把握才搶答；wait：各回合想多久（秒）；fool：故意劃掉懷疑對象的機率；
+// bait：多容易被對手的記號帶著走；steal／dare／check：用三種技能牌的意願
 const SKILL = {
-  easy: { accuse: 0.97, expose: 0.97, lie: 0.3, wait: [6, 10], final: [18, 28], bluff: 0, honest: 1, step: 0.3 },
-  normal: { accuse: 0.82, expose: 0.86, lie: 0.45, wait: [4, 8], final: [8, 14], bluff: 0.35, honest: 0, step: 0.16 },
-  hard: { accuse: 0.66, expose: 0.76, lie: 0.5, wait: [2.5, 6], final: [4, 7.5], bluff: 0.75, honest: 0, step: 0.1 }
+  easy: { accuse: 0.97, expose: 0.97, wait: [[8, 11], [12, 17], [18, 25], [26, 42]], fool: 0, bait: 0, steal: 0, dare: 0.08, check: 0.15, step: 0.3 },
+  normal: { accuse: 0.6, expose: 0.84, wait: [[6, 10], [9, 14], [13, 20], [15, 27]], fool: 0.4, bait: 0.6, steal: 0.3, dare: 0.2, check: 0.3, step: 0.2 },
+  hard: { accuse: 0.45, expose: 0.74, wait: [[4, 7], [6, 11], [8, 15], [9, 17]], fool: 0.75, bait: 0.3, steal: 0.6, dare: 0.35, check: 0.35, step: 0.13 }
 }
 
-// 每位嫌疑人是兇手的機率。q：對手每句話是假話的機率
-export function belief(k, q = 0.42) {
-  const w = Array.from({ length: COUNT }, (_, i) => {
-    if (k.cleared.includes(i) || k.facts.some((f) => !fits(k.list, f, i)) || k.mine.some((c) => fits(k.list, c, i) === c.lie)) return 0
-    let v = 1
-    let wrong = 0
-    for (const c of k.theirs) {
-      const lie = !fits(k.list, c, i)
-      if (c.lie !== null && c.lie !== lie) return 0
-      if (lie) wrong += 1
-      if (c.lie === null && !k.counted) v *= lie ? q : 1 - q
-    }
-    return k.counted && wrong !== k.lies ? 0 : v
-  })
-  const sum = w.reduce((a, b) => a + b, 0) || 1
-  return w.map((v) => v / sum)
-}
+// 每句還沒驗過的證詞是假話的機率
+export const doubts = (k, p) => k.clues.map((c) => (c.open ? 0 : p.reduce((a, v, i) => a + (fits(k.list, c, i) ? 0 : v), 0)))
+const top = (list) => list.indexOf(Math.max(...list))
 
 export function createBot(id, { level = 0.5, rnd = Math.random } = {}) {
   let key = ''
   let plan = null
   let clock = 0
-  let habit = { lies: 2.5, all: 6 } // 對手說謊的習慣，每件案子結束後更新
-  let seen = 0
+  let next = 0
   const between = ([a, b]) => a + (b - a) * rnd()
 
-  function planPick(sim, s) {
-    const k = known(sim, id)
-    const p = belief(k, habit.lies / habit.all)
-    // 挑最能分辨嫌疑人的問題；新手隨便挑
-    const score = sim.players[id].options.map((t) => {
-      const yes = p.reduce((a, v, i) => a + (t.test(k.list, i) ? v : 0), 0)
-      return -Math.abs(yes - 0.5) + rnd() * (s === SKILL.easy ? 1 : 0.12)
-    })
-    const pick = score.indexOf(Math.max(...score))
-    // 公開資訊已經能看穿的事就不騙
-    const open = Array.from({ length: COUNT }, (_, i) => i).filter((i) => !k.cleared.includes(i) && k.facts.every((f) => fits(k.list, f, i)))
-    const yes = open.filter((i) => sim.players[id].options[pick].test(k.list, i)).length
-    const plain = yes === 0 || yes === open.length
-    return { at: between([1.5, 5]), pick, lie: !plain && rnd() < s.lie, done: false }
+  // 還不確定時，會被對手公開的記號影響：對手劃掉的人就比較不懷疑
+  function guess(sim, s) {
+    const p = chances(known(sim))
+    if (!s.bait || p.filter((v) => v > 0).length < 2) return p
+    const foe = sim.players[1 - id]
+    const w = p.map((v, i) => v * (foe.marks.has(i) ? 1 - s.bait : foe.at.zone === 's' && foe.at.i === i ? 1 + s.bait * 0.5 : 1))
+    const sum = w.reduce((a, b) => a + b, 0) || 1
+    return w.map((v) => v / sum)
+  }
+
+  // 現在最值得回答的答案
+  function choose(sim, s) {
+    const me = sim.players[id]
+    const k = known(sim)
+    const p = guess(sim, s)
+    const lie = doubts(k, p)
+    const best = top(p)
+    const sus = top(lie)
+    const canLie = !me.exposed && lie[sus] > 0
+    const sure = p[best] >= s.accuse
+    const gain = p[best] * 3
+    const pick = canLie && (sure ? p[best] < 0.99 && lie[sus] > p[best] + 0.3 : lie[sus] > gain) ? { zone: 't', i: sus } : { zone: 's', i: best }
+    return { pick, ready: sure || (canLie && lie[sus] >= s.expose), p, lie, best }
   }
 
   function planThink(sim, s) {
-    const k = known(sim, id)
     const me = sim.players[id]
-    const p = belief(k, habit.lies / habit.all)
-    const best = p.indexOf(Math.max(...p))
-    const todo = []
-    // 對手每句話是假話的機率
-    const doubt = k.theirs.map((c) => (c.open ? 0 : p.reduce((a, v, i) => a + (fits(k.list, c, i) ? 0 : v), 0)))
-    const sus = doubt.indexOf(Math.max(...doubt))
-    const wait = between(sim.mode === 'final' ? s.final : s.wait) * Math.min(1, sim.left / 9 + 0.2)
-    // 已經知道兇手時多半直接指認，只有名偵探會先拆穿再抓人
-    const sure = p[best] >= s.accuse && me.lock <= 0
-    if (!me.challenged && doubt[sus] >= s.expose && (!sure || (s === SKILL.hard && rnd() < 0.35))) todo.push({ zone: 't', i: sus, act: 'power' })
-    if (sure) todo.push({ zone: 's', i: best, act: 'power' })
-    // 記號：新手照實劃掉，等級高的會故意劃掉自己真正懷疑的人
-    const marks = []
-    if (s.honest) p.forEach((v, i) => { if (!v && !me.marks.has(i) && !k.cleared.includes(i) && rnd() < 0.5) marks.push(i) })
-    else if (rnd() < s.bluff) { marks.push(best); marks.push(Math.floor(rnd() * COUNT)) }
-    return {
-      at: wait, todo, next: 0.6 + rnd(),
-      marks: marks.filter((i, n) => marks.indexOf(i) === n && !me.marks.has(i)).slice(0, 3).map((i) => ({ zone: 's', i, act: 'attack' }))
+    const foe = sim.players[1 - id]
+    const c = choose(sim, s)
+    const open = c.p.filter((v) => v > 0).length
+    const at = Math.min(between(s.wait[sim.round]), Math.max(2, sim.left - 1.5))
+    const out = { at, buzz: c.ready && !me.lock, card: '', aim: null, marks: [] }
+    const has = (n) => me.hand.includes(n)
+    if (!out.buzz && sim.round > 0) {
+      if (has('dare') && !foe.lock && open > 2 && rnd() < s.dare) out.card = 'dare'
+      else if (has('check') && rnd() < s.check) {
+        // 驗最不確定的那一句
+        const k = top(c.lie.map((v, i) => (sim.case.clues[i].open ? -1 : 0.5 - Math.abs(v - 0.5))))
+        if (!sim.case.clues[k].open) Object.assign(out, { card: 'check', aim: { zone: 't', i: k } })
+      } else if (has('first') && !me.lock && c.p[c.best] > s.accuse * 0.8 && rnd() < s.steal) out.card = 'first'
     }
+    // 記號：新手照實劃掉，其他等級會劃掉自己真正懷疑的人，引對手跳過他
+    if (!s.fool) c.p.forEach((v, i) => { if (!v && !me.marks.has(i) && !sim.case.cleared.includes(i) && rnd() < 0.4) out.marks.push(i) })
+    else if (rnd() < s.fool) out.marks.push(c.best, Math.floor(rnd() * COUNT), Math.floor(rnd() * COUNT))
+    out.marks = out.marks.filter((i, n, l) => l.indexOf(i) === n && !me.marks.has(i)).slice(0, 3).map((i) => ({ zone: 's', i }))
+    return out
   }
 
   // 一步一步把游標移過去
   function walk(sim, to, inp) {
-    const at = sim.players[id].at
-    const out = id ? 'left' : 'right'
-    const back = id ? 'right' : 'left'
-    let d = ''
+    const { at } = sim.players[id]
+    if (at.zone === to.zone && at.i === to.i) return true
+    const side = to.i % SAY
+    let d
     if (at.zone === 't') {
-      if (to.zone === 't') { if (at.k === to.i) return true; d = at.k < to.i ? 'down' : 'up' } else d = back
-    } else if (to.zone === 't') d = out
+      const same = to.zone === 't' && at.i % SAY === side
+      d = same ? (to.i > at.i ? 'down' : 'up') : at.i % SAY ? 'left' : 'right'
+    } else if (to.zone === 't') d = side ? 'right' : 'left'
     else {
-      if (at.i === to.i) return true
       const dc = (to.i % COLS) - (at.i % COLS)
       d = dc ? (dc > 0 ? 'right' : 'left') : to.i > at.i ? 'down' : 'up'
     }
@@ -99,33 +93,40 @@ export function createBot(id, { level = 0.5, rnd = Math.random } = {}) {
     const inp = idle()
     if (sim.phase !== 'fight') return inp
     const s = SKILL[sim.solo ? sim.grade : level > 0.7 ? 'hard' : 'normal']
-    const now = `${sim.n}.${sim.round}.${sim.mode}.${sim.case.cleared.length}.${sim.case.clues.flat().filter((c) => c.open).length}`
-    if (now !== key) { key = now; plan = null; clock = 0 }
+    const me = sim.players[id]
+    const now = `${sim.n}.${sim.round}.${sim.mode}.${sim.turn?.by}.${sim.case.cleared.length}.${sim.case.clues.filter((c) => c.open).length}`
+    if (now !== key) { key = now; plan = null; clock = 0; next = 0 }
     clock += 1 / 120
-    if (sim.mode === 'poly' && seen !== sim.n) {
-      seen = sim.n
-      habit = { lies: habit.lies + known(sim, id).lies, all: habit.all + 4 }
+    // 對手剛搶答：有把握時用優先牌插隊
+    if (sim.mode === 'buzz' && sim.turn.by !== id && sim.turn.kind === 'buzz') {
+      plan ??= { steal: me.hand.includes('first') && !me.lock && rnd() < s.steal && choose(sim, s).ready }
+      if (plan.steal && clock > 0.6) { inp.playPress = true; plan.steal = false }
+      return inp
     }
-    if (sim.mode === 'pick') {
-      plan ??= planPick(sim, s)
-      if (plan.done || clock < plan.at) return inp
-      if (sim.players[id].pick !== plan.pick) { inp.downPress = true; plan.at = clock + 0.25 } else {
-        inp[plan.lie ? 'powerPress' : 'attackPress'] = true
-        plan.done = true
-      }
+    if (answering(sim) && sim.turn.by === id) {
+      // 被激將時不確定也得答，新手會愣比較久
+      plan ??= { at: between([1.2, 2.6]), pick: choose(sim, s).pick }
+      if (clock < plan.at || clock < next) return inp
+      next = clock + s.step
+      if (walk(sim, plan.pick, inp)) inp.powerPress = true
       return inp
     }
     if (!thinking(sim)) return inp
     plan ??= planThink(sim, s)
-    if (clock < plan.next) return inp
-    const job = clock > plan.at ? plan.todo[0] : plan.marks[0]
-    if (!job) {
-      if (clock > plan.at && !plan.todo.length && !sim.players[id].ready && sim.mode !== 'final') { inp.skipPress = true }
-      plan.next = clock + 0.4
+    if (clock < 1.2 || clock < next) return inp
+    next = clock + s.step
+    if (clock < plan.at) {
+      const m = plan.marks[0]
+      if (m && walk(sim, m, inp)) { inp.attackPress = true; plan.marks.shift(); next = clock + 0.6 + rnd() }
       return inp
     }
-    if (!walk(sim, job, inp)) { plan.next = clock + s.step; return inp }
-    if (job.act === 'attack') { inp.attackPress = true; plan.marks.shift(); plan.next = clock + 0.4 + rnd() * 0.8 } else inp.power = true
+    if (plan.buzz) { inp.powerPress = true; plan.buzz = false; return inp }
+    if (plan.card) {
+      if (plan.aim && !walk(sim, plan.aim, inp)) return inp
+      inp.aim = { zone: 'c', i: me.hand.indexOf(plan.card) }
+      inp.playPress = true
+      plan.card = ''
+    }
     return inp
   }
 }

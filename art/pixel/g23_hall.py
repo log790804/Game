@@ -1,6 +1,6 @@
-"""python g23_hall.py <名稱> <out.exr>：偵探對決（game23）的月夜宅邸：wall 牆面、cell 嫌疑人小間、bars 鐵柵、slip 證詞紙、env 密封信、desk 桌面、machine 測謊機、lens 放大鏡、moon 窗外"""
+"""python g23_hall.py <名稱> <out.exr>：偵探對決（game23）的月夜宅邸：wall 牆面、cell 嫌疑人小間、bars 鐵柵、slip 證詞紙、env 密封信、desk 桌面、machine 測謊機、lens 放大鏡、card_* 技能牌（大小兩種）"""
 import sys; from env import *; import env
-SIZE=dict(wall=(1040,470,0,0),cell=(76,114,0,0),bars=(70,106,0,0),slip=(136,42,0,0),letter=(136,42,0,0),desk=(452,86,0,0),machine=(150,110,0,0),lens=(72,96,0,0))
+SIZE=dict(wall=(1040,470,0,0),cell=(76,114,0,0),bars=(70,106,0,0),slip=(136,42,0,0),letter=(136,42,0,0),desk=(452,86,0,0),machine=(150,110,0,0),lens=(72,96,0,0),**{f'card_{k}{t}':(*z,0,0) for k in('first','dare','check') for t,z in(('',(34,44)),('_big',(102,132)))})
 wd=lambda k=0:mat(f'wd{k}',['#5a3a5e','#472c50','#6e4660','#38244a'][k],rough=.55,bump=.5,scale=5,col2=['#46304e','#382342','#583a52','#2c1c3c'][k],edge='#a87a88')
 go=lambda:mat('gold','#f0a838',metal=.75,rough=.35)
 def B(x,y,z,w,d,h,m,bev=.03,jit=.004,sub=1): o=block((x,y,z),(w,d,h),m,bev=bev,jit=jit,sub=sub); o.rotation_euler=(0,0,0); return o
@@ -56,5 +56,29 @@ def machine():
     B(0,-.4,.52,1.3,.4,.3,paper(),bev=.02,jit=0); [ball((x,-.72,-1.05),(.06,.04,.06),g) for x in(-1.2,-.4,.4,1.2)]
 def lens():
     g=go(); limb((0,0,-1.12),(0,0,-.12),[(0,.13),(.1,.15),(.7,.1),(1,.07)],mat('hd','#7a3a3a',rough=.45,coat=.4)); limb((0,0,-.3),(0,0,-.1),[(0,.13),(1,.1)],g); bpy.ops.mesh.primitive_torus_add(major_radius=.62,minor_radius=.1,major_segments=48,minor_segments=12,location=(0,0,.46),rotation=(math.pi/2,0,0)); bpy.context.object.data.materials.append(g)
+def poly(p,y,m,d=.16,bev=.04): return obj('pl',[(x,y,z) for x,z in p],[tuple(range(len(p)))],m,smooth=False,solid=d,bevel=bev)
+def card(kind):
+    """先照大張（102x132）建模；小張整組縮成三分之一"""
+    c,c2=dict(first=('#c8862a','#8a4a1e'),dare=('#c83a4a','#7a1a3a'),check=('#2a8aa8','#1a4a78'))[kind]; g=go()
+    B(0,.12,0,2.46,.16,3.2,g,bev=.16,jit=0); B(0,.0,0,2.2,.14,2.94,mat('cb'+kind,c,rough=.6,col2=c2,scale=1.6),bev=.12,jit=0)
+    for s in(-1,1): [ball((s*.9,-.1,t*1.26),(.1,.07,.1),g) for t in(-1,1)]
+    if kind=='first':   # 搶答鈴與閃電
+        bpy.ops.mesh.primitive_torus_add(major_radius=.86,minor_radius=.07,major_segments=48,location=(0,-.08,0),rotation=(math.pi/2,0,0)); bpy.context.object.data.materials.append(mat('w1','#ffe9b0',emit='#ffd070',es=.4))
+        poly([(.22,1.12),(-.62,-.12),(-.08,-.12),(-.3,-1.12),(.64,.24),(.08,.24),(.5,1.12)],-.24,mat('bt','#fff0a0',emit='#ffd84a',es=.9,rough=.4))
+    elif kind=='dare':  # 火焰與怒目
+        poly([(0,1.2),(-.3,.62),(-.52,.78),(-.86,-.1),(-.7,-.78),(-.3,-1.08),(.3,-1.08),(.7,-.78),(.86,-.05),(.56,.6),(.36,.38)],-.16,mat('f1','#ff9a3a',emit='#ff7a2a',es=.7,rough=.5))
+        poly([(0,.42),(-.5,-.2),(-.46,-.7),(-.2,-.94),(.2,-.94),(.46,-.7),(.5,-.2)],-.3,mat('f2','#ffe27a',emit='#ffd04a',es=.8,rough=.5),d=.12)
+        k=mat('fk','#4a1026',rough=.5)
+        for s in(-1,1): poly([(s*.38,-.08),(s*.06,-.3),(s*.1,-.44),(s*.38,-.36)],-.42,k,d=.08,bev=.01)
+        poly([(-.24,-.62),(.24,-.62),(.14,-.76),(-.14,-.76)],-.42,k,d=.08,bev=.01)
+    else:               # 放大鏡與打勾
+        limb((.34,-.18,-.42),(.78,-.18,-1.08),[(0,.12),(1,.16)],mat('hd','#7a3a3a',rough=.45,coat=.4)); bpy.ops.mesh.primitive_torus_add(major_radius=.62,minor_radius=.12,major_segments=48,location=(-.1,-.2,.24),rotation=(math.pi/2,0,0)); bpy.context.object.data.materials.append(g)
+        lathe([(.0,0),(.56,.0)],mat('gl','#cff6ff',emit='#9fe8ff',es=.5,rough=.2),Matrix.Translation((-.1,-.12,.24))@Matrix.Rotation(math.pi/2,4,'X'))
+        poly([(-.44,.26),(-.28,.42),(-.14,.24),(.18,.62),(.32,.48),(-.12,-.06)],-.34,mat('ck','#2ab86a',emit='#1a9a50',es=.3),d=.1,bev=.02)
+def small(f):
+    f(); bpy.context.view_layer.update()
+    for o in list(bpy.context.scene.objects):
+        if o.type=='MESH' and not o.parent: o.matrix_world=Matrix.Scale(1/3,4)@o.matrix_world
+for _k in('first','dare','check'): globals()[f'card_{_k}_big']=(lambda k:lambda:card(k))(_k); globals()[f'card_{_k}']=(lambda k:lambda:small(lambda:card(k)))(_k)
 if __name__=='__main__':
     n,o=sys.argv[1:3]; env.render(n,o,SIZE[n],globals()[n],key=.75 if n=='wall' else 1.9)
