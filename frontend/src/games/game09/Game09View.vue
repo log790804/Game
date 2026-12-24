@@ -38,6 +38,8 @@ const game = {
     ['low', '下排洞口'],
     ['skill', '能量滿時搗蛋，或反彈飛來的搗蛋']
   ],
+  duoGoal: '地鼠冒出來就按自己那邊洞口上的鍵，小雞不要打',
+  duoStrip: { top: '18cqh', bottom: 'auto' }, // 不擋住下排洞口
   solo: {
     strip: { top: '18cqh', bottom: 'auto' },
     basics: [[['空白鍵'], '能量滿時搗蛋']], // 洞口上已經標了字母，不再列一次

@@ -48,7 +48,15 @@
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>
 
-      <div v-if="reminder && screen === 'playing'" class="basics" :style="isTouch ? null : game.solo.strip">
+      <div v-if="reminder && !vsBot && screen === 'playing'" class="duo-basics" :style="game.duoStrip">
+        <p v-if="duoGoal">{{ duoGoal }}</p>
+        <section v-for="(rows, i) in duoBasics" :key="i" :class="`side-${i + 1}`">
+          <b>{{ names[i] }}：{{ i ? '藍色' : '紅色' }}</b>
+          <span v-for="[caps, text] in rows" :key="text"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span>
+        </section>
+      </div>
+
+      <div v-else-if="reminder && screen === 'playing'" class="basics" :style="isTouch ? null : game.solo.strip">
         <p v-if="goal"><b>你是紅色</b>{{ goal }}</p>
         <div v-if="!isTouch"><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
       </div>
@@ -127,7 +135,7 @@
           <p v-if="standing" class="standing">紅隊 <b>{{ standing.red }}</b> : <b>{{ standing.blue }}</b> 藍隊</p>
           <p v-else>這一局沒有存進賽程，請回到賽程重新比一次。</p>
           <div class="actions">
-            <button ref="againRef" type="button" class="go" @click="router.push('/')">{{ standing && standing.status !== 'playing' ? '看總結算' : '回到賽程' }}</button>
+            <button ref="againRef" type="button" class="go" @click="router.push('/')">{{ standing?.status === 'tie' ? '兩隊同分，回去加賽' : standing?.status === 'done' ? '看總結算' : '回到賽程' }}</button>
           </div>
         </template>
         <div v-else class="actions">
@@ -242,7 +250,20 @@ const basics = computed(() => {
   return [...soloKeys.value].reverse().flatMap(([, rows]) => rows).filter(([caps]) => {
     const id = caps.join()
     return !id.includes('＋') && !seen.has(id) && seen.add(id)
-  }).map(([caps, text]) => [caps, text.replace(/^(能量[^：]*|有球|沒球|訊號前|地面上?|空中)：/, '').split(/[：，。；（]/)[0]])
+  }).map(([caps, text]) => [caps, brief(text)])
+})
+
+// 雙人開打的前幾秒：上面一句目標，下面左右各列自己的基本按鍵。組合鍵太多，留在暫停畫面看
+const brief = (text) => text.replace(/^(能量[^：]*|有球|沒球|訊號前|地面上?|空中)：/, '').split(/[：，。；（]/)[0]
+const duoGoal = game.duoGoal ?? game.solo?.goal?.replaceAll('電腦', '對手').replaceAll('牠', '他')
+const duoBasics = computed(() => {
+  const seen = new Set()
+  const rows = game.controls.map(([keys, text], n) => [keys, n, brief(text)]).filter(([keys]) => {
+    const list = keys.split(' ')
+    const single = list.length === 1 || list.every((k) => /^(left|right|up|down)$/.test(k))
+    return single && !seen.has(keys) && seen.add(keys)
+  })
+  return controls.value.map((c) => rows.map(([, n, text]) => [c[n][0], text]))
 })
 
 // 從紅藍競賽的賽程進來時，網址會帶場次；名字換成隊員，結果記到競賽而不是大廳比分
@@ -405,7 +426,7 @@ function start(bot) {
   play.solo = canSolo && bot
   if (swap) bindInput()
   reminder.value = false
-  briefing = isTouch ? bot && !!goal : play.solo
+  briefing = isTouch ? bot && !!goal : !bot || play.solo
   cue.value = null
   cues = denied = superCue = 0
   coach.reset()
@@ -949,6 +970,14 @@ onBeforeUnmount(() => {
 .cue { font-size: 20px; color: var(--gold); }
 .basics span { display: inline-flex; align-items: center; gap: 4px; }
 .basics kbd { color: var(--ink); }
+.duo-basics { position: absolute; z-index: 3; left: 1%; right: 1%; bottom: 1cqh; display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; color: var(--paper); font-size: 14px; font-weight: 700; pointer-events: none; }
+.duo-basics p { grid-column: 1 / -1; justify-self: center; margin: 0; padding: 6px 16px; background: rgb(18 10 36 / 88%); font-size: 17px; }
+.duo-basics section { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px 12px; padding: 7px 10px; background: rgb(18 10 36 / 88%); border-left: 6px solid #ff4d5e; }
+.duo-basics .side-2 { border-left: 0; border-right: 6px solid #4da3ff; }
+.duo-basics b { flex-basis: 100%; color: #ff8a94; }
+.duo-basics .side-2 b { color: #8ac4ff; }
+.duo-basics span { display: inline-flex; align-items: center; gap: 3px; }
+.duo-basics kbd { color: var(--ink); }
 .mode { display: flex; justify-content: center; margin: 0 0 12px; }
 .mode button { min-height: 36px; padding: 4px 18px; border: 2px solid var(--ink); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .mode button + button { border-left: 0; }

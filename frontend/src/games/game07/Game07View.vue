@@ -30,6 +30,7 @@ const game = {
     ['power', '看準來球按下吸住，按著瞄準，放開射門'],
     ['attack power', '能量滿時同時按：下一擊變火球']
   ],
+  duoGoal: '把圓盤撞進對手那邊的球門，守好自己的',
   solo: {
     goal: '把圓盤撞進右邊藍色的球門，守好左邊',
     keys: { left: 'left', right: 'right', jump: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
