@@ -316,8 +316,17 @@ const timers = new Set()
 // 單人能量集滿的那一刻，提示按 D；每場最多三次，看會了就不再打擾
 const cue = shallowRef(null)
 let cues = 0
+let denied = 0 // 這場提醒過幾次能量不夠
 let superCue = 0 // 能量提示還要顯示多久；期間不顯示臨場提示
 const coach = createLiveCoach(game.id)
+// 能量不夠時按 D 原本毫無反應，改成告訴玩家還差多少，每場最多三次
+function tellShort() {
+  const { gauge, ready } = hud.plates[0]
+  if (gauge >= (game.solo.superAt ?? 100) || !/^D：| D$/.test(ready ?? '') || game.solo.always || denied >= 3 || superCue > 0) return
+  denied += 1
+  cue.value = { key: 'D', text: `能量還不夠，現在 ${gauge}%` }
+  superCue = 1.4
+}
 // 手機沒有鍵盤：把按鍵換成畫面上同一個動作的按鈕名稱
 function padName(key) {
   const token = { 空白鍵: 'space', A: 'a', S: 's', D: 'd' }[key]
@@ -381,7 +390,7 @@ function start(bot) {
   reminder.value = false
   briefing = isTouch ? bot && !!goal : play.solo
   cue.value = null
-  cues = superCue = 0
+  cues = denied = superCue = 0
   coach.reset()
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
@@ -606,6 +615,7 @@ const onFull = () => { isFull.value = !!document.fullscreenElement }
 function onKey(e) {
   // 比賽中，遊戲沒用到的方向鍵與空白鍵也不能捲動網頁
   if (screen.value === 'playing' && /^(Arrow|Space$|Page)/.test(e.code)) e.preventDefault()
+  if (e.code === 'KeyD' && !e.repeat && play.solo && screen.value === 'playing' && !reminder.value) tellShort()
   if (e.code !== 'KeyP' && e.code !== 'Escape') return
   if (screen.value === 'playing') pause()
   else if (screen.value === 'paused') resume()

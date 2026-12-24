@@ -34,6 +34,7 @@ const game = {
     ['power', '能量全滿：搶對手的樓層']
   ],
   solo: {
+    superAt: RULES.ballCost, // 夠丟鐵球就有反應
     goal: '對準影子放下樓層，時間到時蓋得比較高就贏',
     keys: { left: 'left', right: 'right', jump: 'up f', down: 'down', attack: 'space a', power: 's d' },
     controls: [
