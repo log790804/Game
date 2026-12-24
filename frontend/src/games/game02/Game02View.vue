@@ -39,6 +39,16 @@ const game = {
     ['power', `能量 ${BEAM.cost}：貫通光束`],
     ['power', '能量 100：派母艦進攻']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', skill: 's', power: 'd' },
+    controls: [
+      ['left right up down', '飛行'],
+      ['space a', '按住連射'],
+      ['s', '翻滾：無敵，並把子彈彈回去'],
+      ['d', `能量 ${BEAM.cost}：貫通光束`],
+      ['d', '能量 100：派母艦進攻']
+    ]
+  },
   tips: [
     `一串爆炸炸到第 ${RULES.sendFrom} 架，就開始送彗星給對手；炸到第 ${RULES.meteorAt} 架，再送一顆巨型隕石。先把裝甲機打殘，再引爆旁邊的小飛機。`,
     '對手送來的彗星，捲進你的連環爆炸或用翻滾撞上，就會更快地飛回去。',

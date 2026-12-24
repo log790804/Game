@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { keyFor } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, dangerOf, QUESTS, RULES, SKILLS } from './sim'
 import { createBot } from './bot'
@@ -40,6 +41,19 @@ const game = {
     ['hold', '保留方塊，之後再換回來'],
     ['skill', '能量滿時放絕招']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', down: 'down', cw: 'up s', ccw: 'a', drop: 'space', hold: 'f', skill: 'd' },
+    controls: [
+      ['left right', '移動，按住會連續移動'],
+      ['down', '加速落下'],
+      ['up', '順時針旋轉'],
+      ['space', '瞬間落到底'],
+      ['a', '逆時針旋轉'],
+      ['s', '順時針旋轉'],
+      ['d', '能量滿時放絕招'],
+      ['f', '保留方塊，之後再換回來']
+    ]
+  },
   tips: [
     '一次消 2、3、4 行會送出 1、2、4 行垃圾。連續消行和連續消 4 行都會再加成。',
     '場地旁的預告條：黃色還在路上，紅色會在你下次落子沒消行時頂上來。',
@@ -68,7 +82,7 @@ const game = {
     clock: sim.tide ? '驟死' : Math.ceil(sim.left),
     hurry: sim.frenzy,
     plates: sim.sides.map((s, i) => ({
-      value: s.stats.sent, unit: '攻', heat: dangerOf(s) * 150, gauge: Math.floor(s.gauge), ready: `${isTouch ? '' : `按 ${SKILL_KEY[i]}：`}${SKILLS[s.skill].name}`, pips: s.wins, pipsMax: RULES.wins
+      value: s.stats.sent, unit: '攻', heat: dangerOf(s) * 150, gauge: Math.floor(s.gauge), ready: [isTouch ? '' : keyFor(i, SKILL_KEY, 'D'), SKILLS[s.skill].name].filter(Boolean).join('：'), pips: s.wins, pipsMax: RULES.wins
     }))
   }),
   result: (sim) => {

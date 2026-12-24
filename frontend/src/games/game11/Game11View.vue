@@ -5,6 +5,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim } from './sim'
 import { createBot } from './bot'
@@ -13,7 +14,7 @@ import { playSound } from './sound'
 import { assetUrl } from '@/utils/assetUrl'
 
 const WEAPON = { triple: '散彈', pierce: '貫通砲', homing: '追蹤彈', mine: '地雷' }
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 
 const game = {
   id: 'game11',
@@ -35,6 +36,16 @@ const game = {
     ['power', '衝刺：撞飛對手、撞碎磚牆、反彈砲彈'],
     ['attack power', '能量滿時同時按：流星轟炸']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['up left down right', '移動與瞄準，共八個方向'],
+      ['space a', '開火。按住蓄力，發光瞬間放開最強'],
+      ['s', '衝刺：撞飛對手、撞碎磚牆、反彈砲彈'],
+      ['d', '能量滿時：流星轟炸']
+    ]
+  },
   tips: [
     '蓄力時砲口會鎖定方向，可以一邊平移一邊瞄準。砲口發光的瞬間放開是完美重砲，更快也更痛。',
     '基地耐久第一次掉到 30 以下會反擊：震開敵人，並讓守方的必殺技立刻集滿。',
@@ -57,8 +68,8 @@ const game = {
       hpMax: 100,
       heat: (100 - sim.bases[i].hp) * 1.4,
       gauge: Math.floor(t.gauge),
-      ready: READY[i],
-      note: !t.alive ? `${Math.max(1, Math.ceil(t.dead))} 秒後重生　上下選位置` : [t.weapon && `${WEAPON[t.weapon]} ×${t.ammo}`, t.gauge >= 100 && READY[i]].filter(Boolean).join('　')
+      ready: READY(i),
+      note: !t.alive ? `${Math.max(1, Math.ceil(t.dead))} 秒後重生　上下選位置` : [t.weapon && `${WEAPON[t.weapon]} ×${t.ammo}`, t.gauge >= 100 && READY(i)].filter(Boolean).join('　')
     }))
   }),
   result: (sim) => {

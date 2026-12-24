@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
@@ -10,7 +11,7 @@ import { createScene } from './render/scene'
 import { createSounds } from './sounds'
 import { art } from './render/art'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const SUPER_NAMES = ['赤鱗狂宴', '蒼海雷域']
 let snd = null
 
@@ -31,6 +32,16 @@ const game = {
     ['power', '吸飽後放開，吐出泡泡砲困住對手'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['left right up down', '游動'],
+      ['space a', '衝刺咬，會消耗體力'],
+      ['s', '按住吸水，把前方的魚吸過來；吸飽後放開，吐出泡泡砲'],
+      ['d', '能量滿時：必殺技']
+    ]
+  },
   tips: [
     '有顏色描邊的魚，只有那個顏色的玩家吃得下。',
     '被叼住時快速連按攻擊就能掙脫，叼人的一方也可以連按來更快吞下。',
@@ -49,7 +60,7 @@ const game = {
   hud: (sim) => ({
     clock: Math.ceil(sim.left),
     hurry: sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: p.score, gauge: Math.floor(p.gauge), ready: READY[i], pips: p.level, pipsMax: 5 }))
+    plates: sim.players.map((p, i) => ({ value: p.score, gauge: Math.floor(p.gauge), ready: READY(i), pips: p.level, pipsMax: 5 }))
   }),
   result: (sim) => {
     const [a, b] = sim.players

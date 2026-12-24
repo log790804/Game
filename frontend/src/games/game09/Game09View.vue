@@ -5,6 +5,7 @@
 </template>
 
 <script setup>
+import { keyFor } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import { createBot } from './bot'
@@ -37,6 +38,17 @@ const game = {
     ['low', '下排洞口'],
     ['skill', '能量滿時搗蛋，或反彈飛來的搗蛋']
   ],
+  solo: {
+    keys: {},
+    controls: [
+      ['Q W E', '上排洞口'],
+      ['A S D', '中排洞口'],
+      ['Z X C', '下排洞口'],
+      ['space', '能量滿時搗蛋，或反彈飛來的搗蛋']
+    ],
+    right: ['右手：數字鍵盤（選用）', [[['7', '8', '9'], '上排洞口'], [['4', '5', '6'], '中排洞口'], [['1', '2', '3'], '下排洞口']]],
+    note: '也可以直接用滑鼠點洞口。'
+  },
   tips: [
     '炸彈要在引信燒完前敲回對手那邊，每來回一次就燒得更快。在誰那邊爆炸，誰就扣分又頭暈。',
     '地鼠王會同時出現在兩邊的同一個位置，先敲到的人得分。敲中比較多次的人再拿一筆獎金。',
@@ -47,7 +59,7 @@ const game = {
     '亂按會揮空，連擊減半，槌子也會慢半拍。',
     '能量滿了可以先留著。對手的搗蛋飛過來時再按，就能原封不動彈回去。',
     `最後 ${RULES.frenzyAt} 秒是狂熱時間，地鼠變多、分數和被偷的分都加倍。同分時搶敲一隻黃金地鼠決勝負。`,
-    '玩家 2 也可以用右側數字鍵盤 1 到 9 敲洞，0 是搗蛋。按 Esc 暫停。'
+    '雙人時，玩家 2 也可以用右側數字鍵盤 1 到 9 敲洞，0 是搗蛋。按 Esc 暫停。'
   ],
   createSim,
   touch: {
@@ -56,7 +68,7 @@ const game = {
     buttons: [{ keys: ['skill'], text: '搗蛋', super: true }]
   },
   createBot,
-  createInput: (_keys, { onBlur }) => (input = createMoleInput(onBlur)),
+  createInput: (_keys, { onBlur, solo, active }) => (input = createMoleInput(onBlur, solo, active)),
   createView(three, canvas, opts) {
     const view = createView(three, canvas, opts)
     const tap = (e) => {
@@ -73,7 +85,7 @@ const game = {
     plates: sim.sides.map((s, i) => ({
       value: s.score,
       gauge: Math.floor(s.gauge),
-      ready: isTouch ? PRANK_NAMES[s.nextPrank] : `按 ${SKILL_KEYS[i]}：${PRANK_NAMES[s.nextPrank]}`,
+      ready: isTouch ? PRANK_NAMES[s.nextPrank] : [keyFor(i, SKILL_KEYS, '空白鍵'), PRANK_NAMES[s.nextPrank]].filter(Boolean).join('：'),
       note: sim.king ? `敲中 ${sim.king.hits[i]} 次` : s.stun > 0 ? '頭好暈…' : s.combo > 1 ? `${s.combo} 連擊` : ''
     }))
   }),

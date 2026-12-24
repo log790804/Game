@@ -4,6 +4,7 @@
 
 <script setup>
 import { onBeforeUnmount } from 'vue'
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSim as createRules, JAMS } from './sim'
@@ -17,9 +18,8 @@ const keys = [
   { l0: ['KeyA'], l1: ['KeyS'], l2: ['KeyD'], l3: ['KeyF'], skill: ['KeyW', 'KeyE'] },
   { l0: ['KeyJ'], l1: ['KeyK'], l2: ['KeyL'], l3: ['Semicolon'], skill: ['KeyI', 'KeyO'] }
 ]
-const SKILL_KEYS = ['干擾 W', '干擾 I']
 
-const plates = (sim) => sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : SKILL_KEYS[i] }))
+const plates = (sim) => sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : withKey('干擾', i, ['W', 'I'], '空白鍵') }))
 
 const music = createMusic()
 onBeforeUnmount(music.dispose)
@@ -75,6 +75,16 @@ const game = {
     ['lanes', '音符落到光圈時按下；選歌時依序是上一首、下一首、選定、隨機'],
     ['skill', '能量滿時干擾對手']
   ],
+  solo: {
+    strip: { maxWidth: '50%' }, // 開場按鍵列避開畫面上的資訊
+    keys: { l0: 'a left', l1: 's down', l2: 'd up', l3: 'f right', skill: 'space' },
+    controls: [
+      ['a s d f', '由左到右四條軌道，音符落到光圈時按下'],
+      ['left down up right', '同樣四條軌道，兩隻手可以輪流按'],
+      ['space', '能量滿時干擾對手'],
+      ['a s d f', '選歌：上一首、下一首、選定、隨機']
+    ]
+  },
   tips: [
     '收錄卡農、四季・春、命運、給愛麗絲等 13 首名曲，音符就跟著主旋律走。翻到哪首就會試聽哪首。',
     '大顆的音符能量加成。寬版的金色長條是連打音符，什麼鍵都行，在它結束前敲越多下越好。',

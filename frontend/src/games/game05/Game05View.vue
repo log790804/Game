@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
@@ -12,7 +13,7 @@ import { createSfx } from './sfx'
 import { createSim, lengthOf, RULES } from './sim'
 
 const RAGE_NAMES = ['炎角狂龍', '霜晶狂龍']
-const READY = ['變身 F+G', '變身 .+/']
+const READY = (i) => withKey('變身', i, ['F+G', '.+/'], 'D')
 
 let sfx = null
 let sfxOwner = null
@@ -42,6 +43,16 @@ const game = {
     ['guard', '硬化：把咬過來的人彈暈'],
     ['bite guard', '能量滿時同時按：變身狂龍']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', bite: 'space a', guard: 's', super: 'd' },
+    chord: ['bite', 'guard'],
+    controls: [
+      ['left right up down', '轉彎'],
+      ['space a', '衝刺：咬斷對手，撞自己就收網'],
+      ['s', '硬化：把咬過來的人彈暈'],
+      ['d', '能量滿時：變身狂龍']
+    ]
+  },
   tips: [
     '沒有衝刺就碰到對手的身體，暈的是自己。繞到對手前面擋路，也能讓他撞上來。',
     '收網：夠長時繞一圈，往自己的身體衝刺，圈裡的東西全歸你；把對手圍住就能重傷他。地上亮起來就代表可以收。',
@@ -60,7 +71,7 @@ const game = {
     plates: sim.snakes.map((s, i) => ({
       value: s.alive ? lengthOf(s) : 0,
       gauge: Math.floor(s.rage > 0 ? (s.rage / RULES.rageSeconds) * 99 : s.gauge),
-      ready: READY[i],
+      ready: READY(i),
       pips: Math.max(0, s.lives),
       pipsMax: RULES.lives
     }))

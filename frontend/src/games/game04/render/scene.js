@@ -1,4 +1,5 @@
 // 左右分割的追車畫面（手機單人時只有一個全寬畫面）：3D 場景先畫到低解析畫布，描上 1 像素外框後以整數倍放大。
+import { keyFor } from '@/shared/arcade/solo'
 import { openRenderer } from '@/shared/gl/screen'
 import { createWorld } from './world.js'
 import { createAtlas } from './sprites.js'
@@ -262,7 +263,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       karts[e.id].view.squash = -0.45
       if (e.big && cams[e.id] && !calm) { cams[e.id].kick = 1; cams[e.id].split = 2 }
       hud.say(e.id, e.big ? '飛越！' : '起飛！', '#ffc83a', { size: e.big ? 30 : 20, ms: 1000 })
-      hud.say(e.id, isTouch ? '按「特技」翻滾' : `按${e.id ? '／' : ' G '}做特技`, '#fff4e0', { size: 16, ms: 900 })
+      hud.say(e.id, isTouch ? '按「特技」翻滾' : `按 ${keyFor(e.id, ['G', '/'], '空白鍵')} 做特技`, '#fff4e0', { size: 16, ms: 900 })
     },
     trick(e) {
       const v = karts[e.id].view
@@ -362,7 +363,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     sprint() { for (const i of [0, 1]) hud.banner(i, '', '最後 300 公尺！', '#ffc83a') },
     lap(e) { if (e.id < 2) { hud.banner(e.id, '', `第 ${e.lap}／${RULES.laps} 圈`, '#ffe27a'); hud.say(e.id, `單圈 ${e.time.toFixed(1)} 秒`, '#fff4e0', { size: 18, ms: 1800 }) } },
     mud(e) { burst(e.x, e.y + 0.3, e.z, 14, 6, ['#a07a6a', '#7a544a', '#5a3a3a']) },
-    gaugeFull(e) { hud.say(e.id, isTouch ? '能量滿了，按「狂衝」' : `按 ${e.id ? '↑' : 'W'} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
+    gaugeFull(e) { hud.say(e.id, isTouch ? '能量滿了，按「狂衝」' : `按 ${keyFor(e.id, ['W', '↑'], 'D')} 狂衝`, '#ffc83a', { size: 17, ms: 1400 }) },
     over(e, sim) {
       const w = e.winner
       if (w < 0) return

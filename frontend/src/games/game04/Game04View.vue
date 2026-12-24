@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { keyFor } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, ITEMS, RULES } from './sim'
 import { COURSES } from './track'
@@ -46,6 +47,17 @@ const game = {
     ['dash', '能量滿時狂衝'],
     ['brake', '煞車、倒車']
   ],
+  solo: {
+    strip: { maxWidth: '44%' }, // 開場按鍵列避開畫面上的資訊
+    keys: { left: 'left', right: 'right', brake: 'down', dash: 'up d', item: 'a', drift: 'space s' },
+    controls: [
+      ['left right', '轉向'],
+      ['down', '煞車、倒車'],
+      ['space s', '按住甩尾，放開加速'],
+      ['a', '使用道具'],
+      ['d', '能量滿時狂衝']
+    ]
+  },
   keys: [
     { left: ['KeyA'], right: ['KeyD'], brake: ['KeyS'], dash: ['KeyW'], item: ['KeyF'], drift: ['KeyG'] },
     { left: ['ArrowLeft'], right: ['ArrowRight'], brake: ['ArrowDown'], dash: ['ArrowUp'], item: ['Period', 'Numpad1'], drift: ['Slash', 'Numpad2'] }
@@ -88,7 +100,7 @@ const game = {
       hurry: sim.finalLap,
       plates: [0, 1].map((i) => {
         const k = sim.karts[i]
-        return { value: k.rank, unit: '名', gauge: Math.floor(k.gauge), ready: isTouch ? '狂衝！' : `${i ? '↑' : 'W'} 狂衝`, pips: k.seg, pipsMax: RULES.maxSeg }
+        return { value: k.rank, unit: '名', gauge: Math.floor(k.gauge), ready: isTouch ? '狂衝！' : `${keyFor(i, ['W', '↑'], 'D')} 狂衝`.trim(), pips: k.seg, pipsMax: RULES.maxSeg }
       })
     }
   },

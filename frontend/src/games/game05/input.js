@@ -7,20 +7,21 @@ export const BINDINGS = [
 
 const blank = () => ({ turns: [], bite: false, guard: false })
 
-export function createSnakeInput(bindings = BINDINGS, { onBlur } = {}) {
+export function createSnakeInput(bindings = BINDINGS, { onBlur, solo, active, chord } = {}) {
   const lookup = new Map()
   bindings.forEach((b, id) => Object.entries(b).forEach(([action, codes]) => codes.forEach((c) => lookup.set(c, { id, action }))))
   let pending = [blank(), blank()]
   const pad = [{}, {}]
 
   function put(id, action) {
-    if (action === 'bite' || action === 'guard') pending[id][action] = true
+    if (action === 'super') { if (chord?.ready()) pending[id].bite = pending[id].guard = true }
+    else if (action === 'bite' || action === 'guard') pending[id][action] = true
     else pending[id].turns.push(action)
   }
   function onDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const hit = lookup.get(e.code)
-    if (!hit) return
+    if (!hit || active?.() === false) return
     e.preventDefault()
     if (!e.repeat) put(hit.id, hit.action)
   }
@@ -34,7 +35,7 @@ export function createSnakeInput(bindings = BINDINGS, { onBlur } = {}) {
 
   function pads() {
     const list = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p?.connected) : []
-    return list.length === 1 ? [null, list[0]] : [list[0] ?? null, list[1] ?? null]
+    return list.length === 1 && !solo?.() ? [null, list[0]] : [list[0] ?? null, list[1] ?? null]
   }
 
   return {

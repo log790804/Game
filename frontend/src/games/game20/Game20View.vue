@@ -48,6 +48,23 @@ const game = {
     ['up skill', '空中技能，用一格能量'],
     ['down skill', '奧義，用三格能量']
   ],
+  solo: {
+    strip: { bottom: '9cqh' }, // 開場按鍵列避開畫面上的資訊
+    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', skill: 'd', super: 'f' },
+    chord: ['attack', 'power'], always: true,
+    controls: [
+      ['left right', '移動，連按兩下衝刺'],
+      ['down', '防禦'],
+      ['space', '跳躍'],
+      ['a', '拳，連按三下是連段'],
+      ['s', '腳，拳拳腳接迴旋踢'],
+      ['down+a', '昇拳，把人打上天'],
+      ['down+s', '掃堂腿'],
+      ['f', '靠近時摔投'],
+      ['d', '技能，用一格能量；空中也能放'],
+      ['down+d', '奧義，用三格能量']
+    ]
+  },
   tips: [
     '攻擊快打到你時才按「下」，就是完美格擋：對手會僵住，電球還會彈回去。',
     '對手一直防禦時，用摔投。被抓住的瞬間也按拳加腳，可以拆招。',
