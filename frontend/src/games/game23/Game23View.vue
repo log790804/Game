@@ -52,8 +52,8 @@ const game = {
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', skip: 'f' },
     controls: [
       ['up down left right', '選問題、移動游標'],
-      ['space a', '出證詞：說真話。推理：長按指認兇手，或拆穿電腦的證詞'],
-      ['s', '出證詞：說假話。推理：畫記號'],
+      ['space a', '真話、指認：出證詞時說真話；推理時長按，指認兇手或拆穿電腦'],
+      ['s', '假話、記號：出證詞時說假話；推理時畫記號'],
       ['f', '推理好了，提早進下一回合'],
       ['1 2 3', '直接選問題']
     ],
