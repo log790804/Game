@@ -77,6 +77,7 @@
           <button type="button" class="go" :disabled="!ready" @click="start(false)">{{ !ready ? '載入中' : match ? '開始比賽' : '雙人對戰' }}</button>
           <button v-if="game.createBot && !match" type="button" class="go second" :disabled="!ready" @click="start(true)">單人練習</button>
         </div>
+        <p v-if="canInstallHint" class="install">想要全螢幕：在 Safari 按「分享」，選「加入主畫面」，再從主畫面開啟。</p>
         <div v-if="isTouch" class="extras">
           <RouterLink to="/" class="chip">回遊戲廳</RouterLink>
           <button type="button" class="chip" :aria-pressed="muted" @click="toggleMute">{{ muted ? '開啟聲音' : '靜音' }}</button>
@@ -161,7 +162,7 @@ import { warmStage } from '@/shared/pixel/stage'
 import WinnerBurst from './WinnerBurst.vue'
 import TouchPad from '@/shared/touch/TouchPad.vue'
 import { createPad } from '@/shared/touch/pad'
-import { goLandscape, isTouch, touchTips } from '@/shared/touch/device'
+import { canInstallHint, goLandscape, isTouch, touchTips } from '@/shared/touch/device'
 
 const props = defineProps({ game: { type: Object, required: true } })
 const game = props.game
@@ -327,6 +328,7 @@ function pause() {
 
 function resume() {
   audio.unlock()
+  if (isTouch) goLandscape(rootRef.value)
   screen.value = 'playing'
   document.activeElement?.blur?.()
   waking += 1
@@ -479,6 +481,7 @@ function toggleMute() {
 }
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen()
+  else if (isTouch) goLandscape(rootRef.value)
   else rootRef.value.requestFullscreen?.()
 }
 // 比賽中把手機轉直就先暫停，畫面會提示轉回來
@@ -781,6 +784,7 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 .options { margin-top: 10px; }
 .phone .actions { margin-top: 12px; align-items: center; }
 .phone .go { min-height: 48px; padding: 10px 24px; }
+.phone .panel .install { margin: 10px 0 0; font-size: 13px; }
 .extras { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 .phone .chip { display: inline-grid; place-items: center; min-height: 44px; }
 .rotate { display: none; }
