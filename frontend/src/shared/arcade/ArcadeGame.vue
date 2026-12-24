@@ -10,7 +10,7 @@
     </header>
 
     <section ref="stageRef" class="stage" :class="{ sides: game.plates === 'sides' }">
-      <canvas ref="canvasRef" :aria-label="`${game.title}對戰畫面`" />
+      <canvas :key="canvasKey" ref="canvasRef" :aria-label="`${game.title}對戰畫面`" />
 
       <template v-if="screen !== 'intro' && !error">
         <div v-show="screen !== 'result' && hud.clock !== ''" class="clock" :class="{ hurry: hud.hurry }">{{ hud.clock }}</div>
@@ -67,8 +67,8 @@
         </div>
         <div v-if="!isTouch && screen === 'intro' && $slots['pc-options']" class="options"><slot name="pc-options" /></div>
         <div v-if="screen === 'paused'" class="actions">
-          <button ref="resumeRef" type="button" class="go" @click="resume">繼續對戰</button>
-          <button type="button" class="go second" @click="start(vsBot)">重新開始</button>
+          <button ref="resumeRef" type="button" class="go" :disabled="!ready" @click="resume">{{ ready ? '繼續對戰' : '畫面恢復中' }}</button>
+          <button type="button" class="go second" :disabled="!ready" @click="start(vsBot)">重新開始</button>
         </div>
         <div v-else-if="isTouch" class="actions">
           <button type="button" class="go" :disabled="!ready" @click="start(true)">{{ ready ? '單人對電腦' : '載入中' }}</button>
@@ -86,7 +86,7 @@
         </div>
       </div>
 
-      <div v-else-if="screen === 'result'" class="panel result" :class="`win-${result.winner + 1}`">
+      <div v-else-if="screen === 'result' && !error" class="panel result" :class="`win-${result.winner + 1}`">
         <h2>{{ result.title }}</h2>
         <table>
           <thead><tr><th scope="col">{{ names[0] }}</th><td /><th scope="col">{{ names[1] }}</th></tr></thead>
@@ -105,15 +105,23 @@
           </div>
         </template>
         <div v-else class="actions">
-          <button ref="againRef" type="button" class="go" @click="start(vsBot)">再戰一場</button>
+          <button ref="againRef" type="button" class="go" :disabled="!ready" @click="start(vsBot)">再戰一場</button>
           <button type="button" class="go second" @click="toIntro">操作說明</button>
           <RouterLink v-if="isTouch" to="/" class="chip">回遊戲廳</RouterLink>
         </div>
       </div>
 
       <div v-if="error" class="panel small">
-        <h2>{{ blocked ? '這款還不能用手機玩' : '無法啟動 3D 畫面' }}</h2>
-        <p>{{ error }}</p>
+        <h2>{{ error.title }}</h2>
+        <p>{{ error.text }}</p>
+        <template v-if="!blocked">
+          <ol v-if="error.steps.length" class="fix"><li v-for="s in error.steps" :key="s">{{ s }}</li></ol>
+          <div class="actions">
+            <button type="button" class="go" :disabled="booting" @click="boot()">{{ booting ? '重試中' : '再試一次' }}</button>
+            <button v-if="error.kind === 'network' || error.kind === 'code'" type="button" class="go second" @click="reload">重新整理</button>
+          </div>
+          <p class="detail">錯誤訊息：{{ error.detail }}</p>
+        </template>
         <RouterLink v-if="isTouch" to="/" class="chip">回遊戲廳</RouterLink>
       </div>
     </section>
@@ -153,8 +161,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
 import { finishMatch, openMatch } from '@/data/tournament'
-import { loadThree } from '@/shared/arcade3d/three'
+import { gpu, loadThree } from '@/shared/arcade3d/three'
 import { createLoop } from './loop'
+import { explain, LOST, QUICK_WAITS, SLOW_TRIES, SLOW_WAIT } from './startup'
 import HpBar from './HpBar.vue'
 import { createInput, TWO_PLAYER_KEYS } from './input'
 import { createAudio } from './audio'
@@ -193,7 +202,9 @@ const resumeRef = ref(null)
 const againRef = ref(null)
 const screen = ref('intro') // intro | playing | paused | result
 const ready = ref(false)
-const error = ref(blocked ? '手機版會一批一批開放，這款請先用電腦玩。' : '')
+const error = ref(blocked ? { title: '這款還不能用手機玩', text: '手機版會一批一批開放，這款請先用電腦玩。' } : null)
+const booting = ref(false)
+const canvasKey = ref(0)
 const vsBot = ref(false)
 const names = computed(() => match?.names ?? [isTouch && vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
@@ -279,6 +290,7 @@ const ctx = {
 }
 
 function start(bot) {
+  if (!ready.value) return
   waking += 1
   timers.forEach(clearTimeout)
   timers.clear()
@@ -288,7 +300,7 @@ function start(bot) {
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
-  view.reset?.(sim)
+  view?.reset?.(sim)
   bots = [null, bot ? game.createBot(1, { level: 0.55 }) : null]
   callout.text = ''
   cutin.name = ''
@@ -312,7 +324,7 @@ function toIntro() {
   burst.value = false
   audio.stopMusic()
   sim = game.createSim({ seed: newSeed() })
-  view.reset?.(sim)
+  view?.reset?.(sim)
   bots = demoBots()
   screen.value = 'intro'
 }
@@ -329,6 +341,7 @@ function pause() {
 }
 
 function resume() {
+  if (!ready.value) return
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
   screen.value = 'playing'
@@ -424,7 +437,7 @@ function step() {
   // 選單背景的示範對戰會一直循環
   if (screen.value === 'intro' && sim.phase === 'over') {
     sim = game.createSim({ seed: newSeed() })
-    view.reset?.(sim)
+    view?.reset?.(sim)
   }
 }
 
@@ -452,7 +465,7 @@ function easeLoad(real) {
   fit()
 }
 function fit() {
-  if (!stageRef.value) return
+  if (!stageRef.value || !view) return
   const { clientWidth: w, clientHeight: h } = stageRef.value
   if (w && h) view.resize(w, h, isTouch ? ratio : Math.min(window.devicePixelRatio || 1, 2))
 }
@@ -515,20 +528,109 @@ onMounted(async () => {
   document.addEventListener('fullscreenchange', onFull)
   window.addEventListener('keydown', onKey)
   store.fetchStore().then((s) => { records.value = s.records }).catch((err) => console.warn('戰績讀取失敗', err))
-  try {
+  boot()
+})
+
+// ---- 啟動畫面。失敗會自動重試，比賽中顯示卡中斷時也用同一套流程接回來 ----
+let bootId = 0 // 換成新的數字就代表舊的啟動作廢
+let slowTimer = 0
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const reload = () => location.reload()
+
+function dropView() {
+  ready.value = false
+  loop?.stop()
+  try { view?.dispose() } catch (err) { console.warn('畫面清除失敗', err) }
+  view = null
+}
+
+// 建立一次畫面；中途顯示卡中斷也算失敗
+async function build(canvas) {
+  let reported = ''
+  let onLost
+  const lost = new Promise((_, bad) => { onLost = () => bad(new Error(LOST)) })
+  canvas.addEventListener('webglcontextcreationerror', (e) => { reported = e.statusMessage })
+  canvas.addEventListener('webglcontextlost', () => {
+    if (!alive || canvas !== canvasRef.value) return
+    onLost()
+    if (ready.value) recover()
+  })
+  const here = () => alive && canvas === canvasRef.value
+  const work = async () => {
     // three: false 代表這款遊戲用 Canvas 2D 自己畫，不載入 Three.js
     const THREE = game.three === false ? null : await loadThree()
-    if (!alive) return
-    view = game.createView(THREE, canvasRef.value, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
+    if (!here()) return
+    const made = game.createView(THREE, canvas, { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sim })
+    view = made
     // 有圖檔的畫面等載入完再開放開始
-    await view.ready
-    if (!alive) return
+    await made.ready
+    if (!here()) return
     // 先編好所有特效的著色器，第一次出招與中招才不會卡住
-    await (view.warm ? view.warm() : warmStage(canvasRef.value))
-    if (!alive) return
+    await (made.warm ? made.warm() : warmStage(canvas))
+  }
+  try {
+    await Promise.race([work(), lost])
   } catch (err) {
-    console.error(err)
-    error.value = '請確認瀏覽器已開啟 WebGL（硬體加速），再重新整理頁面。'
+    err.reported = reported
+    throw err
+  }
+}
+
+async function boot(slow = 0) {
+  const id = ++bootId
+  const live = () => alive && id === bootId
+  clearTimeout(slowTimer)
+  booting.value = true
+  for (let n = 0; ; n += 1) {
+    try {
+      await build(canvasRef.value)
+      if (!live()) return
+      break
+    } catch (err) {
+      if (!live()) return
+      console.error(err)
+      dropView()
+      gpu.power = 'default'
+      if (slow || n >= QUICK_WAITS.length) {
+        error.value = explain(err, err.reported)
+        booting.value = false
+        if (slow < SLOW_TRIES && error.value.kind !== 'code') slowTimer = setTimeout(() => boot(slow + 1), SLOW_WAIT)
+        await freshCanvas()
+        return
+      }
+      await wait(QUICK_WAITS[n])
+      if (!live()) return
+      await freshCanvas()
+      if (!live()) return
+    }
+  }
+  booting.value = false
+  error.value = null
+  begin()
+}
+
+// 失敗過的畫布不能再用，換一張新的
+function freshCanvas() {
+  // 畫面建立到一半就出錯時，沒有 view 可以清除，要自己放掉
+  if (game.three !== false) canvasRef.value.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+  canvasKey.value += 1
+  return nextTick()
+}
+
+// 開啟後顯示卡才中斷：先暫停，換一張畫布重建畫面，比賽進度不變
+async function recover() {
+  pause()
+  dropView()
+  await freshCanvas()
+  if (alive) boot()
+}
+
+function begin() {
+  if (loop) {
+    view.reset?.(sim)
+    fit()
+    loop.start()
+    ready.value = true
     return
   }
   observer = new ResizeObserver(fit)
@@ -544,15 +646,16 @@ onMounted(async () => {
   ready.value = true
   if (import.meta.env.DEV) {
     window.__arcade = {
-      get sim() { return sim }, view, loop, start, game,
+      get sim() { return sim }, get view() { return view }, loop, start, game,
       setBots: (b) => { bots = b },
       tick(n) { for (let i = 0; i < n; i += 1) step(); frame(n / 120, 1, n / 120) }
     }
   }
-})
+}
 
 onBeforeUnmount(() => {
   alive = false
+  clearTimeout(slowTimer)
   timers.forEach(clearTimeout)
   loop?.stop()
   input?.dispose()
@@ -693,6 +796,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .panel.small { width: min(420px, 90%); }
 .panel h2 { margin: 0 0 6px; font-size: 32px; font-weight: 900; }
 .panel p { margin: 0 0 16px; line-height: 1.6; }
+.panel .fix { margin: 0; padding-left: 1.4em; line-height: 1.6; text-align: left; }
+.panel .detail { margin: 14px 0 0; font-size: 13px; line-height: 1.5; opacity: 0.75; overflow-wrap: anywhere; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
 .keys section { padding: 12px 14px; border-radius: 14px; }
 .keys-1 { background: #ffd7e3; }

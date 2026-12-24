@@ -156,8 +156,14 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     stage,
     ready: stage.loaded(),
     resize: stage.resize,
-    reset() {
-      stones.forEach((o) => { o.who = 0; o.fly = null; o.glow = 0; o.s.show(false) })
+    reset(sim) {
+      stones.forEach((o, i) => {
+        o.fly = null; o.glow = 0
+        // 比賽中畫面重建時，把盤上的棋子擺回去
+        o.who = sim?.board[i] ?? 0
+        if (o.who) { Object.assign(o, { h: 0, v: 0, t: 0, drop: false, chain: 0, squash: 0, wait: 0, kick: 0, slide: 0 }); wear(o.s, looks[o.who - 1]); o.s.edge('#ffffff', 0) }
+        o.s.show(!!o.who)
+      })
       men.forEach((m) => m.reset())
       who = [0, 0]
       lit = shot = 0

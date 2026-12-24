@@ -1,9 +1,10 @@
 // 2D 手繪遊戲的舞台：正交鏡頭、特效、震動與推近。座標單位為公尺，y 向上。
+import { gpu } from '@/shared/arcade3d/three'
 import { createPaint } from './paint'
 import { createFx } from './fx'
 
 export function createStage2d(THREE, canvas, { calm = false, view = [16, 9], center = [0, 0], background = '#cdf5eb' } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: gpu.power })
   renderer.setClearColor(background)
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, -50, 50)

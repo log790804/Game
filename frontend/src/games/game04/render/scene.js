@@ -1,4 +1,5 @@
 // 左右分割的追車畫面（手機單人時只有一個全寬畫面）：3D 場景先畫到低解析畫布，描上 1 像素外框後以整數倍放大。
+import { gpu } from '@/shared/arcade3d/three'
 import { createWorld } from './world.js'
 import { createAtlas } from './sprites.js'
 import { createHud } from './hud.js'
@@ -23,7 +24,7 @@ const WIDE = 11
 const DUST = ['#a89ac8', '#7d6ea0', '#564a78']
 
 export function createScene(THREE, canvas, { calm = false, sim: first }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: gpu.power })
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
   renderer.autoClear = false
   const color = (c) => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace)

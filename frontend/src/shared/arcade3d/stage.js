@@ -1,5 +1,6 @@
 // 共用 3D 舞台：燈光、鏡頭、震動、特效與自動調降畫質。
 // 世界座標 x 向右、y 向上、z 朝向鏡頭。俯視遊戲把棋盤放在 xy 平面，用 tilt 傾斜鏡頭。
+import { gpu } from '@/shared/arcade3d/three'
 import { COLORS, createKit } from './kit'
 import { createFx } from './fx'
 
@@ -9,7 +10,7 @@ export const DARK = [COLORS.p1Dark, COLORS.p2Dark]
 export { COLORS }
 
 export function createStage(THREE, canvas, { calm = false, fov = 30, tilt = 0, sky = ['#33296b', '#8a5fae', '#ffab9b'], sun = [6, 12, 16], span = 12, x = 0, y = 0, d = 30 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: gpu.power })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   const scene = new THREE.Scene()
