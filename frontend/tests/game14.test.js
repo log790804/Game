@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { at, cellX, createSim, D, depth, eachCell, floating, MODES, neighbors, preview, RAINBOW, RULES, settle, STONE, trace } from '../src/games/game14/sim.js'
+import { at, bounceInside, cellX, centerOf, createSim, D, depth, eachCell, floating, MODES, neighbors, preview, RAINBOW, RULES, settle, STONE, trace } from '../src/games/game14/sim.js'
 import { createBot } from '../src/games/game14/bot.js'
 import { DT, noInput } from '../src/shared/arcade/core.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
@@ -279,4 +279,43 @@ test('第一回合是經典，之後的場地規則不重複', () => {
   assert.equal(names[0], MODES.classic.name)
   assert.ok(names.length > 2, names.join())
   assert.equal(new Set(names).size, names.length)
+})
+
+test('掉落的泡泡碰到石框會彈回，不會跑到場外', () => {
+  for (const id of [0, 1]) {
+    const reach = (RULES.cols * D) / 2 - D / 2
+    for (const dir of [-1, 1]) {
+      const g = { x: centerOf(id) + dir * reach, vx: dir * 3 }
+      for (let i = 0; i < 240; i += 1) {
+        g.x += g.vx * DT
+        bounceInside(id, g)
+        assert.ok(Math.abs(g.x - centerOf(id)) <= reach + 1e-9)
+      }
+    }
+  }
+})
+
+test('每一發都有下落：黏上、撞到搗蛋球或龍息結束，途中不出場', () => {
+  const sim = createSim({ seed: 3 })
+  const bots = [0, 1].map((id) => createBot(id, { level: 0.6 }))
+  let live = new Map()
+  let landed = 0
+  for (let i = 0; i < 120 * 60 && sim.phase !== 'over'; i += 1) {
+    sim.step(bots.map((bot) => bot(sim)))
+    const events = sim.events.splice(0)
+    const now = new Map()
+    for (const b of sim.boards) {
+      for (const s of b.shots) {
+        now.set(s.id, b.id)
+        assert.ok(Math.abs(s.x - b.cx) <= (RULES.cols * D) / 2 - D / 2 + 1e-9)
+      }
+    }
+    for (const [k, id] of live) {
+      if (now.has(k)) continue
+      landed += 1
+      assert.ok(events.some((e) => (e.id === id && ['stick', 'orbHit', 'fireEnd'].includes(e.type)) || e.type.startsWith('round')))
+    }
+    live = now
+  }
+  assert.ok(landed > 50)
 })
