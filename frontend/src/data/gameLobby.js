@@ -147,10 +147,17 @@ const games = {
     description: '夕陽沙灘一對一排球：小熊貓對鯊魚，跳起來殺球、網前攔網、飛撲救球，集滿能量轟出必殺球，先得 7 分獲勝。',
     route: '/game21',
     touch: 'solo'
+  },
+  21: {
+    title: '找不同',
+    subtitle: '已開放遊玩',
+    description: '同樣的兩張圖，五處不同搶著找：每場重新擺放，先圈到 3 處拿下一張。還能丟出起霧、熄燈、左右顛倒來干擾對手，先拿三張獲勝。',
+    route: '/game22',
+    touch: 'solo'
   }
 }
 
-export const gameLobbyCards = Array.from({ length: 21 }, (_, index) => {
+export const gameLobbyCards = Object.keys(games).map(Number).map((index) => {
   const accent = accents[index % accents.length]
   const cardNumber = String(index + 1).padStart(2, '0')
   const game = games[index]

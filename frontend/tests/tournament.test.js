@@ -56,8 +56,9 @@ test('計分：平手兩隊都不加分，同分可加賽到分出勝負', () =>
 
 test('全部比完後加賽不會連續抽到同一款；也可以接受平手', () => {
   const run = createRun(setupOf(1, 4), createRandom(8))
-  // 遊戲數是單數時，第一局平手才會同分
-  for (let i = 0; i < GAME_ROUTES.length; i += 1) play(run, i ? ['blue', 'red'][i % 2] : 'draw')
+  // 遊戲數是單數時，第一局平手才會同分；雙數就輪流贏
+  const odd = GAME_ROUTES.length % 2 === 1
+  for (let i = 0; i < GAME_ROUTES.length; i += 1) play(run, i || !odd ? ['blue', 'red'][i % 2] : 'draw')
   const last = run.matches.at(-1).route
   addExtra(run, createRandom(3))
   assert.notEqual(run.matches.at(-1).route, last)
