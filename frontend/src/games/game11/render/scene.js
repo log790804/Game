@@ -381,7 +381,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first } = {}) {
     const x = lean(mx(me.x), mx(foe.x), 0.3, 3)
     const y = lean(my(me.y), my(foe.y), 0.25, 1.4)
     const over = s.phase === 'over'
-    stage.look(over ? CX : Math.max(CX - roomX, Math.min(CX + roomX, x)), over ? CY : Math.max(-FIELD_H / TILE - 2 + h, Math.min(1.1 - h, y)), over ? VIEW : NEAR, 5)
+    stage.look(over ? CX : Math.max(CX - roomX, Math.min(CX + roomX, x)), over ? CY : Math.max(-FIELD_H / TILE - 1.5 + h, Math.min(1.1 - h, y)), over ? VIEW : NEAR, 5)
   }
 
   function frame(s, dt, alpha, real) {
