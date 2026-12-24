@@ -27,7 +27,7 @@ test('臨場提示跑完整場不出錯，每句最多兩次，有提示的遊�
     for (let seed = 1; seed <= 3; seed += 1) {
       const rnd = createRandom(seed)
       const game = { id, createBot: (i, o) => createBot(i, { ...o, seed: seed + i, random: rnd, rnd, rng: rnd }) }
-      const sim = createSim({ seed, solo: true })
+      const sim = createSim({ seed, solo: true, grade: 'easy' })
       const bots = [soloBot(game, 0, 0, rnd), soloBot(game, 1, 0, rnd)]
       let last = null
       coach.reset()
