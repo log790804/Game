@@ -1,15 +1,18 @@
 // 演唱會舞台：夜空、遠山、管風琴、音箱、燈光與觀眾，全部跟著拍子動。
 import { GLSL } from '@/shared/pixel/stage'
 import { assetUrl } from '@/utils/assetUrl'
+import { isTouch } from '@/shared/touch/device'
 
 const art = (n) => assetUrl(`/assets/G06/pixel/${n}.png`)
 const far = (n) => assetUrl(`/assets/G19/pixel/${n}.png`)
 export const GROUND = -2.35
+export const CAM_X = -2.8 // 手機單人時鏡頭往左，讓自己的軌道和決鬥台並排
 
 export function createWorld(kit, stage, fx) {
   const { THREE, scene, ppm } = stage
-  const sky = kit.image(far('sky'), 1000, 620, { z: -50 }).at(0, -0.6)
-  const mid = kit.image(far('mid'), 1200, 620, { z: -40 }).at(0, 1)
+  const sky = kit.image(far('sky'), 1000, 620, { z: -50 }).at(isTouch ? CAM_X : 0, -0.6)
+  const mid = kit.image(far('mid'), 1200, 620, { z: -40 }).at(isTouch ? CAM_X : 0, 1)
+  if (isTouch) for (const o of [sky, mid]) o.u.scale.value.set(1.12, 1.12)
   const organ = kit.image(art('organ'), 520, 380, { z: -20, normal: true }).at(0, GROUND + 0.35 + 4.5)
   organ.u.mul.value.set(0.92, 0.92, 1)
   const floor = kit.image(art('floor'), 560, 190, { z: 0, normal: true }).at(0, GROUND - 1.95)

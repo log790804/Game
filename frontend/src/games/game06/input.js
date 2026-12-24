@@ -1,6 +1,7 @@
 // 節奏遊戲用的輸入：沿用共用輸入，另外附上每次按下的確切時間（lNAt，與這一步的差距，秒），
 // 判定不會因為螢幕更新率低而變得不準。
 import { createInput } from '../../shared/arcade/input.js'
+import { isTouch } from '../../shared/touch/device.js'
 import { STEP } from '../../shared/arcade/loop.js'
 
 export function createRhythmInput(bindings, options) {
@@ -9,7 +10,16 @@ export function createRhythmInput(bindings, options) {
     if (e.repeat) return
     bindings.forEach((b, i) => { for (const k in b) if (b[k].includes(e.code)) stamps[i][k] = e.timeStamp })
   }
+  // 觸控：按鍵由外殼畫，這裡只記下手指碰到的確切時間
+  const taps = new Set()
+  function onTap(e) {
+    const k = e.target.closest?.('[data-key]')?.dataset.key
+    if (!(k in bindings[0])) return
+    stamps[0][k] = e.timeStamp
+    taps.add(k)
+  }
   window.addEventListener('keydown', onDown)
+  if (isTouch) window.addEventListener('pointerdown', onTap, true)
   const base = createInput(bindings, options)
   let frame = 0
   let last = 0
@@ -27,6 +37,8 @@ export function createRhythmInput(bindings, options) {
         if (gap < -2 || gap > STEP * 1000 + 2) clock = last - STEP * 500
       }
       const out = base.read()
+      for (const k of taps) out[0][k] = out[0][`${k}Press`] = true
+      taps.clear()
       out.forEach((p, i) => {
         for (const k in stamps[i]) {
           if (p[`${k}Press`]) p[`${k}At`] = Math.max(-0.06, Math.min(0.06, (stamps[i][k] - clock) / 1000 - STEP))
@@ -37,11 +49,13 @@ export function createRhythmInput(bindings, options) {
       return out
     },
     clear() {
+      taps.clear()
       stamps.forEach((s) => { for (const k in s) delete s[k] })
       base.clear()
     },
     dispose() {
       window.removeEventListener('keydown', onDown)
+      window.removeEventListener('pointerdown', onTap, true)
       base.dispose()
     }
   }

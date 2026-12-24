@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame :game="game" />
+  <ArcadeGame :game="game" class="game06" />
 </template>
 
 <script setup>
@@ -9,6 +9,7 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSim as createRules, JAMS } from './sim'
 import { createBot } from './bot'
+import { LEVELS } from './chart'
 import { createMusic } from './music'
 import { createRhythmInput } from './input'
 import { createScene } from './render/scene'
@@ -97,6 +98,14 @@ const game = {
     '準度會自動配合喇叭和螢幕的延遲，看到「快了」「慢了」就跟著微調。',
     '能量滿了可以立刻干擾對手，也可以留著：被干擾時再放，會把干擾彈回去。'
   ],
+  touch: {
+    layout: 'lanes',
+    help: [['四個色塊', '左右拇指各管兩軌，音符落到光圈時按'], ['長條', '按住，到尾端再放開'], ['金色長音符', '按哪一塊都可以'], ['干擾', '能量滿時出現，擾亂對手']],
+    buttons: [
+      ...[0, 1, 2, 3].map((l) => ({ keys: [`l${l}`], text: (sim, i) => (sim.phase !== 'pick' ? '' : [['上首', '下首', '選定', '隨機'][l], [...LEVELS.map((v) => v.name), '重選'][l], ''][sim.pick.step[i]]) })),
+      { keys: ['skill'], text: '干擾', super: true }
+    ]
+  },
   createSim,
   createBot,
   createInput: createRhythmInput,
@@ -185,3 +194,10 @@ const game = {
   }
 }
 </script>
+
+<style scoped>
+/* 手機：大字放在決鬥台上方，不蓋住落下的音符 */
+.game06.phone :deep(.callout) { padding: 0 0 26cqh 46%; font-size: 9cqh; --w: 1.6cqh; }
+.game06.phone :deep(.callout.count) { font-size: 18cqh; }
+.game06.phone :deep(.cutin) { left: 50%; bottom: 40%; font-size: 8cqh; --w: 1.4cqh; }
+</style>

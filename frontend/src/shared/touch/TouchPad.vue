@@ -15,6 +15,7 @@
         :key="i"
         type="button"
         tabindex="-1"
+        :data-key="b.keys[0]"
         :class="[`b${i + 1}`, { lit: state[i].lit, down: downs[i] != null, super: b.super }]"
         @pointerdown.prevent="press(i, $event)"
         @pointerup="release(i, $event)"
@@ -32,7 +33,7 @@ import { onBeforeUnmount, reactive, ref } from 'vue'
 const props = defineProps({
   pad: { type: Object, required: true },
   id: { type: Number, default: 0 },
-  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排｜split：左右各一顆大按鍵
+  layout: { type: String, default: 'solo' }, // solo：右下角一組｜side：靠自己那側排成一直排｜split：左右各一顆大按鍵｜lanes：左右各兩條音軌，第五顆在右上
   stick: { type: [Boolean, String], default: false }, // 'x'：只管左右，拇指上下偏掉也不影響｜'keys'：左右下三顆方向鍵
   buttons: { type: Array, required: true }, // [{ keys: ['attack'], … }]
   state: { type: Array, required: true } // [{ text, icon, lit, show }]，由外殼每格更新
@@ -158,12 +159,31 @@ button.down { transform: scale(0.9); filter: brightness(1.35); }
 .split button::before { content: ''; position: absolute; inset: -100px -40px -30px; }
 .split .b1 { right: calc(24px + env(safe-area-inset-right)); }
 .split .b2 { left: calc(24px + env(safe-area-inset-left)); }
+.lanes button { bottom: calc(10px + env(safe-area-inset-bottom) / 2); width: 96px; height: 104px; border-radius: 20px; font-size: 18px; }
+.lanes .b1 { left: calc(10px + env(safe-area-inset-left)); background: rgb(196 46 106 / 0.8); }
+.lanes .b2 { left: calc(114px + env(safe-area-inset-left)); background: rgb(24 128 184 / 0.8); }
+.lanes .b3 { right: calc(114px + env(safe-area-inset-right)); background: rgb(66 150 40 / 0.8); }
+.lanes .b4 { right: calc(10px + env(safe-area-inset-right)); background: rgb(112 58 196 / 0.8); }
+/* 看著音符時手指會飄，按鍵上方與外側也算 */
+.lanes :is(.b1, .b2, .b3, .b4)::before { content: ''; position: absolute; inset: -80px -4px -30px; }
+.lanes .b1::before { left: -80px; }
+.lanes .b4::before { right: -80px; }
+.lanes .b2::before { right: -40px; }
+.lanes .b3::before { left: -40px; }
+.lanes .b5 { right: calc(18px + env(safe-area-inset-right)); top: 62px; bottom: auto; width: 74px; height: 74px; border-radius: 50%; font-size: 17px; z-index: 1; }
 .side .buttons { position: absolute; top: 24%; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .side.p1 .buttons { left: calc(8px + env(safe-area-inset-left)); }
 .side.p2 .buttons { right: calc(8px + env(safe-area-inset-right)); }
 .side button { position: static; width: 64px; height: 64px; font-size: 15px; }
 .side.p1 button:not(.lit, .super) { background: rgb(150 40 60 / 0.8); }
 .side.p2 button:not(.lit, .super) { background: rgb(36 84 160 / 0.8); }
+@media (max-width: 720px) {
+  .lanes button { width: 86px; }
+  .lanes .b1 { left: calc(6px + env(safe-area-inset-left)); }
+  .lanes .b2 { left: calc(98px + env(safe-area-inset-left)); }
+  .lanes .b3 { right: calc(98px + env(safe-area-inset-right)); }
+  .lanes .b4 { right: calc(6px + env(safe-area-inset-right)); }
+}
 @keyframes call { to { filter: brightness(1.25); } }
 @media (prefers-reduced-motion: reduce) { button.super { animation: none; } }
 </style>

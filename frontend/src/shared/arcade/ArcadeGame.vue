@@ -287,7 +287,7 @@ const padSets = computed(() => {
   const b = game.touch.duo?.buttons ?? game.touch.buttons
   return game.touch.duo?.shared ? [b] : [b, b]
 })
-const padState = reactive([0, 1].map(() => Array.from({ length: 4 }, () => ({ text: '', icon: '', lit: false, show: true }))))
+const padState = reactive([0, 1].map(() => Array.from({ length: 5 }, () => ({ text: '', icon: '', lit: false, show: true }))))
 function drawPad() {
   padSets.value.forEach((set, i) => {
     const id = who(i)
@@ -479,7 +479,10 @@ async function save(w, scores) {
 
 function step() {
   const player = input.read()
-  if (isTouch) pad.apply(player, who(0))
+  if (isTouch) {
+    pad.apply(player, who(0))
+    game.touch?.map?.(player)
+  }
   sim.step(player.map((p, i) => (bots[i] ? bots[i](sim) : p)))
   if (sim.events.length) {
     const list = sim.events
