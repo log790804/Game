@@ -3,7 +3,7 @@
 </template>
 
 <script setup>
-import { keyFor } from '@/shared/arcade/solo'
+import { keyFor, play } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, ITEMS, RULES } from './sim'
 import { COURSES } from './track'
@@ -14,7 +14,7 @@ import { isTouch } from '@/shared/touch/device'
 import { assetUrl } from '@/utils/assetUrl'
 
 const NAMES = Object.keys(ITEMS)
-const SEATS = isTouch ? 1 : 2 // 有自己畫面的玩家數；手機只有單人
+const seats = () => (isTouch || play.solo ? 1 : 2) // 有自己畫面的玩家數；單人不分割畫面
 // 每比完一場換下一條賽道
 let course = Math.floor(Math.random() * COURSES.length)
 
@@ -48,7 +48,8 @@ const game = {
     ['brake', '煞車、倒車']
   ],
   solo: {
-    strip: { maxWidth: '44%' }, // 開場按鍵列避開畫面上的資訊
+    goal: '車會自己跑，專心轉彎，比電腦先跑完 3 圈',
+    strip: { top: '19cqh', bottom: 'auto' }, // 開場按鍵列避開畫面上的資訊
     keys: { left: 'left', right: 'right', brake: 'down', dash: 'up d', item: 'a', drift: 'space s' },
     controls: [
       ['left right', '轉向'],
@@ -90,7 +91,7 @@ const game = {
       { keys: ['dash'], text: '狂衝', super: true }
     ]
   },
-  createSim: ({ seed, solo }) => createSim({ seed, course, solo: isTouch, cpuLevel: solo ? 0.3 : 0.75 }),
+  createSim: ({ seed, solo }) => createSim({ seed, course, solo: isTouch || !!solo, cpuLevel: solo ? 0.3 : 0.75 }),
   createBot,
   createView: createScene,
   hud: (sim) => {
@@ -124,7 +125,7 @@ const game = {
   onEvent(e, { say, sfx: s, audio, slowMo, rumble, cutin, sim }) {
     if (e.type === 'duel') { audio.setHot(e.on || sim.finalLap); if (e.on) s.guard(); return }
     if (e.type === 'sprint') { s.go(); return }
-    const mine = e.id < SEATS || (e.type === 'item' && e.target >= 0 && e.target < SEATS)
+    const mine = e.id < seats() || (e.type === 'item' && e.target >= 0 && e.target < seats())
     // 電腦車的聲音只留下重要的，避免蓋過玩家
     if (!mine && !['hit', 'pop', 'bump', 'bite', 'final', 'over', 'swap'].includes(e.type)) return
     switch (e.type) {

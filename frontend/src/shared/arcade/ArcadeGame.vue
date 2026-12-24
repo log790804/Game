@@ -49,8 +49,11 @@
       </template>
 
       <div v-if="reminder && screen === 'playing'" class="basics" :style="game.solo.strip">
-        <span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span>
+        <p v-if="game.solo.goal"><b>你是紅色</b>{{ game.solo.goal }}</p>
+        <div><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
       </div>
+
+      <div v-else-if="cue && screen === 'playing'" class="basics cue"><span><kbd>D</kbd>{{ cue }}</span></div>
 
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
@@ -173,7 +176,7 @@
 <script setup>
 // 所有對戰遊戲共用的外殼：選單、HUD、暫停、結算、戰績、音效與輸入。
 // 各遊戲只提供規則（createSim）、畫面（createView）與文字說明。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createRecordsStoreApi } from '@/services/gameStoreRepository'
 import { recordGameResult } from '@/data/lobbyScore'
@@ -223,7 +226,9 @@ const soloKeys = computed(() => {
 })
 // 單人開打的前幾秒在畫面下方列出基本按鍵，每顆鍵只列第一種用途
 const reminder = ref(false)
+let briefing = false // 還沒顯示開場按鍵列；選歌、選角時先不顯示
 const basics = computed(() => {
+  if (game.solo?.basics) return game.solo.basics
   const seen = new Set()
   return [...soloKeys.value].reverse().flatMap(([, rows]) => rows).filter(([caps]) => {
     const id = caps.join()
@@ -250,7 +255,7 @@ const error = ref(blocked ? { title: '這款還不能用手機玩', text: '手�
 const booting = ref(false)
 const vsBot = ref(false)
 const showSolo = computed(() => canSolo && (screen.value === 'intro' ? soloTab.value : vsBot.value))
-const names = computed(() => match?.names ?? [isTouch && vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
+const names = computed(() => match?.names ?? [vsBot.value ? '你' : '玩家 1', vsBot.value ? '電腦' : '玩家 2'])
 const muted = ref(false)
 const isFull = ref(false)
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
@@ -306,6 +311,17 @@ const who = (i) => (!vsBot.value && game.touch.duo?.shared ? game.touch.duo.shar
 
 const timers = new Set()
 
+// 單人能量集滿的那一刻，提示按 D；每場最多三次，看會了就不再打擾
+const cue = ref('')
+let cues = 0
+watch(() => hud.plates[0].gauge >= 100 && screen.value === 'playing' && (hud.plates[0].ready ?? ''), (ready) => {
+  cue.value = ''
+  if (!ready || !play.solo || cues >= 3 || !/^D：| D$/.test(ready)) return
+  cues += 1
+  cue.value = `能量滿了，放${ready.replace(/^D：| D$/, '')}！`
+  later(() => { cue.value = '' }, 2600)
+})
+
 function later(fn, ms) {
   const t = setTimeout(() => { timers.delete(t); fn() }, ms)
   timers.add(t)
@@ -345,8 +361,10 @@ function start(bot) {
   vsBot.value = bot
   play.solo = canSolo && bot
   if (swap) bindInput()
-  reminder.value = play.solo
-  if (play.solo) later(() => { reminder.value = false }, 5000)
+  reminder.value = false
+  briefing = play.solo
+  cue.value = ''
+  cues = 0
   audio.unlock()
   if (isTouch) goLandscape(rootRef.value)
   sim = game.createSim({ seed: newSeed(), solo: bot })
@@ -484,6 +502,11 @@ function step() {
     pad.apply(player, who(0))
     game.touch?.map?.(player)
   }
+  if (briefing && sim.phase !== 'select' && sim.phase !== 'pick') {
+    briefing = false
+    reminder.value = true
+    later(() => { reminder.value = false }, 7000)
+  }
   sim.step(player.map((p, i) => (bots[i] ? bots[i](sim) : p)))
   if (sim.events.length) {
     const list = sim.events
@@ -562,6 +585,8 @@ const portrait = window.matchMedia('(orientation: portrait)')
 const onTurn = () => { if (portrait.matches) pause() }
 const onFull = () => { isFull.value = !!document.fullscreenElement }
 function onKey(e) {
+  // 比賽中，遊戲沒用到的方向鍵與空白鍵也不能捲動網頁
+  if (screen.value === 'playing' && /^(Arrow|Space$|Page)/.test(e.code)) e.preventDefault()
   if (e.code !== 'KeyP' && e.code !== 'Escape') return
   if (screen.value === 'playing') pause()
   else if (screen.value === 'paused') resume()
@@ -868,7 +893,11 @@ onBeforeUnmount(() => {
 .keys.solo dl div { grid-template-columns: auto 1fr; }
 .keys.solo dt { min-width: 76px; }
 .key-note { grid-column: 1 / -1; margin: 0; font-size: 14px; text-align: center; }
-.basics { position: absolute; z-index: 3; left: 50%; bottom: 1.5cqh; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; width: max-content; max-width: 96%; padding: 8px 14px; background: rgb(18 10 36 / 88%); color: var(--paper); font-size: 15px; font-weight: 700; pointer-events: none; }
+.basics { position: absolute; z-index: 3; left: 50%; bottom: 1.5cqh; transform: translateX(-50%); width: max-content; max-width: 96%; padding: 8px 14px; background: rgb(18 10 36 / 88%); color: var(--paper); font-size: 15px; font-weight: 700; pointer-events: none; }
+.basics div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+.basics p { margin: 0 0 6px; text-align: center; font-size: 17px; }
+.basics p b { margin-right: 10px; padding: 1px 8px; background: #ff4d5e; color: #fff; }
+.cue { font-size: 20px; color: var(--gold); }
 .basics span { display: inline-flex; align-items: center; gap: 4px; }
 .basics kbd { color: var(--ink); }
 .mode { display: flex; justify-content: center; margin: 0 0 12px; }

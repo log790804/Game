@@ -53,10 +53,12 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
   const fxBatch = fxAtlas.batch(420)
   fxBatch.mesh.renderOrder = 3
   scene.add(fxBatch.mesh)
-  const panes = first.solo ? 1 : 2
-  const narrow = panes === 1 ? WIDE : 0
+  let panes = first.solo ? 1 : 2
+  let narrow = panes === 1 ? WIDE : 0
+  let shape = null // 上次的畫布尺寸，切換單人與雙人時重算
   const hud = createHud(panes)
-  const cams = [0, 1].slice(0, panes).map(() => ({ cam: new THREE.PerspectiveCamera(62, 0.89, NEAR, FAR), yaw: 0, x: 0, y: 0, z: 0, fov: 62, shake: 0, flash: 0, split: 0, kick: 0, dip: 0, lift: 0, fresh: true, tint: [1, 1, 1] }))
+  const seats = [0, 1].map(() => ({ cam: new THREE.PerspectiveCamera(62, 0.89, NEAR, FAR), yaw: 0, x: 0, y: 0, z: 0, fov: 62, shake: 0, flash: 0, split: 0, kick: 0, dip: 0, lift: 0, fresh: true, tint: [1, 1, 1] }))
+  let cams = seats.slice(0, panes)
 
   // ---- 後製：外框、抖色、整數倍放大 ----
   const target = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })
@@ -224,6 +226,15 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
     skPos.needsUpdate = true
     lastSkid.clear()
     hud.reset()
+    const n = sim.solo ? 1 : 2
+    if (n !== panes) {
+      panes = n
+      narrow = n === 1 ? WIDE : 0
+      cams = seats.slice(0, n)
+      hud.setPanes(n)
+      post.uniforms.panes.value = n
+      if (shape) api.resize(...shape)
+    }
     cams.forEach((c) => { c.fresh = true; c.shake = c.flash = c.split = 0 })
     karts.forEach((k) => { Object.assign(k.view, { flip: 0, spin: 0, squash: 0, wing: 0, tumble: 0, past: [] }) })
   }
@@ -668,6 +679,7 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       renderer.render(quad, flat)
     },
     resize(w, h, ratio) {
+      shape = [w, h, ratio]
       renderer.setPixelRatio(ratio)
       renderer.setSize(w, h, false)
       // 整數倍放大，像素才會一樣大；低解析畫面高約 340～480
@@ -676,8 +688,9 @@ export function createScene(THREE, canvas, { calm = false, sim: first }) {
       H = Math.max(4, Math.ceil((h * ratio) / k))
       target.setSize(W, H)
       glow.forEach((g) => g.setSize(Math.ceil(W / 4), Math.ceil(H / 4)))
-      // 單人的文字要和觸控按鍵對齊，所以用網頁的尺寸排版
-      if (panes === 1) hud.resize(w, h, parseFloat(getComputedStyle(canvas).getPropertyValue('--safe-left')) || 0)
+      // 單人的文字要和觸控按鍵對齊，所以用網頁的尺寸排版；電腦的大畫面等比放大
+      const s = Math.min(1, 480 / h)
+      if (panes === 1) hud.resize(Math.round(w * s), Math.round(h * s), parseFloat(getComputedStyle(canvas).getPropertyValue('--safe-left')) || 0)
       else hud.resize(W, H)
       hudWait = 0
       pMat.uniforms.top.value = Math.max(6, Math.round(H * 0.03))

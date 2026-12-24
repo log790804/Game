@@ -33,6 +33,7 @@ const game = {
     ['attack power', '近身抓起對手，方向決定往哪丟；能量滿時變成必殺技']
   ],
   solo: {
+    goal: '一直攻擊讓電腦的 % 變高，再把他打出場外',
     keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', super: 'd' },
     chord: ['attack', 'power'], always: true,
     controls: [

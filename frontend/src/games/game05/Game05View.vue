@@ -44,6 +44,7 @@ const game = {
     ['bite guard', '能量滿時同時按：變身狂龍']
   ],
   solo: {
+    goal: '吃水果變長，衝刺撞電腦的身體把牠咬斷',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', bite: 'space a', guard: 's', super: 'd' },
     chord: ['bite', 'guard'],
     controls: [

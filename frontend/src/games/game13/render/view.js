@@ -1,5 +1,5 @@
 // 月夜櫻庭：把五子棋的狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
-import { keyFor } from '@/shared/arcade/solo'
+import { keyFor, play } from '@/shared/arcade/solo'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -254,7 +254,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
             const t = v === null ? '沒按' : Math.abs(v) < 0.02 ? '完美！' : `${v < 0 ? '早' : '晚'} ${Math.abs(v).toFixed(2)}`
             fx.text(t, men[i].x * 0.97, HOME.y + 2.9, { size: 15, vy: 0.9, g: 0.6, life: 1.3, top: '#ffffff', bottom: i === e.id ? '#ffd45a' : '#a08bae' })
           })
-          fx.text(e.id ? '玩家 2 先下' : '玩家 1 先下', 0, 1.3, { size: 28, vy: 1.2, g: 1, life: 1.3, top: '#ffffff', bottom: e.id ? '#5fc8ff' : '#ff7a3a' })
+          fx.text(play.solo ? (e.id ? '電腦先下' : '你先下') : e.id ? '玩家 2 先下' : '玩家 1 先下', 0, 1.3, { size: 28, vy: 1.2, g: 1, life: 1.3, top: '#ffffff', bottom: e.id ? '#5fc8ff' : '#ff7a3a' })
           m.play('taunt')
           bumpV -= 1.6
           stage.shake(0.25)
