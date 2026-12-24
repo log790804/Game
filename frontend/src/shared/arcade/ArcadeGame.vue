@@ -48,12 +48,12 @@
         <button type="button" class="pause" aria-label="暫停" @click="pause"><i /><i /></button>
       </template>
 
-      <div v-if="reminder && screen === 'playing'" class="basics" :style="game.solo.strip">
-        <p v-if="game.solo.goal"><b>你是紅色</b>{{ game.solo.goal }}</p>
-        <div><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
+      <div v-if="reminder && screen === 'playing'" class="basics" :style="isTouch ? null : game.solo.strip">
+        <p v-if="goal"><b>你是紅色</b>{{ goal }}</p>
+        <div v-if="!isTouch"><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
       </div>
 
-      <div v-else-if="cue && screen === 'playing'" class="basics cue" :style="game.solo.strip"><span><kbd v-if="cue.key">{{ cue.key }}</kbd>{{ cue.text }}</span></div>
+      <div v-else-if="cue && screen === 'playing'" class="basics cue" :style="isTouch ? null : game.solo?.strip"><span><kbd v-if="cue.key">{{ cue.key }}</kbd>{{ cue.text }}</span></div>
 
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
@@ -228,6 +228,7 @@ const soloKeys = computed(() => {
 // 單人開打的前幾秒在畫面下方列出基本按鍵，每顆鍵只列第一種用途
 const reminder = ref(false)
 let briefing = false // 還沒顯示開場按鍵列；選歌、選角時先不顯示
+const goal = (isTouch && game.touch?.goal) || game.solo?.goal
 const basics = computed(() => {
   if (game.solo?.basics) return game.solo.basics
   const seen = new Set()
@@ -317,10 +318,19 @@ const cue = shallowRef(null)
 let cues = 0
 let superCue = 0 // 能量提示還要顯示多久；期間不顯示臨場提示
 const coach = createLiveCoach(game.id)
+// 手機沒有鍵盤：把按鍵換成畫面上同一個動作的按鈕名稱
+function padName(key) {
+  const token = { 空白鍵: 'space', A: 'a', S: 's', D: 'd' }[key]
+  const action = Object.entries(game.solo?.keys ?? {}).find(([, list]) => list.split(' ').includes(token))?.[0]
+  const button = game.touch.buttons.find((b) => (action === 'super' ? b.super : b.keys.length === 1 && b.keys[0] === action))
+  const text = typeof button?.text === 'function' ? button.text(sim, 0) : button?.text
+  return text ?? ''
+}
 function updateCue(dt) {
   superCue -= dt
   if (superCue > 0) return
-  cue.value = play.solo && !reminder.value ? coach.update(sim, dt) : null
+  const tip = vsBot.value && !reminder.value ? coach.update(sim, dt) : null
+  cue.value = tip && isTouch ? { key: tip.touch === tip.text ? padName(tip.key) : '', text: tip.touch } : tip
 }
 watch(() => hud.plates[0].gauge >= 100 && screen.value === 'playing' && (hud.plates[0].ready ?? ''), (ready) => {
   if (!ready || !play.solo || cues >= 3 || !/^D：| D$/.test(ready)) return
@@ -369,7 +379,7 @@ function start(bot) {
   play.solo = canSolo && bot
   if (swap) bindInput()
   reminder.value = false
-  briefing = play.solo
+  briefing = isTouch ? bot && !!goal : play.solo
   cue.value = null
   cues = superCue = 0
   coach.reset()
@@ -993,6 +1003,9 @@ kbd { min-width: 26px; padding: 3px 6px; text-align: center; font-family: inheri
 }
 .pause i { width: 6px; height: 18px; background: var(--paper); }
 .phone .panel { width: min(640px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-height: calc(100% - 12px); padding: 12px 20px 14px; touch-action: pan-y; }
+.phone .basics { top: max(17cqh, 62px); bottom: auto; max-width: 62%; padding: 5px 12px; font-size: 14px; }
+.phone .basics p { margin: 0; font-size: 14px; }
+.phone .cue { font-size: 15px; }
 .phone .panel h2 { font-size: 23px; }
 .phone .panel p { margin-bottom: 8px; font-size: 14px; line-height: 1.5; }
 /* 結算表左右並排，按鍵不用捲動就看得到 */
