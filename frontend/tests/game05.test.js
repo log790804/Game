@@ -156,6 +156,20 @@ test('電腦對打：身體保持連續、不出界，而且一定分得出勝�
   }
 })
 
+test('電腦對手的等級有作用：等級高的勝率明顯較高', () => {
+  let wins = 0
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const sim = createSim({ seed })
+    let r = seed
+    const random = () => ((r = (r * 16807) % 2147483647) / 2147483647)
+    const strong = seed % 2
+    const bots = [0, 1].map((i) => createBot(i, { level: i === strong ? 0.9 : 0.3, random }))
+    while (sim.phase !== 'over' && sim.time < 160) { sim.step(bots.map((b) => b(sim))); sim.events.length = 0 }
+    if (sim.winner === strong) wins += 1
+  }
+  assert.ok(wins >= 25, `${wins}/40`)
+})
+
 // 玩家 1 繞了一圈，頭在 (6,6) 朝左，前方就是自己的身體 (5,6)
 const LOOP = [[7, 6], [8, 6], [8, 5], [8, 4], [7, 4], [6, 4], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9]]
 function looped() {

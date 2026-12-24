@@ -73,7 +73,8 @@ const game = {
     ]
   },
   createSim,
-  createBot,
+  // 電腦對手調弱：實際表現約為調整前的八成
+  createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.9 }),
   createView: createScene,
   hud: (sim) => ({
     clock: sim.sudden ? '驟死' : Math.ceil(sim.left),

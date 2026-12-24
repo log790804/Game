@@ -9,6 +9,8 @@ export function createBot(id, { level: base = 0.55, random = Math.random } = {})
   let sawThreat = 0
   let react = 0.2
   let rested = 0
+  let missed = false
+  const calm = () => 0.5 + (1 - level) * 1.5 // 兩次出招之間的間隔
 
   // 從某格開始還有多少空間，避免鑽進死路
   function space(sim, start, limit) {
@@ -55,8 +57,8 @@ export function createBot(id, { level: base = 0.55, random = Math.random } = {})
     // 對手衝過來時，反應夠快才擋
     const threat = (foe.dash > 0 && lineOfAttack(sim, foe, me, 5)) || sim.storms.some((z) => z.target === id && z.t < 0.3)
     sawThreat = threat ? sawThreat + 1 / 120 : 0
-    if (!threat) react = 0.06 + (1 - level) * 0.35 * random()
-    if (threat && sawThreat > react && me.pips >= 1 && me.guard <= 0) out.guard = true
+    if (!threat) { react = 0.06 + (1 - level) * 0.35 * random(); missed = random() < (1 - level) * 0.6 }
+    if (threat && !missed && sawThreat > react && me.pips >= 1 && me.guard <= 0) out.guard = true
 
     if (me.gauge >= 100 && rested <= 0) {
       rested = 1
@@ -73,12 +75,12 @@ export function createBot(id, { level: base = 0.55, random = Math.random } = {})
     if (loop) {
       const has = (c) => loop.inside.some((q) => q.x === c.x && q.y === c.y)
       const worth = sim.food.filter(has).length + sim.items.filter(has).length * 2 + (foe.alive && has(foe.cells[0]) ? 6 : 0)
-      if (worth && random() < 0.2 + level * 0.3 + worth * 0.1) { out.bite = true; rested = 0.5; return out }
+      if (worth && random() < 0.2 + level * 0.3 + worth * 0.1) { out.bite = true; rested = calm(); return out }
     }
 
     if (rested <= 0 && me.dash <= 0 && me.pips >= 1 + (1 - level) && foe.alive && foe.inv <= 0 && lineOfAttack(sim, me, foe, 4) && random() < 0.25 + level * 0.6) {
       out.bite = true
-      rested = 0.5
+      rested = calm()
       return out
     }
 
@@ -107,7 +109,7 @@ export function createBot(id, { level: base = 0.55, random = Math.random } = {})
       const bomb = sim.bombs.find((b) => b.x === a.next.x && b.y === a.next.y)
       if (bomb) score -= sim.solid(bomb.x + d.x, bomb.y + d.y) || sim.solid(bomb.x + 2 * d.x, bomb.y + 2 * d.y) ? 60 : 0
       if (d === me.dir) score += 0.15
-      score += random() * (1 - level) * 0.8
+      score += random() * (1 - level) * 4 // 等級低時常繞路，不會每次都走最短的路
       if (score > bestScore) { bestScore = score; best = name }
     }
     if (best && DIRS[best] !== me.dir) out.turns.push(best)

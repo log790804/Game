@@ -56,7 +56,8 @@ const game = {
     '往擺動的反方向推吊車，可以讓樓層晃得小一點。'
   ],
   createSim,
-  createBot,
+  // 電腦對手調弱：實際表現約為調整前的八成
+  createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.78 }),
   createView: createScene,
   touch: {
     stick: true,
