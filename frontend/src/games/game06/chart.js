@@ -149,10 +149,14 @@ export function buildChart(seed, choice = -1) {
     const part = song[sec.kind] ?? song.verse
     const chords = part ? parseChords(part.chords) : song.chords.map(([root, minor]) => [{ root: song.key + root, minor: !!minor }])
     for (let i = 0; i < sec.bars; i += 1) harmony.push(chords[(part ? i : harmony.length) % chords.length])
-    if (!song[sec.kind]) continue
-    for (const o of parseTune(part.tune, steps, part.shift)) tune.set(start + o.s, { ...o, s: start + o.s })
+    if (!part) continue
+    // 出題段落把主旋律輕輕奏在後面，歌不會斷掉
+    const soft = sec.kind === 'call'
+    for (const o of parseTune(part.tune, steps, part.shift)) tune.set(start + o.s, { ...o, s: start + o.s, soft })
+    if (soft) continue
     if (part.pickup) {
       const lead = parseTune(part.pickup, steps, part.shift, false)
+      for (let k = start - lead.length16; k < start; k += 1) tune.delete(k)
       for (const o of lead) tune.set(start - lead.length16 + o.s, { ...o, s: start - lead.length16 + o.s })
     }
   }
@@ -196,6 +200,24 @@ export function buildChart(seed, choice = -1) {
     }
   }
   notes.sort((x, y) => x.t - y.t || x.lane - y.lane)
+  // 原創曲的旋律就是音符本身
+  if (!song.verse) {
+    const line = notes.filter((n) => !n.roll)
+    for (const n of line) {
+      const s = n.bar * steps + n.step
+      const later = line.find((o) => o.bar * steps + o.step > s)
+      if (!tune.has(s)) tune.set(s, { s, midi: n.pitch + 12, len: Math.min(6, later ? later.bar * steps + later.step - s : 4) })
+    }
+    // 出題與連打的小節沒有音符，輕輕重奏合奏的旋律
+    const verse = bars.findIndex((b) => b.kind === 'verse')
+    bars.forEach((b, k) => {
+      if (b.kind === 'intro' || line.some((n) => n.bar === k)) return
+      for (let i = 0; i < steps; i += 1) {
+        const o = tune.get((verse + (b.local % 8)) * steps + i)
+        if (o) tune.set(k * steps + i, { ...o, s: k * steps + i, soft: true })
+      }
+    })
+  }
   chart.total = bars.length * bar
   return chart
 }
@@ -226,6 +248,19 @@ export function arrange(chart, level, seed) {
       if (!free.length) continue
       const lane = free[Math.floor(rnd() * free.length)]
       out.push({ t, bar, step: s, lane, len: 0, duel: false, pitch: tonePitch(chart, bar, lane, s) })
+    }
+  }
+  // 原曲有連續的十六分音符時，在拍點後面接一顆，變成「咚咚咚」的三連段
+  if (chart.song.verse && chart.step > 0.1) {
+    for (const o of chart.tune.values()) {
+      if (o.soft || o.s % 8 !== 1 || !chart.tune.has(o.s - 1) || !chart.tune.has(o.s + 1)) continue
+      const bar = Math.floor(o.s / chart.steps)
+      const s = o.s % chart.steps
+      const near = (d) => out.find((n) => n.bar === bar && n.step === s + d && !n.duel && !n.roll)
+      if (chart.bars[bar].roll || !near(-1) || !near(1)) continue
+      const t = o.s * chart.step
+      const lane = [0, 1, 2, 3].find((l) => !out.some((n) => (n.lane === l || n.roll) && n.t < t + chart.step * 2.5 && n.t + n.len > t - chart.step * 2.5))
+      if (lane !== undefined) out.push({ t, bar, step: s, lane, len: 0, duel: false, pitch: o.midi - 12 })
     }
   }
   return out.sort((a, b) => a.t - b.t || a.lane - b.lane)

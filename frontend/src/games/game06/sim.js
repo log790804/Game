@@ -5,7 +5,7 @@ import { arrange, BOTH, buildChart, has, lanePitch, LANES, LEVELS, SONGS } from 
 
 export const WINDOW = { perfect: 0.045, great: 0.085, good: 0.12 }
 const WIDEST = Math.max(...LEVELS.map((l) => l.window))
-export const RULES = { hp: 100, approach: 1.5, resume: 1.5, jamBars: 2, maxWrite: 8, pick: 25, tug: 16 }
+export const RULES = { hp: 100, approach: 1.5, resume: 1.5, jamBars: 2, maxWrite: 8, pick: 40, tug: 16 }
 export const JAMS = { fog: '濃霧', sway: '亂流', rush: '疾落' }
 const POINTS = { perfect: 3, great: 2, good: 1 }
 const SCORE = { perfect: 100, great: 70, good: 40 }
@@ -139,8 +139,8 @@ export function createSim({ seed = 1 } = {}) {
     const exact = when !== undefined
     const t = sim.song + (exact ? when - sim.lag : 0)
     const info = chart.bars[barOf(t + chart.step)]
-    if (sim.mash) { pull(p, lane); return }
-    if (info && has(info.writer, p.id)) { write(p, lane, t); return }
+    if (sim.mash) { pull(p, lane, exact); return }
+    if (info && has(info.writer, p.id)) { write(p, lane, t, exact); return }
     const reach = WINDOW.good * windowOf(p)
     let best = null
     let gap = reach
@@ -156,13 +156,13 @@ export function createSim({ seed = 1 } = {}) {
         roll.hits = (roll.hits ?? 0) + 1
         p.score += 40
         gain(sim, p, 0.5)
-        sim.emit('roll', { id: p.id, lane, n: roll.hits, full: roll.hits >= roll.need, pitch: lanePitch(chart, roll.bar, lane) })
+        sim.emit('roll', { id: p.id, lane, exact, n: roll.hits, full: roll.hits >= roll.need, pitch: lanePitch(chart, roll.bar, lane) })
         return
       }
       // 亂按會拉低這個小節的評價
       const now = barOf(t)
       if (chart.bars[now] && !chart.bars[now].mash && (has(chart.bars[now].answerer, p.id) || !['intro', 'call'].includes(chart.bars[now].kind))) tally(p, now).pts -= 1
-      sim.emit('stray', { id: p.id, lane })
+      sim.emit('stray', { id: p.id, lane, exact })
       return
     }
     const err = t - best.t
@@ -175,19 +175,19 @@ export function createSim({ seed = 1 } = {}) {
     const grade = score(p, best, err)
     best.state = best.len ? 'hold' : 'done'
     best.grade = grade
-    sim.emit('judge', { id: p.id, lane, grade, err, exact, big: best.big, pitch: best.pitch, len: best.len, combo: p.combo })
+    sim.emit('judge', { id: p.id, lane, grade, err, exact, big: best.big, echo: !!best.echo, pitch: best.pitch, len: best.len, combo: p.combo })
   }
 
   // 出題：對齊最近的八分音符，一小節後落到對手面前；踩得準就變成強化音符
-  function write(p, lane, t) {
+  function write(p, lane, t, exact) {
     const grid = chart.step * 2
     const slot = Math.round(t / grid)
     const at = slot * grid
     const n = barOf(at)
     if (!chart.bars[n] || !has(chart.bars[n].writer, p.id)) return
     const charged = Math.abs(t - at) <= WINDOW.perfect
-    if (put(p, lane, at, n, charged)) sim.emit('write', { id: p.id, lane, charged, pitch: lanePitch(chart, n, lane), t: at + chart.bar })
-    else sim.emit('stray', { id: p.id, lane })
+    if (put(p, lane, at, n, charged)) sim.emit('write', { id: p.id, lane, charged, exact, pitch: lanePitch(chart, n, lane), t: at + chart.bar })
+    else sim.emit('stray', { id: p.id, lane, exact })
   }
   function put(p, lane, at, n, charged) {
     const foe = sim.players[1 - p.id]
@@ -216,10 +216,10 @@ export function createSim({ seed = 1 } = {}) {
   }
 
   // ---- 力拼連打：兩道光束互推，先推到底或時間到時佔優的人獲勝 ----
-  function pull(p, lane) {
+  function pull(p, lane, exact) {
     sim.mash.tug += (p.id ? -1 : 1) / RULES.tug
     sim.mash.count[p.id] += 1
-    sim.emit('mash', { id: p.id, lane })
+    sim.emit('mash', { id: p.id, lane, exact })
     if (Math.abs(sim.mash.tug) >= 1) endMash()
   }
   function endMash() {

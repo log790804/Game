@@ -9,11 +9,17 @@ import { createPerformer, HOME, REACH } from './performer'
 import { CAM_X, createWorld, GROUND } from './world'
 import { GLSL } from '@/shared/pixel/stage'
 import { JAMS } from '../sim'
-import { has, LEVELS, SONGS } from '../chart'
+import { buildChart, has, LEVELS, SONGS } from '../chart'
 import { STEP } from '@/shared/arcade/loop'
 import { isTouch } from '@/shared/touch/device'
 
 const VIEW = 440
+// 難度星等：看平均每秒幾個音符
+const rated = new Map()
+function stars(song) {
+  if (!rated.has(song)) { const c = buildChart(3, SONGS.indexOf(song)); rated.set(song, Math.max(1, Math.min(5, Math.round((c.notes.length / c.total - 0.9) * 4)))) }
+  return rated.get(song)
+}
 // 手機單人：只留自己的軌道，和右邊的決鬥台一起放在兩手拇指之間
 const MINE = -5.4
 const RAMP = ['fire', 'ice']
@@ -93,12 +99,12 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     if (step < 0) { t.menu.forEach((l) => l.hide()); return }
     const plain = { size: 15, top: '#ffffff', bottom: '#d8c8ff' }
     const dim = { size: 14, top: '#b8a8d8', bottom: '#8a7ab0' }
-    t.pick[0].set(step === 0 ? '選一首歌' : step === 1 ? '選你的難度' : '準備好了！', { size: 19 })
+    t.pick[0].set(step === 0 ? `選一首歌 ${k.cur[id] + 1}/${SONGS.length}` : step === 1 ? '選你的難度' : '準備好了！', { size: 19 })
     if (step === 0) {
       const at = (d) => SONGS[(k.cur[id] + d + SONGS.length) % SONGS.length]
       t.pick[1].set(at(-1).name, dim)
       t.pick[2].set(at(0).name, { size: 21, top: '#ffffff', bottom: '#ffc83a' })
-      t.pick[3].set(at(0).by, { ...plain, size: 14 })
+      t.pick[3].set(`${at(0).by}  ${'★'.repeat(stars(at(0)))}`, { ...plain, size: 14 })
       t.pick[4].set(at(1).name, dim)
       if (!isTouch) ['上首', '下首', '選定', '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
       return

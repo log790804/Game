@@ -9,7 +9,7 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSim as createRules, JAMS } from './sim'
 import { createBot } from './bot'
-import { LEVELS } from './chart'
+import { LEVELS, SONGS } from './chart'
 import { createMusic } from './music'
 import { createRhythmInput } from './input'
 import { createScene } from './render/scene'
@@ -23,6 +23,8 @@ const keys = [
 const plates = (sim) => sim.players.map((p, i) => ({ value: Math.ceil(p.hp), hp: p.hp, hpMax: 100, heat: (100 - p.hp) * 1.5, gauge: Math.floor(p.gauge), ready: p.jam ? '反彈！' : withKey('干擾', i, ['W', 'I'], '空白鍵') }))
 
 const music = createMusic()
+// 鍵盤與觸控在按下時已經響過，這裡只補電腦和手把的鼓聲
+const hitSound = (e, v = 0.7) => { if (!e.exact) music.tap(e.id, e.lane, v) }
 onBeforeUnmount(music.dispose)
 let shell = null // 開始對戰後才會拿到，用來讀取靜音狀態
 
@@ -87,7 +89,7 @@ const game = {
     ]
   },
   tips: [
-    '收錄卡農、四季・春、命運、給愛麗絲等 13 首名曲，音符就跟著主旋律走。翻到哪首就會試聽哪首。',
+    `收錄卡農、四季・春、小星星、茉莉花等 ${SONGS.length} 首曲子，音符就跟著主旋律走。翻到哪首就會試聽哪首，星星越多越難。`,
     '大顆的音符能量加成。寬版的金色長條是連打音符，什麼鍵都行，在它結束前敲越多下越好。',
     '開場先選歌，再各選各的難度。輕鬆的音符少、判定寬、受傷也輕，新手和高手也能一起打；狂熱的音符最多，留給想挑戰的人。',
     '長條音符要按住，到尾端再放開。亂按會拉低這個小節的評價。',
@@ -109,7 +111,10 @@ const game = {
   createSim,
   // 電腦對手調弱：實際表現約為調整前的八成
   createBot: (id, o) => createBot(id, { ...o, level: o.level * 0.73 }),
-  createInput: createRhythmInput,
+  createInput: (bindings, options) => createRhythmInput(bindings, options, (id, key) => {
+    const sim = shell?.sim
+    if (key[0] === 'l' && sim?.phase === 'fight' && !(sim.hold > 0)) music.tap(id, Number(key[1]))
+  }),
   createView(THREE, canvas, options) {
     const view = createScene(THREE, canvas, options)
     const { frame } = view
@@ -162,16 +167,16 @@ const game = {
       case 'picked': s.go(); say(`${e.split ? '抽中' : '♪'} ${e.song}`, 'small', 1200); break
       case 'mashSoon': say('力拼！', 'hot', 700); break
       case 'mashStart': say('連打！', 'start', 600); s.go(); break
-      case 'mash': music.drum(e.lane, 0.8); music.mash(e.id, ctx.sim.mash?.tug ?? 0); break
+      case 'mash': hitSound(e); music.mash(e.id, ctx.sim.mash?.tug ?? 0); break
       case 'mashEnd': s.boom(); break
       case 'finalSoon': say('決勝一擊！', 'hot', 1200); break
       case 'over': saveLag(); break
-      case 'stray': music.drum(e.lane, 0.45); break
-      case 'roll': music.drum(e.lane, 0.9); music.note(e.id, e.pitch, 'good'); break
+      case 'stray': hitSound(e, 0.5); break
+      case 'roll': hitSound(e); break
       case 'rollEnd': if (e.full) s.full(); break
-      case 'judge': calibrate(e, ctx.sim); music.drum(e.lane, e.big ? 1.45 : e.grade === 'good' ? 0.7 : 1); music.note(e.id, e.pitch, e.grade, e.len); break
-      case 'write': if (!e.auto) music.drum(e.lane, 0.9); music.note(e.id, e.pitch ?? 69, e.charged ? 'perfect' : 'good'); break
-      case 'duelHit': music.drum(1, 1.5); music.note(e.id, e.pitch, e.grade, 0.5); break
+      case 'judge': calibrate(e, ctx.sim); hitSound(e); music.accent(e.id, e.big, e.grade); if (e.echo) music.note(e.id, e.pitch); break
+      case 'write': if (!e.auto) { hitSound(e); music.note(e.id, e.pitch, e.charged ? 1 : 0.7) } break
+      case 'duelHit': hitSound(e); music.accent(e.id, true, e.grade); break
       case 'miss': case 'holdBreak': music.slip(e.id); break
       case 'section':
         if (e.kind === 'intro') say(`♪ ${ctx.sim.chart.song.name}`, 'small', 2200)
