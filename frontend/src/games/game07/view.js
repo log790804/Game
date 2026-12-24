@@ -671,6 +671,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       stage.render(dt, real)
     },
     resize: stage.resize,
+    // 螢幕位置換算成場上座標
+    at(clientX, clientY) {
+      const r = canvas.getBoundingClientRect()
+      return [stage.cam.x + ((clientX - r.left) / r.width - 0.5) * (stage.vw / ppm), stage.cam.y + (0.5 - (clientY - r.top) / r.height) * (stage.vh / ppm)]
+    },
     reset() {
       Object.assign(stage.cam, { ft: 0, trauma: 0, flash: 0, split: 0 })
       cheer = dark = darkT = 0

@@ -4,12 +4,13 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { picture } from './render/art'
 
-const READY = ['G 搶樓', '/ 搶樓']
+const READY = isTouch ? ['搶樓可用', '搶樓可用'] : ['G 搶樓', '/ 搶樓']
 // 連續完美時一路往上的五聲音階
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568]
 
@@ -45,6 +46,19 @@ const game = {
   createSim,
   createBot,
   createView: createScene,
+  touch: {
+    stick: true,
+    help: [['搖桿', '左右移動吊車'], ['放下', '放下手上的樓層'], ['換', '收起這塊，換成備用樓層'], ['鐵球', '能量夠就能砸對手；飛來時變成揮錘'], ['搶樓', '能量全滿時，搶走對手的樓層'], ['狂按', '搶樓時狂按放下鍵']],
+    buttons: [
+      { keys: ['attack'], text: (sim) => (sim.tug ? '狂按！' : '放下'), lit: (sim) => !!sim.tug },
+      {
+        keys: ['power'],
+        text: (sim, i) => (sim.ball?.to === i ? '揮錘' : sim.players[i].gauge >= 100 ? '搶樓' : '鐵球'),
+        lit: (sim, i) => sim.ball?.to === i || (!sim.ball && sim.players[i].gauge >= RULES.ballCost)
+      },
+      { keys: ['jump'], text: '換' }
+    ]
+  },
   hud: (sim) => ({
     clock: Math.ceil(sim.sudden ? sim.suddenLeft : sim.left),
     hurry: sim.rush,

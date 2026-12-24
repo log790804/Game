@@ -1,27 +1,10 @@
 <template>
   <div class="g01">
-    <ArcadeGame :game="game" />
-    <Teleport defer to=".g01 .bar">
-      <div class="g01-opts">
-        <label>盤面
-          <select v-model="settings.size" @change="changed">
-            <option v-for="(s, k) in SIZES" :key="k" :value="k">{{ s.cols }}×{{ s.rows }}</option>
-          </select>
-        </label>
-        <label>玩法
-          <select v-model="settings.mode" @change="changed">
-            <option value="race">同時搶牌</option>
-            <option value="turn">輪流翻牌</option>
-          </select>
-        </label>
-        <label v-if="settings.mode === 'race'">滑鼠
-          <select v-model.number="settings.mouse" @change="changed">
-            <option :value="0">玩家 1</option>
-            <option :value="1">玩家 2</option>
-          </select>
-        </label>
-        <button type="button" @click="openFaces">自訂牌面</button>
-      </div>
+    <ArcadeGame :game="game">
+      <template #options><div class="g01-opts"><GameOptions :settings="settings" @change="changed" @faces="openFaces" /></div></template>
+    </ArcadeGame>
+    <Teleport v-if="!isTouch" defer to=".g01 .bar">
+      <div class="g01-opts"><GameOptions :settings="settings" @change="changed" @faces="openFaces" /></div>
     </Teleport>
     <dialog ref="dialogRef" class="g01-faces" @keydown.stop @close="applyFaces">
       <h2>自訂牌面</h2>
@@ -46,6 +29,8 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
+import GameOptions from './GameOptions.vue'
 import { TWO_PLAYER_KEYS } from '@/shared/arcade/input'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSim, RULES } from './sim'
@@ -53,7 +38,6 @@ import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { createCardInput } from './input'
 import { createSounds } from './sfx'
-import { SIZES } from './runes'
 import { useSettings } from './settings'
 
 const { settings, stop } = useSettings()
@@ -99,7 +83,17 @@ const game = {
     '被凍住時狂按翻牌鍵可以提早掙脫。',
     '上方可以換盤面大小、改成輪流翻牌，或放自己的照片當牌面。'
   ],
-  createSim: ({ seed }) => createSim({ seed, size: settings.size, mode: settings.mode, mouse: settings.mouse }),
+  // 手機兩人同機時固定輪流翻，才不會搶著點同一塊螢幕
+  createSim: ({ seed, solo }) => createSim({ seed, size: settings.size, mode: isTouch && solo === false ? 'turn' : settings.mode, mouse: isTouch ? 0 : settings.mouse }),
+  touch: {
+    blurb: '翻開兩張一樣的牌就會施法攻擊對手，先把對方的 100 點體力打光就獲勝。',
+    help: [['點牌', '翻牌，湊成一對就攻擊'], ['格擋', '攻擊飛來、圈圈縮到貼身時按'], ['必殺', '能量滿時出現'], ['兩人玩', '輪流翻牌，左右各一組按鍵']],
+    buttons: [
+      { keys: ['power'], text: '格擋', lit: (sim, i) => sim.incoming(i) < 1 },
+      { keys: ['attack', 'power'], text: '必殺', super: true }
+    ],
+    duo: {}
+  },
   createBot,
   createView(THREE, el, opts) {
     canvas = el
@@ -111,7 +105,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.sudden ? '驟死' : Math.ceil(sim.mode === 'turn' ? sim.turnLeft : sim.left),
     hurry: sim.mode === 'turn' ? sim.turnLeft < 4 : sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: `必殺 ${['F+G', '.+/'][i]}`, hp: p.hp, hpMax: RULES.hp, hpCells: 5 }))
+    plates: sim.players.map((p, i) => ({ value: p.hp, heat: (RULES.hp - p.hp) * 1.4, gauge: Math.floor(p.gauge), ready: isTouch ? '必殺可用' : `必殺 ${['F+G', '.+/'][i]}`, hp: p.hp, hpMax: RULES.hp, hpCells: 5 }))
   }),
   result(sim) {
     const [a, b] = sim.players
@@ -237,18 +231,18 @@ onBeforeUnmount(stop)
   .g01 .bar h1 { font-size: 19px; }
   .g01-opts { order: 3; margin: 0; gap: 8px; font-size: 0; }
   .g01-opts :is(select, button) { font-size: 14px; }
-  .g01 .brawl .stage { height: calc(100vh - 130px); }
-  .g01 .brawl.pixel .plate { width: 46cqw; padding: 6px 8px; gap: 4px 6px; grid-template: 'name pct' auto 'hp pct' auto 'gauge pct' auto / minmax(0, 1fr) auto; }
-  .g01 .brawl.pixel .plate-2 { grid-template: 'pct name' auto 'pct hp' auto 'pct gauge' auto / auto minmax(0, 1fr); }
-  .g01 .brawl.pixel .combo { top: 15cqh; font-size: 7cqw; }
-  .g01 .brawl.pixel .hp { height: 12px; border-width: 2px; }
-  .g01 .brawl.pixel .gauge { height: 11px; border-width: 2px; }
-  .g01 .brawl.pixel .portrait { display: none; }
-  .g01 .brawl.pixel .plate .pct { font-size: 7.6cqw; min-width: 0; }
-  .g01 .brawl.pixel .plate .plate-name { font-size: 12px; }
-  .g01 .brawl.pixel .gauge span { font-size: 9px; line-height: 1.2; }
-  .g01 .brawl.pixel .clock { top: 84px; font-size: 9cqw; }
-  .g01 .brawl.pixel .callout { font-size: 13cqw; }
-  .g01 .brawl.pixel .cutin { font-size: 11cqw; }
+  .g01 .brawl:not(.phone) .stage { height: calc(100vh - 130px); }
+  .g01 .brawl:not(.phone).pixel .plate { width: 46cqw; padding: 6px 8px; gap: 4px 6px; grid-template: 'name pct' auto 'hp pct' auto 'gauge pct' auto / minmax(0, 1fr) auto; }
+  .g01 .brawl:not(.phone).pixel .plate-2 { grid-template: 'pct name' auto 'pct hp' auto 'pct gauge' auto / auto minmax(0, 1fr); }
+  .g01 .brawl:not(.phone).pixel .combo { top: 15cqh; font-size: 7cqw; }
+  .g01 .brawl:not(.phone).pixel .hp { height: 12px; border-width: 2px; }
+  .g01 .brawl:not(.phone).pixel .gauge { height: 11px; border-width: 2px; }
+  .g01 .brawl:not(.phone).pixel .portrait { display: none; }
+  .g01 .brawl:not(.phone).pixel .plate .pct { font-size: 7.6cqw; min-width: 0; }
+  .g01 .brawl:not(.phone).pixel .plate .plate-name { font-size: 12px; }
+  .g01 .brawl:not(.phone).pixel .gauge span { font-size: 9px; line-height: 1.2; }
+  .g01 .brawl:not(.phone).pixel .clock { top: 84px; font-size: 9cqw; }
+  .g01 .brawl:not(.phone).pixel .callout { font-size: 13cqw; }
+  .g01 .brawl:not(.phone).pixel .cutin { font-size: 11cqw; }
 }
 </style>

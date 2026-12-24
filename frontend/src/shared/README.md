@@ -20,6 +20,7 @@
 | 選填 | `goText, overText, theme: { page, chip }, plates: 'sides', gaugeName, ownMusic, onPause` |
 | 選填：不用 Three.js | `three: false`，`createView` 的第一個參數會是 `null` |
 | 選填：自訂按鍵 | `keys`（同 `createInput` 的 bindings）、`keyNames: [{ 動作: '顯示名稱' }, …]`、`pad`（手把對應）、`createInput`（整個換掉，需回傳 `read / rumble / clear / dispose`） |
+| 選填：手機觸控 | `touch`，見第 6 節。沒填的遊戲在手機上會顯示「還不能用手機玩」 |
 
 開發時 `window.__arcade` 提供 `sim, view, loop, start(bot), setBots([a, b]), tick(n)`，方便截圖與測試。
 
@@ -78,6 +79,19 @@
 **HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。
 
 **素材**：原始檔在 `art/pixel/`（Python + `bpy`），輸出放 `frontend/public/assets/GNN/pixel/`。其他遊戲需要角色、道具或場景時，把清單交給「平台爭霸」討論串製作：名稱、大小（公尺）、需要的動作與格數、配色。
+
+## 6. 手機觸控 `touch/`
+
+`touch/device.js` 的 `isTouch` 判斷是不是手機或平板；電腦預覽加網址參數 `?mobile=1`。手機版沒有紅藍競賽與大廳比分，預設只有單人對電腦。
+
+要讓一款遊戲支援手機，在 `game` 加上 `touch`，並在 `data/gameLobby.js` 標上 `touch: 'solo'` 或 `'duo'`（`tests/touch.test.js` 會檢查兩邊一致）：
+
+- `help: [[名稱, 說明], …]`、選填 `blurb`：手機的操作說明。
+- `stick: true`：左下角虛擬搖桿，輸出 `x, y` 與 `left right up down`。
+- `buttons`（最多 4 個）：`{ keys: ['attack'], text, lit?, show?, super? }`。`text` 可以是文字或 `(sim, 玩家) => 文字`；`super: true` 只在能量滿時出現，`keys` 放兩個動作就等於同時按。
+- `duo`：開放兩人同機，預設左右各一組按鍵；`duo.buttons` 可另外指定，`duo.shared: (sim) => 玩家` 代表共用一組、輪到誰就算誰按的。
+
+`createSim` 會多收到 `solo`（是否單人），`createInput` 的選項多了 `solo()`。畫面上寫到按鍵名稱的地方，要用 `isTouch` 換掉。
 
 舊的 `arcade2d/`（已被否決的向量手繪風）與 `arcade3d/` 只為了還沒換完的遊戲暫時保留，不要再用在新畫面。
 

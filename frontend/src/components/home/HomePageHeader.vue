@@ -1,7 +1,7 @@
 <template>
   <header class="lobby-header">
     <HomeTitle />
-    <nav class="modes" aria-label="遊玩模式">
+    <nav v-if="!isTouch" class="modes" aria-label="遊玩模式">
       <button
         v-for="m in modes"
         :key="m.id"
@@ -19,6 +19,7 @@
 </template>
 
 <script setup>
+import { isTouch } from '@/shared/touch/device'
 import HomeTitle from './HomeTitle.vue'
 
 defineProps({ mode: { type: String, default: 'normal' } })

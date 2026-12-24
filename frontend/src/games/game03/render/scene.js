@@ -1,5 +1,6 @@
 // 疊樓的高解析像素畫面：把 sim 的狀態畫到像素舞台，並把事件轉成特效、光源與鏡頭。
 // 兩座高樓同在一個畫面，各自依樓高捲動；座標單位為公尺，畫面中心為 (0, 0)。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -269,7 +270,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       if (f) art.floor({ ...f, u: KINDS[f.kind].u }, x, y - dy - (tall ? 0.48 : 0.32), 1, { size: tall ? 0.3 : 0.38 })
       label(name, x, y - dy + 0.82, 12, on ? '#fff4e0' : '#a898c8')
     }
-    show(p.hold, 0, p.hold ? '備用' : `備用 ${id ? '↑' : 'W'}`, !p.swapped)
+    show(p.hold, 0, p.hold || isTouch ? '備用' : `備用 ${id ? '↑' : 'W'}`, !p.swapped)
     show(p.next, 1.95, '下一塊', true)
   }
 

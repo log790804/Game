@@ -4,12 +4,16 @@
 
 <script setup>
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
+import { createDragInput } from './drag'
 import { createBot, createSim, TARGET } from './sim'
 import { createView } from './view'
 import { assetUrl } from '@/utils/assetUrl'
 
 const GOALS = { own: '烏龍球！', fire: '火球破門！', perfect: '反擊破門！', sharp: '會心破門！', bank: '反彈破門！' }
-const READY = ['火球 F+G', '火球 .+/']
+const READY = isTouch ? ['火球可用', '火球可用'] : ['火球 F+G', '火球 .+/']
+let view = null
+let canvas = null
 const game = {
   id: 'game07',
   title: '空氣曲棍球',
@@ -37,7 +41,22 @@ const game = {
   ],
   createSim,
   createBot,
-  createView,
+  createView(three, el, opts) {
+    canvas = el
+    view = createView(three, el, opts)
+    return view
+  },
+  createInput: isTouch ? createDragInput(() => canvas, (x, y) => view.at(x, y)) : undefined,
+  touch: {
+    blurb: `手指拖著球桿走，把圓盤打進對方球門，先進 ${TARGET} 球獲勝。`,
+    help: [['拖曳', '球桿跟著手指走'], ['衝撞', '來球瞬間按下是完美回擊'], ['吸球', '按住吸住球，上下滑動瞄準，放開射門'], ['火球', '能量滿時出現，下一擊變火球']],
+    buttons: [
+      { keys: ['attack'], text: '衝撞' },
+      { keys: ['power'], text: (sim, i) => (sim.players[i].hold ? '放開' : '吸球'), lit: (sim, i) => !!sim.players[i].hold },
+      { keys: ['attack', 'power'], text: '火球', super: true }
+    ],
+    duo: {}
+  },
   hud: (sim) => ({
     clock: sim.rally > 3 ? `${sim.rally} 拍` : Math.max(...sim.score) === TARGET - 1 ? '賽末點' : sim.frenzy ? '狂熱' : '',
     hurry: sim.frenzy,

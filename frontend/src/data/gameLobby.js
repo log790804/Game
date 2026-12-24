@@ -9,12 +9,14 @@ const accents = [
   '#2dd4bf'
 ]
 
+// touch：手機版的玩法。solo 只有單人對電腦，duo 另外開放兩人同機；沒填代表還沒做觸控操作
 const games = {
   0: {
     title: '翻牌對決',
     subtitle: '已開放遊玩',
     description: '兩人同時搶翻同一副牌，湊成一對就施法攻擊對手，還能搶牌、格擋與放必殺技。支援輪流模式、4×4 到 8×8 盤面與自訂牌面。',
-    route: '/game01'
+    route: '/game01',
+    touch: 'duo'
   },
   1: {
     title: '空戰射擊',
@@ -26,7 +28,8 @@ const games = {
     title: '高樓疊疊樂',
     subtitle: '已開放遊玩',
     description: '兩人同時操作吊車比誰蓋得高，疊歪了會倒塌；丟鐵球互相對打，能量全滿還能搶走對手的樓層。',
-    route: '/game03'
+    route: '/game03',
+    touch: 'solo'
   },
   3: {
     title: '毛毛蟲卡丁車',
@@ -50,7 +53,8 @@ const games = {
     title: '空氣曲棍球',
     subtitle: '已開放遊玩',
     description: '冰湖上的雙人對決：吸球瞄準、衝撞搶球、完美回擊，集滿能量打出火球，先進 7 球獲勝。',
-    route: '/game07'
+    route: '/game07',
+    touch: 'duo'
   },
   7: {
     title: '接水果大作戰',
@@ -62,7 +66,8 @@ const games = {
     title: '打地鼠對戰',
     subtitle: '已開放遊玩',
     description: '敲地鼠集能量，把炸彈打回對手那邊，搶敲地鼠王，用泥巴彈和小雞大軍互相搗蛋，60 秒比分數。',
-    route: '/game09'
+    route: '/game09',
+    touch: 'solo'
   },
   9: {
     title: '俄羅斯方塊對戰',
@@ -86,7 +91,8 @@ const games = {
     title: '五子棋',
     subtitle: '已開放遊玩',
     description: '緋狐與蒼鶴的月夜棋局：先連成五子拿一局，三局兩勝；封印、破石、預判、催促，等對手下棋時也有事做。',
-    route: '/game13'
+    route: '/game13',
+    touch: 'duo'
   },
   13: {
     title: '泡泡龍對戰',
@@ -134,7 +140,8 @@ const games = {
     title: '雙人排球',
     subtitle: '已開放遊玩',
     description: '夕陽沙灘一對一排球：小熊貓對鯊魚，跳起來殺球、網前攔網、飛撲救球，集滿能量轟出必殺球，先得 7 分獲勝。',
-    route: '/game21'
+    route: '/game21',
+    touch: 'solo'
   }
 }
 
@@ -150,6 +157,7 @@ export const gameLobbyCards = Array.from({ length: 21 }, (_, index) => {
     description: game?.description ?? '之後可切換為對應的遊戲 component。',
     actionLabel: game ? '進入遊戲' : '保留入口',
     route: game?.route ?? '',
+    touch: game?.touch ?? '',
     accent
   }
 })
