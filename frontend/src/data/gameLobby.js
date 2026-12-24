@@ -129,10 +129,16 @@ const games = {
     subtitle: '已開放遊玩',
     description: '四位鬥士各有技能與奧義：連段、完美格擋、摔投拆招，重招互撞就狂按拚招，三局兩勝。',
     route: '/game20'
+  },
+  20: {
+    title: '雙人排球',
+    subtitle: '已開放遊玩',
+    description: '夕陽沙灘一對一排球：小熊貓對鯊魚，跳起來殺球、網前攔網、飛撲救球，集滿能量轟出必殺球，先得 7 分獲勝。',
+    route: '/game21'
   }
 }
 
-export const gameLobbyCards = Array.from({ length: 20 }, (_, index) => {
+export const gameLobbyCards = Array.from({ length: 21 }, (_, index) => {
   const accent = accents[index % accents.length]
   const cardNumber = String(index + 1).padStart(2, '0')
   const game = games[index]

@@ -39,3 +39,5 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 - 造型必須原創。
 
 **節奏大師**：`g06_stage.py`（管風琴、舞台、音箱、燈架、觀眾），輸出到 `frontend/public/assets/G06/pixel/`。
+
+**雙人排球**：`g21_rig.py`（小熊貓與鯊魚的造型）、`g21_moves.py`（動作）、`g21_render.py`（算圖、頭像與手部座標）、`g21_beach.py`（沙灘、看台、竹牆、球網、排球、觀眾），輸出到 `frontend/public/assets/G21/pixel/`。

@@ -11,8 +11,8 @@ const play = (run, result) => { const m = currentMatch(run); m.drawn = true; ass
 const counts = (run, team) => run.players[team].map((_, i) => run.matches.filter((m) => m[team] === i).length)
 
 test('任何人數與局數：每人至少上場一次、次數最多差 1、遊戲不重複', () => {
-  for (let red = 1; red <= 20; red += 1) {
-    for (let blue = 1; blue <= 20; blue += 1) {
+  for (let red = 1; red <= GAME_ROUTES.length; red += 1) {
+    for (let blue = 1; blue <= GAME_ROUTES.length; blue += 1) {
       for (const rounds of [0, 1, 5, 13]) {
         const setup = setupOf(red, blue, rounds)
         const run = createRun(setup, createRandom(red * 1000 + blue * 10 + rounds))
@@ -56,7 +56,8 @@ test('計分：平手兩隊都不加分，同分可加賽到分出勝負', () =>
 
 test('全部比完後加賽不會連續抽到同一款；也可以接受平手', () => {
   const run = createRun(setupOf(1, 4), createRandom(8))
-  for (let i = 0; i < 20; i += 1) play(run, i % 2 ? 'red' : 'blue')
+  // 遊戲數是單數時，第一局平手才會同分
+  for (let i = 0; i < GAME_ROUTES.length; i += 1) play(run, i ? ['blue', 'red'][i % 2] : 'draw')
   const last = run.matches.at(-1).route
   addExtra(run, createRandom(3))
   assert.notEqual(run.matches.at(-1).route, last)
@@ -69,11 +70,11 @@ test('全部比完後加賽不會連續抽到同一款；也可以接受平手',
 test('換遊戲不會讓賽程出現重複的遊戲', () => {
   const rnd = createRandom(5)
   const run = createRun(setupOf(2, 2), rnd)
-  for (let i = 0; i < 19; i += 1) {
+  for (let i = 0; i < GAME_ROUTES.length - 1; i += 1) {
     const before = currentMatch(run).route
     assert.ok(swapGame(run, rnd))
     assert.notEqual(currentMatch(run).route, before)
-    assert.equal(new Set(run.matches.map((m) => m.route)).size, 20)
+    assert.equal(new Set(run.matches.map((m) => m.route)).size, GAME_ROUTES.length)
     play(run, 'red')
   }
   assert.equal(swapChoices(run).length, 0)
@@ -96,7 +97,7 @@ test('結果只記一次，且只認目前這一場', () => {
     saveTournament(state)
     assert.equal(openMatch(m.id, m.route).names[0], '小明')
     assert.equal(openMatch(m.id, state.run.matches[1].route), null)
-    assert.deepEqual(finishMatch(m.id, 1, [2, 5]), { red: 0, blue: 1, draw: 0, played: 1, total: 20, status: 'playing' })
+    assert.deepEqual(finishMatch(m.id, 1, [2, 5]), { red: 0, blue: 1, draw: 0, played: 1, total: GAME_ROUTES.length, status: 'playing' })
     assert.equal(finishMatch(m.id, 0, [9, 0]), null)
     assert.equal(openMatch(m.id, m.route), null)
     assert.equal(scoreOf(loadTournament().run).blue, 1)

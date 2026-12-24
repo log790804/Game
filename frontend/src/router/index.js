@@ -114,6 +114,11 @@ const router = createRouter({
       component: () => import('../games/game20/Game20View.vue')
     },
     {
+      path: '/game21',
+      name: 'game21',
+      component: () => import('../games/game21/Game21View.vue')
+    },
+    {
       path: '/about',
       name: 'about',
       component: () => import('../views/AboutView.vue')
