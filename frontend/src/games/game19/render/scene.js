@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { isTouch } from '@/shared/touch/device'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -493,6 +494,13 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       // 靠近戰場中心，畫面不會因為小移動就晃
       else { tx *= 0.8; ty = Math.max(1.6, ty) * 0.85 + 0.45 }
       if (live.some((f) => f.y < -1.5)) ty = Math.min(ty, (y0 + y1) / 2)
+      if (isTouch && !over) {
+        // 手機：地面抬到畫面中間，下方留給搖桿與按鍵；天空圖寬 25 公尺，不拉超過
+        view = Math.min(Math.max(390, view + 60), 980 / asp)
+        ty = Math.max(-1.2, ((y0 + y1) / 2) * 0.75 - 1.1, y1 - 0.4 - view / 80) // 跳到高處時不躲進上方名牌
+        const room = Math.max(0, 12.4 - (view * asp) / 80)
+        tx = Math.max(-room, Math.min(room, tx))
+      }
       stage.look(tx, ty, over ? view : Math.max(340, view), over ? 2.4 : 4.5)
 
       const hw = stage.vw / 80

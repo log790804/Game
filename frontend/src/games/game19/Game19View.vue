@@ -55,6 +55,19 @@ const game = {
     '掉到島邊會抓住邊緣：往內推爬上去，按跳躍跳上去，按「下」放手。',
     '飛得更遠時，用二段跳、空中閃避和重斬衝回來。掉到畫面底部就少一條命，再從光盤上重新登場。'
   ],
+  touch: {
+    stick: true,
+    help: [['左手滑動', '左右移動；往下推是防禦'], ['攻擊', '連按三下是連段；推下再按是上挑、下刺'], ['重斬', '按住蓄力放開；推下再按是衝擊波'], ['跳', '空中可再跳一次'], ['抓', '近身抓起對手，方向決定往哪丟；能量滿時變成必殺'], ['衝刺', '空中是閃避']],
+    buttons: [
+      { keys: ['attack'], text: '攻擊' },
+      { keys: ['jump'], text: '跳' },
+      { keys: ['power'], text: '重斬' },
+      { keys: ['attack', 'power'], text: (sim, i) => (sim.fighters[i].gauge >= 100 ? '必殺' : '抓'), lit: (sim, i) => sim.fighters[i].gauge >= 100 },
+      { keys: ['dash'], text: '衝刺' }
+    ],
+    // 左右跑時手指稍微偏下，不會誤觸防禦
+    map([me]) { if (me.down && Math.abs(me.x) > Math.abs(me.y)) me.down = me.downPress = false }
+  },
   createSim,
   createBot,
   createView: createScene,

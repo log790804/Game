@@ -1,4 +1,5 @@
 // 場景：月夜浮空遺跡。遠山、傳送門、主島與三座移動平台，分層捲動。
+import { isTouch } from '@/shared/touch/device'
 import { GLSL } from '@/shared/pixel/stage'
 import { assetUrl } from '@/utils/assetUrl'
 
@@ -10,7 +11,7 @@ export function createWorld(kit, stage, fx) {
   const sky = kit.image(art('sky'), 1000, 620, { z: -50 })
   const mid = kit.image(art('mid'), 1200, 620, { z: -40 })
   const gate = kit.image(art('gate'), 640, 440, { z: -20, normal: true })
-  layers.push([sky, 0.04, -0.9, -0.9], [mid, 0.16, 0, 2.4], [gate, 0.72, 0, 1.75])
+  layers.push([sky, 0.04, isTouch ? 0 : -0.9, -0.9], [mid, 0.16, 0, 2.4], [gate, 0.72, 0, 1.75])
   gate.u.mul.value.set(0.92, 0.92, 1.02)
 
   const shaderQuad = (w, h, z, uniforms, body) => {
