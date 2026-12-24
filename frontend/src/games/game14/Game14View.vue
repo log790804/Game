@@ -37,6 +37,7 @@ const game = {
     ['power', '能量過半：震碎自己的石頭；全滿：噴出龍息']
   ],
   solo: {
+    goal: '把同色的泡泡湊成三顆就會破，別讓泡泡壓過紅線',
     keys: { left: 'left', right: 'right', jump: 'up', down: 'down s', attack: 'space a', power: 'd' },
     controls: [
       ['left right', '瞄準：輕點微調，按住加速'],

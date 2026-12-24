@@ -42,6 +42,7 @@ const game = {
     ['skill', '能量滿時放絕招']
   ],
   solo: {
+    goal: '把橫排填滿就會消除，並送垃圾給電腦',
     keys: { left: 'left', right: 'right', down: 'down', cw: 'up s', ccw: 'a', drop: 'space', hold: 'f', skill: 'd' },
     controls: [
       ['left right', '移動，按住會連續移動'],

@@ -36,6 +36,7 @@ const game = {
     ['power', '丟出干擾卡（每找到一處拿一張）']
   ],
   solo: {
+    goal: '兩張圖有五處不同，比電腦先找到三處',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 'd s' },
     controls: [
       ['up down left right', '移動放大鏡，按住越走越快'],

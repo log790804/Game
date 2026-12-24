@@ -79,6 +79,7 @@ const game = {
     ['skill', '能量滿時干擾對手']
   ],
   solo: {
+    goal: '音符落到底部光圈時，按下那一條的鍵',
     strip: { maxWidth: '50%' }, // 開場按鍵列避開畫面上的資訊
     keys: { l0: 'a left', l1: 's down', l2: 'd up', l3: 'f right', skill: 'space' },
     controls: [

@@ -39,6 +39,9 @@ const game = {
     ['skill', '能量滿時搗蛋，或反彈飛來的搗蛋']
   ],
   solo: {
+    strip: { top: '18cqh', bottom: 'auto' },
+    basics: [[['空白鍵'], '能量滿時搗蛋']], // 洞口上已經標了字母，不再列一次
+    goal: '地鼠冒出來就按洞口上的字母，小雞不要打',
     keys: {},
     controls: [
       ['Q W E', '上排洞口'],

@@ -72,6 +72,7 @@ const game = {
     ['super', '能量滿時同時按：必殺技']
   ],
   solo: {
+    goal: '翻出兩張一樣的牌就能攻擊，先把電腦打到 0 血',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
     chord: ['attack', 'power'],
     controls: [

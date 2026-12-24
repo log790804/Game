@@ -41,6 +41,7 @@ const game = {
     ['fire shield', '能量滿時同時按：必殺技']
   ],
   solo: {
+    goal: '按住空白鍵蓄力，放開發射，打中電腦的坦克',
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', fire: 'space a', shield: 's', super: 'd' },
     chord: ['fire', 'shield'],
     controls: [

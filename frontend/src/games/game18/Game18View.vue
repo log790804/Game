@@ -48,6 +48,7 @@ const game = {
     ['power', '訊號後：後空翻閃子彈']
   ],
   solo: {
+    goal: '等招牌出現「開槍！」再按，太早按會卡彈',
     keys: { attack: 'space a', power: 's' },
     controls: [
       ['space a', '開槍。訊號前開槍算偷跑，會卡彈'],
