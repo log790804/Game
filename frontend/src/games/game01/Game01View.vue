@@ -1,7 +1,7 @@
 <template>
   <div class="g01">
-    <ArcadeGame v-if="ready" :game="game" />
-    <Teleport v-if="ready" defer to=".g01 .bar">
+    <ArcadeGame :game="game" />
+    <Teleport defer to=".g01 .bar">
       <div class="g01-opts">
         <label>盤面
           <select v-model="settings.size" @change="changed">
@@ -44,7 +44,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { TWO_PLAYER_KEYS } from '@/shared/arcade/input'
 import { assetUrl } from '@/utils/assetUrl'
@@ -54,10 +54,9 @@ import { createScene } from './render/scene'
 import { createCardInput } from './input'
 import { createSounds } from './sfx'
 import { SIZES } from './runes'
-import { migrateRecords, useSettings } from './settings'
+import { useSettings } from './settings'
 
 const { settings, stop } = useSettings()
-const ready = ref(false)
 const dialogRef = ref(null)
 const url = ref('')
 const note = ref('')
@@ -202,10 +201,6 @@ async function applyFaces() {
   dialogRef.value?.showModal()
 }
 
-onMounted(async () => {
-  await migrateRecords()
-  ready.value = true
-})
 onBeforeUnmount(stop)
 </script>
 
