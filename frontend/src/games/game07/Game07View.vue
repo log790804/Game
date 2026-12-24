@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import { createDragInput } from './drag'
@@ -11,7 +12,7 @@ import { createView } from './view'
 import { assetUrl } from '@/utils/assetUrl'
 
 const GOALS = { own: '烏龍球！', fire: '火球破門！', perfect: '反擊破門！', sharp: '會心破門！', bank: '反彈破門！' }
-const READY = isTouch ? ['火球可用', '火球可用'] : ['火球 F+G', '火球 .+/']
+const READY = (i) => (isTouch ? '火球可用' : withKey('火球', i, ['F+G', '.+/'], 'D'))
 let view = null
 let canvas = null
 const game = {
@@ -29,6 +30,16 @@ const game = {
     ['power', '看準來球按下吸住，按著瞄準，放開射門'],
     ['attack power', '能量滿時同時按：下一擊變火球']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['left right up down', '移動球桿'],
+      ['space a', '衝撞：來球瞬間撞上是完美回擊，往按住的方向打'],
+      ['s', '看準來球按下吸住，按著瞄準，放開射門'],
+      ['d', '能量滿時：下一擊變火球']
+    ]
+  },
   tips: [
     '吸住球後，光圈縮到圓盤邊緣變金色時放開，就是會心射門：球速最快，而且吸不住。',
     '吸球要看準時機。落空後要等一下才能再吸，連續落空會等更久。',
@@ -60,7 +71,7 @@ const game = {
   hud: (sim) => ({
     clock: sim.rally > 3 ? `${sim.rally} 拍` : Math.max(...sim.score) === TARGET - 1 ? '賽末點' : sim.frenzy ? '狂熱' : '',
     hurry: sim.frenzy,
-    plates: sim.players.map((p, i) => ({ value: sim.score[i], gauge: Math.floor(p.gauge), ready: READY[i], note: p.fire ? '火球準備！' : p.ice > 0 ? '結冰打滑！' : p.wall > 0 ? `護牆 ${p.wall}` : '' }))
+    plates: sim.players.map((p, i) => ({ value: sim.score[i], gauge: Math.floor(p.gauge), ready: READY(i), note: p.fire ? '火球準備！' : p.ice > 0 ? '結冰打滑！' : p.wall > 0 ? `護牆 ${p.wall}` : '' }))
   }),
   result: (sim) => {
     const [a, b] = sim.players.map((p) => p.stats)

@@ -3,13 +3,14 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { createSim, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene, ITEM_NAMES } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const TWISTS = { dark: '暗夜迷宮！', gold: '黃金鑰匙：兩分！', crack: '脆弱迷宮：一刀碎！', guard: '石像提早醒來！' }
 const SUPER_NAMES = ['破城狂衝', '冥影穿牆']
 
@@ -29,6 +30,16 @@ const game = {
     ['power', '有道具先用道具，沒有就在身後變石牆'],
     ['attack power', '能量滿時同時按：必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'up', down: 'down', attack: 'space a', power: 's', super: 'd' },
+    chord: ['attack', 'power'],
+    controls: [
+      ['left right up down', '移動'],
+      ['space a', '衝刺斬：打人、敲碎裂牆'],
+      ['s', '使用道具；沒有道具時，在身後變出石牆'],
+      ['d', '能量滿時：必殺技']
+    ]
+  },
   tips: [
     '地上的道具兩側各一個：疾風靴加速、追蹤靈火會繞路追人、換位和對手互換位置。',
     '靈火飛到面前時揮刀，可以打回去給對手。',
@@ -45,7 +56,7 @@ const game = {
     clock: sim.sudden ? '驟死' : Math.ceil(sim.left),
     hurry: sim.sudden || sim.left <= 30,
     plates: sim.runners.map((p, i) => ({
-      value: sim.scores[i], gauge: Math.floor(p.gauge), ready: READY[i], pips: sim.scores[i], pipsMax: RULES.points, note: p.item ? `道具 ${ITEM_NAMES[p.item]}` : `石牆 ${p.walls}`
+      value: sim.scores[i], gauge: Math.floor(p.gauge), ready: READY(i), pips: sim.scores[i], pipsMax: RULES.points, note: p.item ? `道具 ${ITEM_NAMES[p.item]}` : `石牆 ${p.walls}`
     }))
   }),
   result: (sim) => {

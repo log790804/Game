@@ -1,4 +1,5 @@
 // 節奏大師的畫面組合：把模擬事件轉成軌道閃光、角色動作、特效與鏡頭。
+import { keyFor, play } from '@/shared/arcade/solo'
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -15,6 +16,9 @@ const VIEW = 440
 const RAMP = ['fire', 'ice']
 const TINT = ['#ff4a5a', '#3f9dff']
 const KEYS = [['A', 'S', 'D', 'F'], ['J', 'K', 'L', ';']]
+// 單人時電腦那邊不顯示按鍵
+const laneKey = (id, l) => keyFor(id, [KEYS[0][l], KEYS[1][l]], KEYS[0][l])
+const KEY_STYLE = { size: 14, top: '#ffffff', bottom: '#d8c8ff' }
 const GRADE = {
   perfect: { text: '完美', top: '#fffbe0', bottom: '#ffc83a' }, great: { text: '很好', top: '#e8ffff', bottom: '#4fd8ff' },
   good: { text: '普通', top: '#ffffff', bottom: '#a8a0c8' }, miss: { text: '漏接', top: '#ffd0d0', bottom: '#ff4a5a' }
@@ -30,7 +34,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const lanes = [0, 1].map((i) => createLanes(stage, i, TINT[i]))
   const actors = [0, 1].map((i) => createPerformer(kit, stage, i))
   const tags = [0, 1].map((i) => ({
-    grade: label(33), hint: label(33), pick: Array.from({ length: 6 }, () => label(33)), menu: Array.from({ length: 4 }, () => label(33)), roll: label(35), shown: '', combo: label(31), turn: label(32), keys: KEYS[i].map((k) => label(38).set(k, { size: 14, top: '#ffffff', bottom: '#d8c8ff' }))
+    grade: label(33), hint: label(33), pick: Array.from({ length: 6 }, () => label(33)), menu: Array.from({ length: 4 }, () => label(33)), roll: label(35), shown: '', combo: label(31), turn: label(32), keys: KEYS[i].map((k) => label(38).set(k, KEY_STYLE))
   }))
   const chest = GROUND + 1
   // 力拼連打的兩道光束，交會點隨拉鋸移動
@@ -95,7 +99,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       return
     }
     t.menu.forEach((l) => l.hide())
-    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${KEYS[id][i]}  ${n}`, { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${laneKey(id, i)}  ${n}`, { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
     else {
       t.pick[1].set(k.song[id] < 0 ? '隨機' : SONGS[k.song[id]].name, plain)
       t.pick[2].set(LEVELS[k.level[id]].name, plain)
@@ -347,7 +351,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         t.roll.update(cx, HIT + 1.9, dt)
         t.combo.update(cx, 1.5, dt)
         t.turn.update(cx, -0.4, dt)
-        t.keys.forEach((k, l) => k.update(lanes[i].x(l), HIT - 0.68, dt))
+        t.keys.forEach((k, l) => { if (i && play.solo) k.hide(); else k.set(KEYS[i][l], KEY_STYLE).update(lanes[i].x(l), HIT - 0.68, dt) })
         if (heldT <= 0 && dt > 0) for (const n of p.notes) if (n.state === 'hold') fx.sparks(lanes[i].x(n.lane), HIT, 3, LANE_RAMPS[n.lane], { angle: PI / 2, spread: 0.5, speed: 8, life: 0.3 })
       })
       if (heldT <= 0) heldT = 0.04

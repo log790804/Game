@@ -3,13 +3,14 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { ARENAS, createSim, kosOf, RULES } from './sim'
 import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const SUPER_NAMES = ['紅蓮百裂斬', '蒼雷魂砲']
 
 const game = {
@@ -31,6 +32,20 @@ const game = {
     ['down power', '地面衝擊波'],
     ['attack power', '近身抓起對手，方向決定往哪丟；能量滿時變成必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', super: 'd' },
+    chord: ['attack', 'power'], always: true,
+    controls: [
+      ['left right', '移動，快點兩下是衝刺；空中是閃避'],
+      ['down', '防禦'],
+      ['space', '跳躍，空中可再跳一次'],
+      ['a', '攻擊，連按三下是連段'],
+      ['s', '按住蓄力，放開出重斬'],
+      ['down+a', '地面上挑，空中下刺'],
+      ['down+s', '地面衝擊波'],
+      ['d', '近身抓起對手，方向決定往哪丟；能量滿時變成必殺技']
+    ]
+  },
   tips: [
     '對手出招的瞬間按「下」是完美格擋，會讓對手暈眩。',
     '對手一直防禦就抓起來丟：按住前、後、上、下，丟的方向不同。被抓到的瞬間按攻擊可以掙脫。',
@@ -47,7 +62,7 @@ const game = {
     clock: sim.sudden ? '驟死' : Math.ceil(sim.left),
     hurry: sim.frenzy,
     plates: sim.fighters.map((f, i) => ({
-      value: Math.round(f.damage), unit: '%', heat: f.damage, gauge: Math.floor(f.gauge), ready: READY[i], pips: Math.max(0, f.stocks), pipsMax: RULES.stocks
+      value: Math.round(f.damage), unit: '%', heat: f.damage, gauge: Math.floor(f.gauge), ready: READY(i), pips: Math.max(0, f.stocks), pipsMax: RULES.stocks
     }))
   }),
   result: (sim) => {

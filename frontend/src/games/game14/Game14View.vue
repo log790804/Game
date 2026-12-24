@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { isTouch } from '@/shared/touch/device'
@@ -35,6 +36,16 @@ const game = {
     ['down', '交換手上和下一顆泡泡'],
     ['power', '能量過半：震碎自己的石頭；全滿：噴出龍息']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'up', down: 'down s', attack: 'space a', power: 'd' },
+    controls: [
+      ['left right', '瞄準：輕點微調，按住加速'],
+      ['down', '交換手上和下一顆泡泡'],
+      ['space a', '發射'],
+      ['s', '交換手上和下一顆泡泡'],
+      ['d', '能量過半：震碎自己的石頭；全滿：噴出龍息']
+    ]
+  },
   tips: [
     '瞄準時，發亮的泡泡會破裂，泛金的會跟著掉落。先撞牆再消除，多送 1 顆石頭。',
     '每連續消除三次，下一顆會變成彩虹泡泡，能接上任何顏色。',
@@ -69,10 +80,10 @@ const game = {
       value: b.stats.sent,
       unit: '攻擊',
       gauge: Math.floor(b.gauge),
-      ready: isTouch ? '龍息' : i ? '龍息 /' : '龍息 G',
+      ready: isTouch ? '龍息' : withKey('龍息', i, ['G', '/'], 'D'),
       pips: b.wins,
       pipsMax: RULES.wins,
-      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : b.gauge >= RULES.quakeCost && b.gauge < 100 ? isTouch ? '可震地' : `震地 ${i ? '/' : 'G'}` : ''
+      note: b.ice > 0 ? '結冰了' : pendingOf(b) ? `石頭來襲 ${pendingOf(b)}` : b.combo > 1 ? `連消 ${b.combo}` : b.gauge >= RULES.quakeCost && b.gauge < 100 ? isTouch ? '可震地' : withKey('震地', i, ['G', '/'], 'D') : ''
     }))
   }),
   result: (sim) => {

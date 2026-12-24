@@ -1,4 +1,5 @@
 // 把模擬狀態畫成像素畫面，並把事件轉成特效。規則不依賴這裡，整個檔案可以替換。
+import { play } from '@/shared/arcade/solo'
 import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -344,7 +345,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
       p.fuse.at(p.x, p.y + 0.56).set(left)
       if (Math.random() < dt * 60) fx.sparks(p.x + 0.36, p.y + 1.45, 1, 'fire', { angle: 1.2, spread: 1, speed: 4, life: 0.25, from: 0 })
     }
-    p.cap.press(p.press < 0.1)
+    p.cap.press(p.press < 0.1).show(!play.solo || !s.id)
   }
   function stars(p, dt, lift = 0) {
     p.dizzy += dt * 45

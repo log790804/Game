@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import { createSim, RULES } from './sim'
@@ -10,7 +11,7 @@ import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { picture } from './render/art'
 
-const READY = isTouch ? ['搶樓可用', '搶樓可用'] : ['G 搶樓', '/ 搶樓']
+const READY = (i) => (isTouch ? '搶樓可用' : withKey('搶樓', i, ['G', '/'], 'D'))
 // 連續完美時一路往上的五聲音階
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568]
 
@@ -32,6 +33,17 @@ const game = {
     ['power', '鐵球飛來時：揮錘打回去'],
     ['power', '能量全滿：搶對手的樓層']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', jump: 'up f', down: 'down', attack: 'space a', power: 's d' },
+    controls: [
+      ['left right', '移動吊車'],
+      ['space a', '放下樓層'],
+      ['up', '換備用樓層，把手上這塊收起來'],
+      ['f', '換備用樓層'],
+      ['s', `丟鐵球（能量 ${RULES.ballCost}）；鐵球飛來時揮錘打回去`],
+      ['d', '能量全滿：搶對手的樓層']
+    ]
+  },
   tips: [
     '看樓頂的影子，那是現在放手會落下的位置。影子變綠就是完美。',
     `完美落地會把歪掉的樓拉直。連續 ${RULES.bonusEvery} 次完美，免費加蓋一層。`,
@@ -62,7 +74,7 @@ const game = {
   hud: (sim) => ({
     clock: Math.ceil(sim.sudden ? sim.suddenLeft : sim.left),
     hurry: sim.rush,
-    plates: sim.players.map((p, i) => ({ value: p.score, unit: '層', heat: Math.min(140, p.combo * 35), gauge: Math.floor(p.gauge), ready: READY[i] }))
+    plates: sim.players.map((p, i) => ({ value: p.score, unit: '層', heat: Math.min(140, p.combo * 35), gauge: Math.floor(p.gauge), ready: READY(i) }))
   }),
   result: (sim) => {
     const [a, b] = sim.players

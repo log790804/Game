@@ -42,6 +42,17 @@ const game = {
     ['power', '對手回合：催促'],
     ['undo', '剛落子後悔棋，每局一次']
   ],
+  solo: {
+    strip: { maxWidth: '58%' }, // 開場按鍵列避開畫面上的資訊
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's', undo: 'f' },
+    controls: [
+      ['up down left right', '移動游標'],
+      ['space a', '落子（也可用滑鼠點）'],
+      ['space a', '對手回合：彈開光彈、預判落點'],
+      ['s', '切換術法；對手回合是催促'],
+      ['f', '剛落子後悔棋，每局一次']
+    ]
+  },
   tips: [
     '開局搶先手：看棋子落回棋盤的瞬間按落子鍵，最接近的人先下，另一人得到靈力。',
     `連成三或四會射出光彈。圈縮到底時按落子鍵就能彈開並得到靈力；被打中的話，下一手會少 ${RULES.slow[0]} 到 ${RULES.slow[1]} 秒。`,

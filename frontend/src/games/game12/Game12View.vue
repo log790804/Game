@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { AMMO, createSim, RULES, STAGES } from './sim'
 import { createBot } from './bot'
@@ -10,7 +11,7 @@ import { createView } from './render'
 import { SOUND } from './sound'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = ['必殺 F+G', '必殺 .+/']
+const READY = (i) => withKey('必殺', i, ['F+G', '.+/'], 'D')
 const SUPER_NAMES = ['焚天流星雨', '霜星流星雨']
 
 const game = {
@@ -38,6 +39,17 @@ const game = {
     ['shield', '護盾：抓準時機把砲彈彈回去'],
     ['fire shield', '能量滿時同時按：必殺技']
   ],
+  solo: {
+    keys: { left: 'left', right: 'right', up: 'up', down: 'down', fire: 'space a', shield: 's', super: 'd' },
+    chord: ['fire', 'shield'],
+    controls: [
+      ['left right', '移動；同方向連點兩下是衝刺閃避'],
+      ['up down', '調整仰角，輕點可微調'],
+      ['space a', '按住蓄力，放開發射'],
+      ['s', '護盾：抓準時機把砲彈彈回去'],
+      ['d', '能量滿時：必殺技']
+    ]
+  },
   tips: [
     '蓄力條衝到金色那一格放開，就是會心砲：更痛，還能撞碎普通砲彈。',
     '砲彈快打到時開護盾就能反彈，越晚開越好：貼身的完美反彈更快更痛。',
@@ -53,7 +65,7 @@ const game = {
     clock: sim.tide ? '漲潮' : Math.max(0, Math.ceil(RULES.tideAt - sim.fightT)),
     hurry: sim.tide || sim.fightT > RULES.tideAt - 10,
     plates: sim.tanks.map((t, i) => ({
-      value: Math.ceil(t.hp), hp: t.hp, hpMax: RULES.hp, heat: (RULES.hp - t.hp) * 1.5, gauge: Math.floor(t.gauge), ready: READY[i],
+      value: Math.ceil(t.hp), hp: t.hp, hpMax: RULES.hp, heat: (RULES.hp - t.hp) * 1.5, gauge: Math.floor(t.gauge), ready: READY(i),
       pips: sim.wins[i], pipsMax: RULES.wins, note: t.ammo ? `${AMMO[t.ammo.kind].name} ×${t.ammo.n}` : ''
     }))
   }),

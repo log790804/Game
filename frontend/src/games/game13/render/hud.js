@@ -1,9 +1,10 @@
 // 畫在世界裡的像素字與術法列。
+import { keyFor } from '@/shared/arcade/solo'
 import { isTouch } from '@/shared/touch/device'
 import { TRAY } from '../layout'
 import { RULES, SKILLS } from '../sim'
 
-const KEYS = [['G', 'G', 'G'], ['/', '/', '/']]
+const skillKey = (id) => keyFor(id, ['G', '/'], 'S')
 
 export function createLabels(stage) {
   const { THREE } = stage
@@ -97,7 +98,7 @@ export function createTray(kit, quad, colour, label, art) {
         if (chosen) icon.flash('#ffffff', Math.max(0, Math.sin(clock * 9)) * 0.25)
         else icon.flash('#ffffff', 0)
         it.name.set(what.name, it.x, TRAY.y - 0.72, { size: 12, dim: Math.max(0.72, bright), color: chosen ? '#ffe27a' : '#fff4e0' })
-        if (usable && !isTouch) it.key.set(KEYS[id][it.k], it.x - 0.36, TRAY.y + 0.44 + lift, { size: 12, color: '#ffe27a' })
+        if (usable && !isTouch && skillKey(id)) it.key.set(skillKey(id), it.x - 0.36, TRAY.y + 0.44 + lift, { size: 12, color: '#ffe27a' })
         else it.key.hide()
       }
     })

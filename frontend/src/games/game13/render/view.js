@@ -1,4 +1,5 @@
 // 月夜櫻庭：把五子棋的狀態畫成像素畫面，並把事件轉成特效、鏡頭與光源。
+import { keyFor } from '@/shared/arcade/solo'
 import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
@@ -19,7 +20,7 @@ const LIGHT = ['#ff9a5a', '#8fe0ff']
 const TINT = ['#ff5a4a', '#4aa8ff']
 const PETAL = [['#ffe4ee', '#ffb8d0', '#f088b0', '#b0588c'], ['#ffd0e0', '#f79abc', '#d86a9c', '#8a4488']]
 const LAMPS = [[-6.9, 4.4], [6.9, 4.4]]
-const HIT_KEY = isTouch ? ['點一下！', '點一下！'] : ['按 F 鍵', '按 . 鍵']
+const hitKey = (i) => (isTouch ? '點一下！' : keyFor(i, ['按 F 鍵', '按 . 鍵'], '按空白鍵'))
 const FALL = 0.12 // 棋子落下的秒數
 const X = (i) => cellX(i % N)
 const Y = (i) => cellY((i / N) | 0)
@@ -455,7 +456,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
           cue.material.uniforms.goal.value = 20
           cue.material.uniforms.sq.value = 1
           cue.position.set(cx, cy, 0)
-          keyHint[1 - v.by].set(HIT_KEY[1 - v.by], cx, cy + 1, { size: 14, color: '#ffe27a' })
+          if (hitKey(1 - v.by)) keyHint[1 - v.by].set(hitKey(1 - v.by), cx, cy + 1, { size: 14, color: '#ffe27a' })
         }
       }
       if (back) {
@@ -485,7 +486,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         cue.material.uniforms.sq.value = 0.72
         cue.position.set(0, by, 0)
         stage.light(0, 0.2, '#ffd45a', 2.4, 0.4)
-        ;[0, 1].forEach((i) => { if (toss.err[i] === null) keyHint[i].set(HIT_KEY[i], men[i].x, HOME.y + 2.7 + Math.round(Math.abs(Math.sin(clock * 5)) * 4) / 40, { size: 20, color: '#ffe27a' }) })
+        ;[0, 1].forEach((i) => { if (toss.err[i] === null && hitKey(i)) keyHint[i].set(hitKey(i), men[i].x, HOME.y + 2.7 + Math.round(Math.abs(Math.sin(clock * 5)) * 4) / 40, { size: 20, color: '#ffe27a' }) })
       }
 
       // 五連：依序點亮，再化成光彈打向輸家

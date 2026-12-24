@@ -1,5 +1,6 @@
 // 像素介面：血條、防禦值、能量格、勝場、選角與拚招條。
 // 畫在疊在舞台上的低解析畫布，放大倍率固定為整數，字才會銳利。
+import { keyFor, withKey } from '@/shared/arcade/solo'
 import { FIGHTERS, FIGHTER_IDS } from '../moves.js'
 import { RULES } from '../sim.js'
 
@@ -130,7 +131,7 @@ export function createHud(canvas, cast) {
     text('爆', i ? ox - 152 : ox + 152, y + 1, 16, f.burst ? '#fffbe0' : '#6a5a8a', 0.5)
     // 提示字墊半透明深色底，不受地面花紋干擾
     if (f.gauge >= RULES.bar) {
-      const label = can ? (i ? '爆氣脫身 /' : '爆氣脫身 H') : full ? (i ? '奧義 下 + /' : '奧義 S + H') : i ? '技能 /' : '技能 H'
+      const label = withKey(can ? '爆氣脫身' : full ? '奧義' : '技能', i, full && !can ? ['S + H', '下 + /'] : ['H', '/'], full && !can ? '下 + D' : 'D')
       const size = can ? 20 : full ? 17 : 16
       const w = glyph(label, size, CREAM, CREAM).width + 6
       c.globalAlpha = 0.72
@@ -189,7 +190,7 @@ export function createHud(canvas, cast) {
       text(`奧義　${D.ultimate}`, tx, y + 76, 16, '#ffd45a', i)
       text(D.tip, tx, y + 95, 16, '#c8b8e8', i)
       const ok = sim.picks[i].ok
-      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : i ? '方向鍵挑選　, 確定' : 'A D 挑選　F 確定', i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
+      if (ok || Math.sin(time * 6) > -0.5) text(ok ? '準備完成' : keyFor(i, ['A D 挑選　F 確定', '方向鍵挑選　, 確定'], '← → 挑選　A 確定') || '挑選中', i ? x + pw : x, y - 12, 16, ok ? '#8ff0a8' : '#fffbe0', i)
     }
   }
 
