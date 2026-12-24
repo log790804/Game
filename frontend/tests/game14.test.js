@@ -363,3 +363,15 @@ test('回合結束時，飛行中的泡泡當場破掉', () => {
   assert.ok(events.some((e) => e.type === 'fizzle'))
   assert.equal(sim.boards[0].shots.length, 0)
 })
+
+test('觸控瞄準：直接指定角度或加上滑動量，都不超過最大角度', () => {
+  const sim = createSim({ seed: 3 })
+  while (sim.phase !== 'fight') sim.step([noInput(), noInput()])
+  sim.step([{ ...noInput(), aim: 0.5 }, noInput()])
+  assert.equal(sim.boards[0].angle, 0.5)
+  sim.step([{ ...noInput(), turn: 0.2 }, noInput()])
+  assert.ok(Math.abs(sim.boards[0].angle - 0.7) < 1e-9)
+  sim.step([{ ...noInput(), aim: 3 }, noInput()])
+  assert.equal(sim.boards[0].angle, RULES.maxAngle)
+  assert.equal(sim.boards[1].angle, 0)
+})

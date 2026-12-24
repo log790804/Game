@@ -61,7 +61,8 @@ const games = {
     title: '接水果大作戰',
     subtitle: '已開放遊玩',
     description: '同場搶接掉落的水果，送回自己的果汁攤才算分。可以衝撞、踩頭、互丟炸彈，把對手的籃子打翻，90 秒比總分。',
-    route: '/game08'
+    route: '/game08',
+    touch: 'solo'
   },
   8: {
     title: '打地鼠對戰',
@@ -74,7 +75,8 @@ const games = {
     title: '俄羅斯方塊對戰',
     subtitle: '已開放遊玩',
     description: '雙人堆方塊互送垃圾行，消行能抵銷並反擊，集滿能量放絕招干擾對手，先贏兩局獲勝。',
-    route: '/game10'
+    route: '/game10',
+    touch: 'solo'
   },
   10: {
     title: '坦克大戰',
@@ -99,7 +101,8 @@ const games = {
     title: '泡泡龍對戰',
     subtitle: '已開放遊玩',
     description: '三消、連鎖掉落，把石頭砸向對手。搶撞中央搗蛋球、噴龍息、潑墨冰凍互相干擾，先贏兩回合獲勝。',
-    route: '/game14'
+    route: '/game14',
+    touch: 'solo'
   },
   14: {
     title: '大魚吃小魚',
@@ -123,7 +126,8 @@ const games = {
     title: '拔槍反應對決',
     subtitle: '已開放遊玩',
     description: '等招牌出現「開槍！」再搶先開火，可用假動作騙對手偷跑、後空翻閃子彈再反擊，子彈相撞時狂按推向對手，先打光對方 6 滴血者勝。',
-    route: '/game18'
+    route: '/game18',
+    touch: 'solo'
   },
   18: {
     title: '平台爭霸',

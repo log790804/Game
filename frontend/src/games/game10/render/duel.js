@@ -3,14 +3,16 @@ import { GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSway } from '@/shared/pixel/swing'
+import { isTouch } from '@/shared/touch/device'
 import { clip } from '../../game19/render/clips'
 import p1 from '../../game19/render/p1.json'
 import p2 from '../../game19/render/p2.json'
 
 const art = (n) => assetUrl(`/assets/G19/pixel/${n}.png`)
 const LIGHT = ['#ffb070', '#8fe9ff']
-const HOME = [-1.0, 1.0]
-export const FLOOR = -2.45
+// 手機單人時盤面在中央，兩人改站在右下角
+const HOME = isTouch ? [2.75, 3.85] : [-1.0, 1.0]
+export const FLOOR = isTouch ? -4.85 : -2.45
 // 動作：[動畫, 秒數, 往前或往後的位移（公尺）, 優先度, 揮出的時間]
 const ACTS = {
   jab: [['jab1', 'jab2'], 0.34, 0.25, 1, 0.06], slash: [['jab3', 'upper'], 0.44, 0.4, 2, 0.09], smash: [['smash', 'smash'], 0.54, 0.55, 3, 0.11],
@@ -35,7 +37,7 @@ export function createDuel(stage, fx) {
   portal.frustumCulled = false
   portal.position.y = 0.2
   scene.add(portal)
-  const floorImg = kit.image(art('platB'), 206, 120, { z: 4, normal: true }).at(0, FLOOR - 0.62)
+  const floorImg = kit.image(art('platB'), 206, 120, { z: 4, normal: true }).at((HOME[0] + HOME[1]) / 2, FLOOR - 0.62)
 
   const sheets = [kit.sheet(art('p1'), p1), kit.sheet(art('p2'), p2)]
   const men = [0, 1].map((id) => ({ id, body: kit.sprite(sheets[id], { z: 6 + id }), act: null, t: 0, flash: 0, x: HOME[id], ko: 0, sway: createSway() }))

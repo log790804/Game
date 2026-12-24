@@ -42,6 +42,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
 
   // 背景沿用平台爭霸的月夜遠景，壓暗後不和泡泡搶顏色
   const sky = kit.image(assetUrl('/assets/G19/pixel/sky.png'), 1000, 620, { z: -50 })
+  sky.u.scale.value.set(1.15, 1.15) // 手機畫面較寬，左右要多留一點
   const hills = kit.image(assetUrl('/assets/G19/pixel/mid.png'), 1200, 620, { z: -40 })
 
   // 半透明色塊：危險線、危險時的紅光
@@ -144,6 +145,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     stage,
     ready: stage.loaded(),
     resize: stage.resize,
+    // 螢幕位置 → 場上座標（觸控瞄準用）
+    at(clientX, clientY) {
+      const b = canvas.getBoundingClientRect()
+      return [stage.cam.x + ((clientX - b.left) / b.width - 0.5) * (stage.vw / stage.ppm), stage.cam.y + (0.5 - (clientY - b.top) / b.height) * (stage.vh / stage.ppm)]
+    },
     reset,
     dispose: () => { atlas.map.dispose(); atlas.normal.dispose(); stage.dispose() },
     event(e, sim) {
