@@ -333,3 +333,13 @@ test('落後越多追得越快，兩人靠近時雙方能量都會漲', () => {
   assert.ok(run(sim, 1).some((e) => e.type === 'duel' && e.on))
   assert.ok(sim.karts.every((k) => k.gauge > 2))
 })
+
+test('單人跑兩圈就分出勝負，雙人維持三圈', () => {
+  assert.equal(createSim({ seed: 1 }).laps, RULES.laps)
+  const sim = createSim({ seed: 1, solo: true })
+  assert.equal(sim.laps, 2)
+  const bots = [createBot(0), createBot(1)]
+  for (let i = 0; i < 120 * 400 && sim.phase !== 'over'; i += 1) { sim.step(bots.map((b) => b(sim))); sim.events.length = 0 }
+  assert.equal(sim.phase, 'over')
+  assert.equal(sim.karts[sim.winner].lap, 2)
+})

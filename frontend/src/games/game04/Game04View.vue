@@ -36,7 +36,7 @@ const game = {
   theme: { pixel: true, page: '#1e1440', chip: '#3d2a6e' },
   portraits: [0, 1].map((i) => assetUrl(`/assets/G04/pixel/face${i}.png`)),
   heading: '甩尾、咬尾巴、先衝線',
-  blurb: `車子會自動加油，先跑完 ${RULES.laps} 圈的玩家獲勝。加速時撞上對手的尾巴，可以咬過來變成自己的，尾巴越長跑越快。`,
+  blurb: `車子會自動加油，先跑完 ${RULES.laps} 圈的玩家獲勝（單人 ${RULES.soloLaps} 圈）。加速時撞上對手的尾巴，可以咬過來變成自己的，尾巴越長跑越快。`,
   goText: '出發！',
   overText: '衝線！',
   gaugeName: '狂衝能量',
@@ -48,7 +48,7 @@ const game = {
     ['brake', '煞車、倒車']
   ],
   solo: {
-    goal: '車會自己跑，專心轉彎，比電腦先跑完 3 圈',
+    goal: `車會自己跑，專心轉彎，比電腦先跑完 ${RULES.soloLaps} 圈`,
     strip: { top: '19cqh', bottom: 'auto' }, // 開場按鍵列避開畫面上的資訊
     keys: { left: 'left', right: 'right', brake: 'down', dash: 'up d', item: 'a', drift: 'space s' },
     controls: [
@@ -81,7 +81,7 @@ const game = {
     '在身後放香蕉皮也能擋掉甲蟲。被花粉糊住時，加速可以更快甩乾淨。'
   ],
   touch: {
-    blurb: `自動加油，先跑完 ${RULES.laps} 圈就贏。加速撞上對手的尾巴可以咬過來，尾巴越長跑越快。`,
+    blurb: `自動加油，先跑完 ${RULES.soloLaps} 圈就贏。加速撞上對手的尾巴可以咬過來，尾巴越長跑越快。`,
     stick: 'x',
     help: [['左邊滑動', '轉向，推越多轉越大'], ['甩尾', '轉彎時按住，放開就加速'], ['道具', '撿到箱子後，按圖示使用'], ['狂衝', '能量滿時出現'], ['煞車', '減速，按住會倒車']],
     buttons: [
@@ -107,7 +107,7 @@ const game = {
   },
   result: (sim) => {
     const [a, b] = sim.karts
-    const done = (k) => (sim.winner === k.id ? 100 : Math.min(99, Math.max(0, Math.floor((k.total / (RULES.laps * sim.track.len)) * 100))))
+    const done = (k) => (sim.winner === k.id ? 100 : Math.min(99, Math.max(0, Math.floor((k.total / (sim.laps * sim.track.len)) * 100))))
     const row = (label, f) => ({ label, a: f(a), b: f(b) })
     return {
       scores: [done(a), done(b)],

@@ -5,7 +5,7 @@ import { think } from './bot.js'
 
 export { DT }
 export const RULES = {
-  laps: 3, top: 29, reverse: -7, maxSeg: 8, startSeg: 3, segBonus: 0.009, segGap: 0.95,
+  laps: 3, soloLaps: 2, top: 29, reverse: -7, maxSeg: 8, startSeg: 3, segBonus: 0.009, segGap: 0.95,
   tiers: [0.7, 1.5, 2.5], tierBoost: [0.65, 1.15, 1.9], dash: 2.4, star: 5, shield: 7, spin: 1.05, gravity: 24, hopAir: 1.15, bomb: 0.8, silkFly: 0.28,
   // recover：打滑剩下這段時間內按甩尾可以回正；sprint：離終點這麼近就進入衝刺
   recover: 0.4, sprint: 300,
@@ -38,6 +38,7 @@ export function createSim({ seed = 1, course = seed % COURSES.length, cpus = 2, 
   const track = buildTrack(course)
   const sim = createCore({ seed, ready: 2.4 }, {
     solo, // 只有一位真人，畫面不分割
+    laps: solo ? RULES.soloLaps : RULES.laps,
     track, course, elapsed: 0, lead: -1, finalLap: false, duel: false, sprint: false,
     karts: Array.from({ length: 2 + cpus }, (_, i) => makeKart(i, track)),
     boxes: track.boxes.map((b) => ({ ...b, off: 0 })),
@@ -680,7 +681,7 @@ function standings(sim) {
   const apart = Math.abs(gap)
   if (sim.elapsed > 6 && (sim.duel ? apart > 40 : apart < 20)) { sim.duel = !sim.duel; sim.emit('duel', { on: sim.duel }) }
   if (sim.duel) { gain(sim, a, 3 * DT); gain(sim, b, 3 * DT) }
-  if (!sim.sprint && RULES.laps * sim.track.len - Math.max(a.total, b.total) < RULES.sprint) { sim.sprint = true; sim.emit('sprint', { gap: apart }) }
+  if (!sim.sprint && sim.laps * sim.track.len - Math.max(a.total, b.total) < RULES.sprint) { sim.sprint = true; sim.emit('sprint', { gap: apart }) }
   for (const k of sim.karts) {
     const lap = Math.floor(k.total / sim.track.len)
     if (lap <= k.lap) continue
@@ -689,8 +690,8 @@ function standings(sim) {
     const time = sim.elapsed - k.lapStart
     k.lapStart = sim.elapsed
     if (!k.best || time < k.best) k.best = time
-    if (lap >= RULES.laps) { sim.finish(k.id); return }
+    if (lap >= sim.laps) { sim.finish(k.id); return }
     sim.emit('lap', at(k, { lap: lap + 1, time }))
-    if (lap === RULES.laps - 1 && !sim.finalLap) { sim.finalLap = true; sim.emit('final') }
+    if (lap === sim.laps - 1 && !sim.finalLap) { sim.finalLap = true; sim.emit('final') }
   }
 }

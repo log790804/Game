@@ -114,13 +114,13 @@ export function createHud(panes = 2) {
     const tx = solo ? cx : i ? bx - 10 : bx + S + 10
     const side = solo ? 0.5 : i ? 1 : 0
     const row = solo ? H - 32 : 0
-    text(`${Math.min(RULES.laps, k.lap + 1)}/${RULES.laps} 圈`, solo ? cx - 92 : tx, row || H - 40, '#fff4e0', 18, side)
+    text(`${Math.min(sim.laps, k.lap + 1)}/${sim.laps} 圈`, solo ? cx - 92 : tx, row || H - 40, '#fff4e0', 18, side)
     const speed = Math.round(Math.abs(k.v) * 4)
     text(`${speed} km/h`, tx, row || H - 19, rush ? '#ffc83a' : '#c8b8e8', solo ? 15 : 13, side)
     const blink = Math.floor(time * 8) % 2
     // 與對手的距離；最後一段改成倒數終點
     const gap = k.total - sim.karts[1 - i].total
-    const togo = RULES.laps * sim.track.len - k.total
+    const togo = sim.laps * sim.track.len - k.total
     if (sim.finalLap && togo < RULES.sprint) text(`終點 ${Math.max(0, Math.ceil(togo))} 公尺`, solo ? cx + 100 : tx, row || H - 62, blink ? '#ffffff' : '#ffc83a', solo ? 15 : 17, side)
     else if (Math.abs(gap) > 2 && k.spin <= 0) text(`${gap > 0 ? '領先' : '落後'} ${Math.round(Math.abs(gap))} 公尺`, solo ? cx + 100 : tx, row || H - 60, gap > 0 ? '#5affa8' : '#ff9a7a', solo ? 15 : 13, side)
     // 連甩還剩多少時間可以接
