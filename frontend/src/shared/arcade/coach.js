@@ -79,9 +79,11 @@ const TIPS = {
     return !mine.length && me.money >= 80 ? ['deploy', '空白鍵', ['場上沒有兵了，快派兵', '場上沒有兵了，點卡片派兵']] : null
   },
   game25: ({ players: [me], units }) => {
-    if (me.board.every(Boolean)) return ['full', 'S', '合成盤滿了，先召喚一隻出去', true]
-    if (units.some((u) => u.id === 1 && u.x < -5) && !units.some((u) => u.id === 0)) return ['defend', 'S', '敵人快到塔了，趕快召喚', true]
-    return me.stats.merges < 2 && me.board.some((b, i) => b && me.board.some((c, j) => c && j > i && c.kind === b.kind && c.stage === b.stage)) ? ['merge', '空白鍵', '有兩隻一樣的，按下去合成'] : null
+    const foe = units.some((u) => u.id === 1 && u.x < -4.5)
+    if (me.board.every(Boolean) && me.stats.full > 2) return ['full', 'S', ['合成盤滿了，先召喚一隻出去', '合成盤滿了，拖一隻到戰場上'], true]
+    if (foe && !units.some((u) => u.id === 0)) return ['defend', 'S', ['敵人快到塔了，趕快召喚', '敵人快到塔了，拖怪獸到戰場擋住'], true]
+    if (!me.stats.merges) return me.board.some((b, i) => b && me.board.some((c, j) => c && j > i && c.kind === b.kind && c.stage === b.stage)) ? ['merge', '空白鍵', ['合成跳動的那兩隻，就會進化', '把跳動的兩隻拖在一起，就會進化']] : null
+    return !me.stats.summons && me.stats.best > 1 ? ['call', 'S', ['進化了！派牠上戰場', '進化了！把牠拖到上面的戰場']] : null
   }
 }
 

@@ -31,15 +31,19 @@ function draw() {
   const { mode, by, solo, song } = sim
   const who = (i) => (solo ? ['你', '電腦'][i] : NAME[i])
   const press = isTouch ? '點「搶答」' : solo ? '按空白鍵或任一方向鍵' : '紅方按 F、藍方按「.」，方向鍵也可以'
-  // 自動播放被瀏覽器擋住時，才讓玩家點得到影片
-  stuck.value = mode === 'load' && sim.modeT > 5 && !sim.media.playing
+  // 載入時讓玩家點得到影片：略過廣告，或在自動播放被擋住時自己按播放
+  const { ad } = sim.media
+  const blocked = mode === 'load' && !ad && sim.modeT > 5 && !sim.media.playing
+  stuck.value = mode === 'load'
+  // 點過影片後鍵盤會留在影片裡，開始聽歌時把鍵盤還給遊戲
+  if (mode !== 'load' && box.value?.contains(document.activeElement)) { document.activeElement.blur(); window.focus() }
   top.value = `第 ${sim.n} 首 / 共 ${sim.rounds} 首${sim.n >= sim.rounds ? '，傷害加倍' : ''}　${song.title || props.titles[song.id] || '自選歌曲'}${song.by ? `　${song.by}` : ''}`
   tone.value = by >= 0 && mode !== 'told' ? `p${by + 1}` : mode === 'buzz' ? 'hot' : ''
   const judge = solo ? '你' : by >= 0 ? NAME[1 - by] : ''
   const keys = isTouch ? '' : solo || by === 1 ? (solo ? '← 唱錯　→ 唱對' : 'A 唱錯　D 唱對') : '← 唱錯　→ 唱對'
   const T = {
-    load: [stuck.value ? '點一下影片開始播放' : '影片載入中', stuck.value ? '瀏覽器擋住了自動播放' : '如果有廣告，等它播完就會開始'],
-    listen: [sim.again ? '再聽一段' : '仔細聽', '音樂一停就搶答'],
+    load: ad ? ['先播一段 YouTube 廣告', '可以點影片上的「略過」'] : blocked ? ['點一下影片開始播放', '瀏覽器擋住了自動播放'] : ['影片載入中', '如果有廣告，等它播完就會開始'],
+    listen: [sim.again ? (song.stop ? '再聽一次' : '再聽一段') : '仔細聽', '音樂一停就搶答'],
     buzz: ['下一句是什麼？搶！', press],
     sing: [`${who(by)}搶到了，開口唱！`, sim.auto() ? '電腦正在唱' : isTouch ? '唱完點「唱完了」' : '唱完再按一次搶答鍵'],
     check: sim.auto() ? ['放原唱對答案', '電腦等結果'] : [`${judge}來判定，唱對了嗎？`, keys || '點「唱對」或「唱錯」'],

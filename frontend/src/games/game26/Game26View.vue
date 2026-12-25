@@ -1,5 +1,5 @@
 <template>
-  <ArcadeGame ref="shell" class="game26" :game="game">
+  <ArcadeGame ref="shell" class="game26" :class="{ pop: settings.pack === 'pop', touch: isTouch }" :game="game">
     <template #options><PackOptions :settings="settings" /></template>
     <template #pc-options><PackOptions :settings="settings" /></template>
   </ArcadeGame>
@@ -9,6 +9,7 @@
 <script setup>
 import { onMounted, reactive, ref, shallowRef } from 'vue'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
+import { isTouch } from '@/shared/touch/device'
 import { withKey } from '@/shared/arcade/solo'
 import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
@@ -75,7 +76,7 @@ const game = {
   },
   tips: [
     `流行歌搶答：唱對讓對手扣 ${BUZZ.right} 到 ${BUZZ.right + BUZZ.quick} 滴血，越快搶到越痛；唱錯自己扣 ${BUZZ.wrong} 滴。`,
-    '流行歌停在間奏、沒人搶時，會自動再放一段。',
+    '流行歌沒人搶時會再放一次，第二次還是沒人搶就換下一首。',
     `老歌曲庫有 ${SONGS.length} 首：兒歌、老歌、唸謠、唐詩和英文歌，開始前可以選只玩哪一種。`,
     `老歌：先唱完的人出手，基本 ${RULES.base} 滴血；對手每少接一個字再加 ${RULES.perChar} 滴，一個字都沒選錯再加 ${RULES.clean} 滴。`,
     `老歌：對手先唱完也別放棄：你還有 ${RULES.grace} 秒，多接一個字就少受一點傷。`,
@@ -178,4 +179,6 @@ const game = {
 .game26 :deep(.lanes :is(.b1, .b2, .b3, .b4)) { font-size: 19px; line-height: 1.1; }
 /* 大字幕往下移，不蓋住點唱機上的歌詞 */
 .game26 :deep(.callout.small) { padding: 26cqh 0 0; }
+/* 流行歌的提示寫在影片下面，開場說明不重複寫，也不能蓋住 YouTube 影片 */
+.pop :deep(:is(.duo-basics, .basics) > p), .pop.touch :deep(.basics) { display: none; }
 </style>

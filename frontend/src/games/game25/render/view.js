@@ -5,8 +5,10 @@ import { createPixelFx } from '@/shared/pixel/fx'
 import { keyFor } from '@/shared/arcade/solo'
 import { assetUrl } from '@/utils/assetUrl'
 import { BEASTS, KINDS, nameOf, ROLE, SIZE, skillOf, STAGES } from '../beasts'
-import { CELLS, dirOf, FIELD, RULES, same, twinOf } from '../sim'
-import { ALTAR, cellPos, GROUND, VIEW } from '../layout'
+import { CELLS, dirOf, FIELD, nextPair, RULES, twinOf } from '../sim'
+import { isTouch } from '@/shared/touch/device'
+import { ALTAR, cellPos, EVO, GROUND, KEYS, place, restore, seats, VIEW } from '../layout'
+import { bindPointer, pointer } from '../pointer'
 import { createSkills, RAMP } from './skills'
 import { createText } from './text'
 import lion from './lion.json'
@@ -25,8 +27,13 @@ const G = GROUND / 40
 const ACTORS = RULES.cap * 2 + 8
 const back = (t) => { const u = Math.min(1, Math.max(0, t)) - 1; return 1 + u * u * (2.7 * u + 1.7) }
 
+// 手機只有單人，電腦的合成盤不畫出來，位置留給按鍵
+const SEATS = isTouch ? [0] : [0, 1]
+const F = isTouch ? 2 : 0 // 手機的字放大一點
+
 export function createView(THREE, canvas, { calm, sim: first }) {
-  const stage = createPixelStage(THREE, canvas, { calm })
+  restore()
+  const stage = createPixelStage(THREE, canvas, { calm, maxView: 700, buffer: [1024, 720] })
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage, { z: 40 })
   const skills = createSkills(stage, fx)
@@ -59,9 +66,9 @@ export function createView(THREE, canvas, { calm, sim: first }) {
   woods.u.mul.value.set(1.25, 1.15, 1.2)
   kit.image(art('ground'), 1000, 64, { z: 2, normal: true }).at(0, G - 0.35)
   const dim = quad(1040, 300, 3, { a: 0 }, 'if (a <= 0. || a < bayer(gl_FragCoord.xy)*.35) discard; gl_FragColor = vec4(.05,.02,.14, a);').at(0, GROUND + 140)
-  quad(1040, 190, 3, {}, 'float e = s.y*.5 - p.y; float b = mod(floor((p.y + mod(floor(p.x/64.), 2.)*8.)/16.), 2.); gl_FragColor = vec4(e < 3. ? vec3(.07,.04,.14) : mix(vec3(.13,.09,.25), vec3(.15,.11,.29), b), 1.);').at(0, -164).show(true)
+  quad(1040, 330, 3, {}, 'float e = s.y*.5 - p.y; float b = mod(floor((p.y + mod(floor(p.x/64.), 2.)*8.)/16.), 2.); gl_FragColor = vec4(e < 3. ? vec3(.07,.04,.14) : mix(vec3(.13,.09,.25), vec3(.15,.11,.29), b), 1.);').at(0, -234).show(true)
   const towers = [0, 1].map((id) => ({ x: -dirOf(id) * FIELD.tower, img: [0, 1, 2].map((k) => kit.image(art(`tower${id + 1}${k}`), 150, 176, { z: 5, normal: true }).show(false)), jolt: 0, fall: 0 }))
-  const altars = [0, 1].map((id) => kit.image(art('altar'), ALTAR.w, ALTAR.h, { z: 20, normal: true }).at(px((id ? 1 : -1) * ALTAR.x), px(ALTAR.y)))
+  const altars = [0, 1].map((id) => kit.image(art('altar'), ALTAR.w, ALTAR.h, { z: 20, normal: true }).show(SEATS.includes(id)))
   altars.forEach((a, id) => a.edge(TEAM[id], 0.8))
 
   // ---- 戰場上的怪獸 ----
@@ -114,22 +121,21 @@ export function createView(THREE, canvas, { calm, sim: first }) {
 
   // ---- 合成盤 ----
   const cells = [0, 1].map((id) => Array.from({ length: CELLS }, (_, i) => {
-    const [x, y] = cellPos(id, i)
     return {
-      x, y, n: 0, pop: 9,
+      x: 0, y: 0, n: 0, pop: 9,
       base: quad(47, 45, 21, { pair: 0, t: 0, here: 0 }, `
         vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (e < 0. || (a.x < 2. && a.y < 2.)) discard;
         float g = (p.y + s.y*.5)/s.y; vec3 k = c*(g < .3 ? .62 : g < .65 ? .5 : .4); if (e < 2.) k = c*.95;
         if (here > .5) k = mix(k, vec3(1.), .22);
         if (pair > .5) { float w = pair > 1.5 ? 3.5 : 2.; float on = pair > 1.5 ? 1. : step(.5, fract((p.x + p.y)/12. + t*1.4)); if (e < w && on > .5) k = pair > 1.5 ? mix(vec3(1.), vec3(1.,.85,.3), step(0., sin(t*16.))) : vec3(1.,.95,.6); }
-        gl_FragColor = vec4(k, 1.);`).at(x, y),
+        gl_FragColor = vec4(k, 1.);`),
       icon: kit.sprite(icons, { z: 23, lit: false }).show(false),
-      pips: quad(36, 8, 24, { rank: 1 }, 'float n = floor((p.x + rank*4.5)/9.); if (n < 0. || n >= rank) discard; float q = abs(mod(p.x + rank*4.5, 9.) - 4.5), r = q + abs(p.y); if (r > 4.5) discard; gl_FragColor = vec4(r > 3.2 ? vec3(.07,.04,.14) : p.y > 0. ? vec3(1.,.97,.75) : vec3(1.,.8,.3), 1.);').at(x, y - 17)
+      pips: quad(36, 8, 24, { rank: 1 }, 'float n = floor((p.x + rank*4.5)/9.); if (n < 0. || n >= rank) discard; float q = abs(mod(p.x + rank*4.5, 9.) - 4.5), r = q + abs(p.y); if (r > 4.5) discard; gl_FragColor = vec4(r > 3.2 ? vec3(.07,.04,.14) : p.y > 0. ? vec3(1.,.97,.75) : vec3(1.,.8,.3), 1.);')
     }
   }))
   const cursors = [0, 1].map((id) => quad(66, 64, 27, { off: 0 }, `
     vec2 b = s*.5 - 5. + off; vec2 a = abs(p); float e = max(a.x - b.x, a.y - b.y); if (e > 2.5 || e < -2.5 || a.x < b.x - 18. && a.y < b.y - 18.) discard; if (!(a.x > b.x - 18. && a.y > b.y - 18.)) discard;
-    gl_FragColor = vec4(abs(e) > 1.4 ? vec3(.07,.04,.14) : c, 1.);`).color(TEAM[id]).show(true))
+    gl_FragColor = vec4(abs(e) > 1.4 ? vec3(.07,.04,.14) : c, 1.);`).color(TEAM[id]).show(SEATS.includes(id)))
   // 合成時飛過來的那一隻、召喚時飛上戰場的那一隻
   const ghosts = Array.from({ length: 10 }, () => ({ s: kit.sprite(icons, { z: 38, lit: false }).show(false), t: 1, life: 1 }))
   function ghost(kind, rank, x0, y0, x1, y1, life, lift = 0, end = 1) {
@@ -141,18 +147,25 @@ export function createView(THREE, canvas, { calm, sim: first }) {
   }
 
   // ---- 中間的說明 ----
-  const info = [0, 1].map((id) => ({
-    x: (id ? 1 : -1) * 56,
-    card: quad(108, 172, 19, {}, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (a.x < 2. && a.y < 2.) discard; gl_FragColor = vec4(e < 1.5 ? c : e < 3. ? vec3(.07,.04,.14) : vec3(.10,.065,.20), 1.);').color(TEAM[id]).at((id ? 1 : -1) * 56, -139).show(true),
+  const info = SEATS.map((id) => ({
+    card: quad(108, 172, 19, {}, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (a.x < 2. && a.y < 2.) discard; gl_FragColor = vec4(e < 1.5 ? c : e < 3. ? vec3(.07,.04,.14) : vec3(.10,.065,.20), 1.);').color(TEAM[id]).show(true),
     text: Array.from({ length: 5 }, () => label(28)),
-    keys: [0, 1].map(() => ({ box: quad(100, 21, 27, { on: 0 }, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (a.x < 1.5 && a.y < 1.5) discard; gl_FragColor = vec4(e < 1. ? vec3(.07,.04,.14) : on > .5 ? (p.y < -s.y*.5 + 4. ? c*.62 : c) : vec3(.20,.15,.32), 1.);'), t: label(28) })),
-    drop: quad(48, 8, 27, { k: 0 }, 'float u = p.x/s.x + .5; gl_FragColor = vec4(u < k ? vec3(1.,.85,.35) : vec3(.2,.14,.32), 1.);').at((id ? 1 : -1) * 56 + 24, -206).show(true)
+    keys: isTouch ? [] : [0, 1].map(() => ({ box: quad(100, 21, 27, { on: 0, call: 0 }, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (a.x < 1.5 && a.y < 1.5) discard; vec3 k = on > .5 ? (p.y < -s.y*.5 + 4. ? c*.62 : mix(c, vec3(1.), call*.45)) : vec3(.20,.15,.32); gl_FragColor = vec4(e < 1. ? mix(vec3(.07,.04,.14), vec3(1.), call) : k, 1.);'), t: label(28) })),
+    drop: quad(48, 8, 27, { k: 0 }, 'float u = p.x/s.x + .5; gl_FragColor = vec4(u < k ? vec3(1.,.85,.35) : vec3(.2,.14,.32), 1.);')
   }))
+  // 手機空間夠的話，說明卡上畫出四階的樣子，現在是哪一階會框起來
+  const evo = isTouch ? Array.from({ length: STAGES }, () => ({
+    base: quad(50, 58, 26, { here: 0 }, 'vec2 a = s*.5 - abs(p); float e = min(a.x, a.y); if (a.x < 2. && a.y < 2.) discard; gl_FragColor = vec4(here > .5 ? (e < 2. ? vec3(1.) : c*.6) : c*.22, 1.);'),
+    icon: kit.sprite(icons, { z: 27, lit: false }).show(false)
+  })) : []
+  // 拖曳時提示放開會怎樣
+  const guide = { zone: quad(1040, 190, 4, { t: 0 }, 'float e = s.y*.5 - abs(p.y); float d = step(.5, fract((p.x + p.y)/24. + t*1.5)); if (e > 3. || d < .5) discard; gl_FragColor = vec4(c, .8);').color(TEAM[0]).at(0, GROUND + 92), l: label(46) }
   // 三、四階的招式名稱橫幅
   const banner = { t: 9, life: 1, a: label(46), b: label(46), bg: quad(1040, 40, 45, { k: 0 }, 'float e = s.y*.5 - abs(p.y); float w = s.x*.5*k; if (abs(p.x) > w) discard; float f = smoothstep(.34, .5, abs(p.x)/s.x); if (f > bayer(gl_FragCoord.xy)) discard; gl_FragColor = e < 2. ? vec4(c, 1.) : vec4(.06,.03,.15, .86);') }
   const tag = [0, 1].map(() => ({ t: 9, l: label(46), text: '', x: 0 }))
 
   let clock = 0
+  let high = VIEW // 畫面比較方（平板）時拉高一點，兩座塔才都看得到
   let dark = 0
   const px2 = (id, i) => cellPos(id, i)
 
@@ -163,10 +176,12 @@ export function createView(THREE, canvas, { calm, sim: first }) {
     cells.flat().forEach((c) => { c.n = 0 })
     banner.t = 9
     dark = 0
-    s.players.forEach((p, id) => p.board.forEach((b, i) => { if (b) { cells[id][i].n = b.n; cells[id][i].pop = -(i % 5) * 0.06 } }))
+    s.players.forEach((p, id) => SEATS.includes(id) && p.board.forEach((b, i) => { if (b) { cells[id][i].n = b.n; cells[id][i].pop = -(i % 5) * 0.06 } }))
   }
 
+  const BOARD = ['drop', 'merge', 'deny']
   function event(e, s) {
+    if (BOARD.includes(e.type) && !SEATS.includes(e.id)) return
     switch (e.type) {
       case 'drop': { const [x, y] = px2(e.id, e.i); fx.puff(px(x), px(y - 14), 0.22, 'dust', { life: 0.3 }); fx.ring(px(x), px(y), 0.6, RAMP[e.kind], { life: 0.25, thick: 2 }); if (e.stage > 1) skills.boom(px(x), px(y), 1, 'gold'); break }
       case 'merge': {
@@ -183,12 +198,11 @@ export function createView(THREE, canvas, { calm, sim: first }) {
         fx.text(e.chain > 2 ? `${e.chain} 連合成` : `${STEP[k - 1]}！`, px(x), px(y + 26), { size: 13 + (k > 2 ? 4 : 0), top: '#ffffff', bottom: RANK[k - 1], life: 0.7, vy: 1.6, g: 2 })
         break
       }
-      case 'jump': { const [x, y] = px2(e.id, e.i); fx.ring(px(x), px(y), 0.8, 'white', { life: 0.25, thick: 2 }); break }
       case 'summon': {
         const [x, y] = px2(e.id, e.i)
         const gx = -dirOf(e.id) * FIELD.gate
-        ghost(e.kind, e.stage, x, y, gx * 40, GROUND + 20, 0.32, 46, 1.3)
-        fx.sparks(px(x), px(y), 10, RAMP[e.kind], { angle: Math.PI / 2, spread: 0.7, speed: 8 })
+        if (SEATS.includes(e.id)) ghost(e.kind, e.stage, x, y, gx * 40, GROUND + 20, 0.32, 46, 1.3)
+        if (SEATS.includes(e.id)) fx.sparks(px(x), px(y), 10, RAMP[e.kind], { angle: Math.PI / 2, spread: 0.7, speed: 8 })
         skills.pillar(gx, 26 + e.stage * 14, RAMP[e.kind], 0.45 + e.stage * 0.1)
         skills.circle(gx, 0.6 + e.stage * 0.28, RAMP[e.kind], 0.9)
         if (e.stage === STAGES) {
@@ -342,29 +356,37 @@ export function createView(THREE, canvas, { calm, sim: first }) {
   }
 
   function drawBoards(s, dt) {
-    s.players.forEach((p, id) => {
+    const drag = pointer.drag?.moved && s.players[0].board[pointer.drag.i] ? pointer.drag : null
+    pointer.at = s.players[0].at
+    pointer.board = s.players[0].board
+    for (const id of SEATS) {
+      const p = s.players[id]
       const here = p.board[p.at]
-      const twin = twinOf(p, p.at)
+      const pair = nextPair(p) // 按下合成鍵會合的那兩隻，框線最亮
+      altars[id].at(px(seats[id].x), px(ALTAR.y))
       cells[id].forEach((c, i) => {
         const b = p.board[i]
+        ;[c.x, c.y] = cellPos(id, i)
         if ((b?.n ?? 0) !== c.n) { c.n = b?.n ?? 0; c.pop = b?.stage > 1 ? -0.1 : 0 }
         c.pop += dt
-        c.base.show(!!b)
+        c.base.at(c.x, c.y).show(!!b)
+        c.pips.at(c.x, c.y - 17).show(!!b)
         c.icon.show(!!b && c.pop > 0)
-        c.pips.show(!!b)
         if (!b) return
+        const hold = !id && drag?.i === i
+        const mate = !id && drag ? i !== drag.i && b.stage < STAGES && b.kind === p.board[drag.i].kind && b.stage === p.board[drag.i].stage : pair && (i === pair.i || i === pair.k)
         c.base.color(RANK[b.stage - 1])
         c.pips.u.rank.value = b.stage
         c.base.u.t.value = clock
         c.base.u.here.value = i === p.at ? 1 : 0
-        const mate = twin >= 0 && i !== p.at && same(b, here)
-        const can = b.stage < STAGES && twinOf(p, i) >= 0
-        c.base.u.pair.value = mate || (i === p.at && twin >= 0) ? 2 : can ? 1 : 0
+        c.base.u.pair.value = mate ? 2 : !(drag && !id) && twinOf(p, i) >= 0 ? 1 : 0
         dress(c.icon, icons, `${b.kind}${b.stage}`, 0)
         c.icon.u.flip.value = id ? -1 : 1
-        const k = c.pop < 0.22 ? back(c.pop / 0.22) : 1
-        const hop = mate || (i === p.at && twin >= 0) ? Math.abs(Math.sin(clock * 7)) * 3 : 0
-        c.icon.at(px(c.x), px(c.y + 3 + hop + (b.stage === 1 && c.pop < 0.16 ? (0.16 - c.pop) * 160 : 0)))
+        c.icon.mesh.renderOrder = hold ? 39 : 23
+        const k = (c.pop < 0.22 ? back(c.pop / 0.22) : 1) * (hold ? 1.2 : 1)
+        const hop = mate && !hold ? Math.abs(Math.sin(clock * 7)) * 3 : 0
+        if (hold) c.icon.at(px(drag.x), px(drag.y + (isTouch ? 24 : 4)))
+        else c.icon.at(px(c.x), px(c.y + 3 + hop + (b.stage === 1 && c.pop < 0.16 ? (0.16 - c.pop) * 160 : 0)))
         c.icon.u.scale.value.set(k, k)
         c.icon.flash('#ffffff', c.pop < 0.18 && b.stage > 1 ? 0.9 : 0)
       })
@@ -374,32 +396,13 @@ export function createView(THREE, canvas, { calm, sim: first }) {
       q.at(x + (q.bad ? Math.sin(clock * 60) * 4 : 0), y)
       q.u.off.value = 1.5 + Math.sin(clock * 6) * 1.5
       q.color(q.bad ? '#ffc83a' : TEAM[id])
-
-      const o = info[id]
-      const L = o.text
-      if (here) {
-        const b = BEASTS[here.kind]
-        L[0].set(nameOf(here.kind, here.stage), o.x, -68, { size: 18, color: here.stage > 1 ? RANK[here.stage - 1] : '#fff4e0' })
-        L[1].set(`${ROLE[b.role]}型 ${STEP[here.stage - 1]}`, o.x, -88, { size: 14, ink: null, color: b.role === 'atk' ? '#ff9a7a' : '#8ae8c0' })
-        L[2].set(b.job, o.x, -106, { size: 14, ink: null, color: '#d8ccf4' })
-        L[3].set(`招式 ${skillOf(here.kind, here.stage)}`, o.x, -124, { size: 14, ink: null, color: '#ffe27a' })
-      } else {
-        L[0].set('空格', o.x, -88, { size: 16, color: '#8a80b8' })
-        for (let k = 1; k < 4; k += 1) L[k].hide()
-      }
-      const any = twin >= 0 || p.board.some((_, i) => twinOf(p, i) >= 0)
-      const crowd = s.units.reduce((n, u) => n + (u.id === id), 0) >= RULES.cap
-      ;[['合成', keyFor(id, ['F', '.'], '空白鍵'), any, '#ffc83a'], [crowd ? '戰場滿了' : '召喚', crowd ? '' : keyFor(id, ['G', '/'], 'S'), !!here && !crowd, TEAM[id]]].forEach(([name, key, on, c], k) => {
-        const b = o.keys[k]
-        b.box.color(c).at(o.x, -152 - k * 25).show(true)
-        b.box.u.on.value = on ? 1 : 0
-        b.t.set(`${name} ${key}`.trim(), o.x, -151 - k * 25, { size: 15, color: on ? (k ? '#ffffff' : '#2a1030') : '#8a80b8', ink: on && k ? '#120a24' : null })
-      })
-      const full = p.board.every(Boolean)
-      o.drop.u.k.value = full ? 1 : 1 - p.dropT / (s.hot ? RULES.dropLate : RULES.drop)
-      o.drop.show(!full)
-      L[4].set(full ? '合成盤滿了！' : '下一個', full ? o.x : o.x - 28, -206, { size: 14, ink: null, color: full ? '#ff8a7a' : '#b8a8e0' })
-    })
+      drawCard(s, p, id, here, pair)
+    }
+    const inField = drag && drag.y > GROUND - 12
+    guide.zone.show(!!drag)
+    guide.zone.u.t.value = clock
+    if (drag) guide.l.set(inField ? '放開就召喚' : '拖到戰場上召喚', 0, GROUND + 150, { size: 20, color: inField ? '#ffe27a' : '#ffffff' })
+    else guide.l.hide()
     for (const g of ghosts) {
       if (g.t >= g.life) continue
       g.t += dt
@@ -413,6 +416,50 @@ export function createView(THREE, canvas, { calm, sim: first }) {
       if (g.lift) fx.dot({ x, y, life: 0.3, size: 4, ramp: RAMP[g.kind], glow: 0.7 })
       if (u >= 1) g.s.show(false)
     }
+  }
+
+  function drawCard(s, p, id, here, pair) {
+    const o = info[id]
+    const L = o.text
+    const { card: cx, w } = seats[id]
+    const wide = w >= EVO
+    o.card.size(w, 172).at(cx, ALTAR.y)
+    if (here) {
+      const b = BEASTS[here.kind]
+      const tint = b.role === 'atk' ? '#ff9a7a' : '#8ae8c0'
+      L[0].set(nameOf(here.kind, here.stage), cx, -68, { size: 18 + F, color: here.stage > 1 ? RANK[here.stage - 1] : '#fff4e0' })
+      L[1].set(`${ROLE[b.role]}型 ${wide ? b.job : STEP[here.stage - 1]}`, cx, -89, { size: 14 + F, ink: null, color: tint })
+      L[2].set(wide ? '' : b.job, cx, -107, { size: 14 + F, ink: null, color: '#d8ccf4' })
+      L[3].set(`招式 ${skillOf(here.kind, here.stage)}`, cx, wide ? -109 : -126, { size: 14 + F, ink: null, color: '#ffe27a' })
+    } else for (let k = 0; k < 4; k += 1) L[k].hide()
+    evo.forEach((q, k) => {
+      const on = wide && !!here
+      const x = cx + (k - 1.5) * 55
+      q.base.color(RANK[k]).at(x, -153).show(on)
+      q.icon.show(on)
+      if (!on) return
+      q.base.u.here.value = here.stage === k + 1 ? 1 : 0
+      dress(q.icon, icons, `${here.kind}${k + 1}`, 0)
+      q.icon.at(px(x), px(-153))
+      q.icon.flash('#1a1030', here.stage === k + 1 ? 0 : 0.35)
+    })
+    const crowd = s.units.reduce((n, u) => n + (u.id === id), 0) >= RULES.cap
+    const full = p.board.every(Boolean)
+    // 現在最該按哪一顆：能合就先合；盤子滿了、敵人逼近或已經是四階就召喚
+    const near = s.units.some((u) => u.id !== id && Math.abs(u.x - towers[id].x) < 5)
+    const call = s.phase !== 'fight' || !here ? -1 : near || here.stage === STAGES || !pair ? (here.stage > 1 || near || full ? 1 : -1) : 0
+    ;[['合成', keyFor(id, ['F', '.'], '空白鍵'), !!pair, '#ffc83a'], [crowd ? '戰場滿了' : '召喚', crowd ? '' : keyFor(id, ['G', '/'], 'S'), !!here && !crowd, TEAM[id]]].forEach(([name, key, on, c], k) => {
+      const b = o.keys[k]
+      if (!b) return
+      b.box.color(c).at(cx, KEYS[k]).show(true)
+      b.box.u.on.value = on ? 1 : 0
+      b.box.u.call.value = on && call === k ? 0.5 + 0.5 * Math.sin(clock * 8) : 0
+      b.t.set(`${name} ${key}`.trim(), cx, KEYS[k] + 1, { size: 15, color: on ? (k ? '#ffffff' : '#2a1030') : '#8a80b8', ink: on && k ? '#120a24' : null })
+    })
+    const y = wide ? -211 : isTouch ? -190 : -206
+    o.drop.u.k.value = 1 - p.dropT / (s.hot ? RULES.dropLate : RULES.drop)
+    o.drop.at(cx + 24, y).show(!full)
+    L[4].set(full ? '合成盤滿了！' : '下一個', full ? cx : cx - 28, y, { size: 14 + F / 2, ink: null, color: full ? '#ff8a7a' : '#b8a8e0' })
   }
 
   function drawTowers(s, dt) {
@@ -452,6 +499,7 @@ export function createView(THREE, canvas, { calm, sim: first }) {
     }
   }
 
+  const unbind = bindPointer(canvas, stage)
   reset(first)
   return {
     ready: stage.loaded(),
@@ -466,10 +514,14 @@ export function createView(THREE, canvas, { calm, sim: first }) {
       drawBoards(s, dt)
       drawBanner(dt)
       fx.update(dt)
-      stage.look(0, 0, VIEW, 99)
+      stage.look(0, 0, high, 99)
       stage.render(dt, real)
     },
-    resize: (w, h, ratio) => stage.resize(w, h, ratio),
-    dispose: () => stage.dispose()
+    resize(w, h, ratio) {
+      stage.resize(w, h, ratio)
+      high = Math.min(700, Math.max(VIEW, (816 * h) / w))
+      if (isTouch) place((high * w) / h, h / high)
+    },
+    dispose() { unbind(); restore(); stage.dispose() }
   }
 }

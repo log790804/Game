@@ -160,7 +160,7 @@ const hitKey = (sim, id, d) => { const i = [none(), none()]; i[id] = press(d); t
 test('流行歌歌單：編號格式正確、不重複；能從各種連結找出編號', () => {
   assert.ok(POP.length >= 20)
   assert.equal(new Set(POP.map((s) => s.id)).size, POP.length)
-  for (const s of POP) assert.ok(/^[\w-]{11}$/.test(s.id) && s.title && s.by, s.title)
+  for (const s of POP) assert.ok(/^[\w-]{11}$/.test(s.id) && s.title && s.by && s.stop > 40 && s.stop < 160, s.title)
   assert.deepEqual(videoIds('https://youtu.be/bu7nU9Mhpyo?t=3 https://www.youtube.com/watch?list=x&v=DYptgVvkVLQ https://example.com/a'), ['bu7nU9Mhpyo', 'DYptgVvkVLQ'])
 })
 
@@ -217,4 +217,25 @@ test('流行歌搶答：單人對電腦打得完，不會卡住', () => {
     assert.equal(sim.phase, 'over')
     assert.ok(sim.n >= 3)
   }
+})
+
+test('流行歌搶答：固定停點準時停；沒人搶會倒回去再聽一次，停在同一個地方', () => {
+  const sim = createBuzzSim({ seed: 3, songs })
+  untilBuzz(sim, (s) => s.mode === 'buzz')
+  const { stop } = sim.song
+  assert.ok(Math.abs(sim.media.t - stop) < 0.1)
+  untilBuzz(sim, (s) => s.mode === 'listen' && s.again)
+  assert.equal(sim.want.at, stop - BUZZ.back)
+  untilBuzz(sim, (s) => s.mode === 'buzz')
+  assert.ok(Math.abs(sim.media.t - stop) < 0.1)
+})
+
+test('流行歌搶答：播廣告時多等一下，不會跳過；玩家自己加的歌隨機停', () => {
+  const sim = createBuzzSim({ seed: 3, songs: songs.slice(0, 4).map(({ id }) => ({ id, title: '', by: '' })) })
+  while (sim.mode !== 'load') sim.step([none(), none()])
+  const { id } = sim.song
+  for (let k = 0; k < 120 * 60; k += 1) { sim.media = { seq: sim.want.seq, playing: false, t: k / 120, failed: false, ad: true }; sim.step([none(), none()]) }
+  assert.equal(sim.song.id, id)
+  assert.equal(sim.mode, 'load')
+  assert.ok(sim.stopAt > 50 && sim.stopAt < 110)
 })

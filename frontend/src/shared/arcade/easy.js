@@ -29,7 +29,7 @@ export const TUNE = {
   game22: { level: 0.08, lapse: 0.42 },
   game23: { level: 0, lapse: 0.45 },
   game24: { level: 0, lapse: 0.62 },
-  game25: { level: 0, lapse: 0.45 }
+  game25: { level: 0, lapse: 0.39 }
 }
 const BASE = { level: 0.2, lapse: 0.3 }
 
