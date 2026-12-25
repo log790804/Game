@@ -76,6 +76,8 @@
 
 - `slash` 刀光、`star` 命中、`ring` 衝擊波、`glow` 光暈、`puff` 煙、`pillar` 光柱、`crack` 地裂、`bolt` 閃電、`sparks` 火花、`gather` 聚氣、`dust` 塵土、`text` 像素字、`dot` 單顆粒子。每格呼叫 `update(dt)`。
 
+**`pixel/text.js`** `createText(stage)`：畫在世界裡的像素字，`label(z).set(文字, x 像素, y 像素, { size, color, ink, align })`。**`pixel/quad.js`** `createQuad(stage)`：用著色器畫的小方塊，`quad(寬, 高, z, uniforms, 著色器)`。
+
 **`pixel/celebrate.js`** 獲勝慶祝：`createCelebration(canvas, { winner, podium, calm })` 畫煙火與彩帶，`podium: true` 是大廳的完整頒獎台；`playFanfare(audio, final)` 播號角。單局獲勝的橫幅由外殼的 `arcade/WinnerBurst.vue` 自動處理，各遊戲不用自己做。
 
 **HUD**：遊戲定義加 `theme: { pixel: true, page, chip }`，外殼會換成像素主題；`portraits: [圖1, 圖2]` 會在血條旁顯示頭像。

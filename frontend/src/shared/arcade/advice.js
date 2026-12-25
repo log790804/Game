@@ -106,6 +106,13 @@ const RULES = {
     [!me.stats.solved && !me.stats.wrong, '這場沒有搶答過。剩下兩位嫌疑人時就值得搶，等太久會被電腦先答。'],
     [!me.stats.exposed, '找到互相矛盾的兩句，先指出其中的假話，也能讓電腦扣血。'],
     [!me.stats.cards, '技能牌都沒有用。查證可以直接知道一句話是真是假，卡住時就用。']
+  ],
+  game24: ({ players: [me, foe] }) => [
+    [me.stats.sent >= 6 && me.stats.strong < me.stats.sent * 0.6, '很少剋到對方。先看敵人頭上的符號：石頭派布、剪刀派石頭、布派剪刀。'],
+    [!me.stats.soups && !me.stats.treats, '大招一次都沒放。敵人聚在一起時潑湯（D），自己的兵受傷時請客（F）。'],
+    [!me.stats.upgrades, '這場沒有升級。前線穩住後先升一次生意（按住 ↓），之後錢會多很多。'],
+    [me.stats.upgrades >= 5 && me.stats.sent < foe.stats.sent, '升級花太多錢，兵比電腦少。先保持場上有兵，多的錢再升級。'],
+    [Object.keys(me.stats.kinds).length < 4, '派的兵種太少，容易被剋。茶葉蛋擋前面，烤魷魚和珍奶放後面。']
   ]
 }
 

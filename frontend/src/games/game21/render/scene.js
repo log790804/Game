@@ -5,7 +5,8 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createPlayer } from './player'
 import { createPrompts } from './prompt'
-import { art, cells, createQuad, createWorld } from './world'
+import { createQuad } from '@/shared/pixel/quad'
+import { art, cells, createWorld } from './world'
 import { BALL_R, landing, RULES } from '../sim'
 
 const RAMP = ['fire', 'ice']
