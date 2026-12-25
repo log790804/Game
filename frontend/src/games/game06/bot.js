@@ -18,7 +18,7 @@ export function createBot(id, { level = 0.6, seed = 7 } = {}) {
     if (sim.phase === 'pick') {
       // 選歌讓給對手（自己選隨機），難度固定標準
       picking += 1
-      if (picking % 70 === 0 && sim.pick.step[id] < 2) out[sim.pick.step[id] ? 'l1Press' : 'l3Press'] = true
+      if (picking % 70 === 0 && sim.pick.step[id] < 2) out[sim.pick.step[id] ? 'l2Press' : 'l3Press'] = true
       return out
     }
     if (sim.phase !== 'fight' || sim.hold > 0) return out

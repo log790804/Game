@@ -26,7 +26,6 @@ const RAMP = ['fire', 'ice']
 const TINT = ['#ff4a5a', '#3f9dff']
 const KEYS = [['A', 'S', 'D', 'F'], ['J', 'K', 'L', ';']]
 // 單人時電腦那邊不顯示按鍵
-const laneKey = (id, l) => keyFor(id, [KEYS[0][l], KEYS[1][l]], KEYS[0][l])
 const KEY_STYLE = { size: 14, top: '#ffffff', bottom: '#d8c8ff' }
 const GRADE = {
   perfect: { text: '完美', top: '#fffbe0', bottom: '#ffc83a' }, great: { text: '很好', top: '#e8ffff', bottom: '#4fd8ff' },
@@ -91,7 +90,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   function showPick(sim, id) {
     const k = sim.pick
     const step = sim.phase === 'pick' ? k.step[id] : -1
-    const key = `${step}|${k.cur[id]}|${k.done > 0}`
+    const key = `${step}|${k.cur[id]}|${k.level[id]}|${k.done > 0}`
     const t = tags[id]
     if (t.shown === key) return
     t.shown = key
@@ -100,17 +99,20 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const plain = { size: 15, top: '#ffffff', bottom: '#d8c8ff' }
     const dim = { size: 14, top: '#b8a8d8', bottom: '#8a7ab0' }
     t.pick[0].set(step === 0 ? `選一首歌 ${k.cur[id] + 1}/${SONGS.length}` : step === 1 ? '選你的難度' : '準備好了！', { size: 19 })
+    if (step < 2) {
+      if (!isTouch) ['往上', '往下', '選定', step ? '重選' : '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+      const keys = keyFor(id, ['W S', 'I K'], 'W S')
+      if (keys) t.pick[5].set(`${keys} 鍵上下移動`, { ...dim, size: 13 })
+    } else t.menu.forEach((l) => l.hide())
     if (step === 0) {
       const at = (d) => SONGS[(k.cur[id] + d + SONGS.length) % SONGS.length]
       t.pick[1].set(at(-1).name, dim)
       t.pick[2].set(at(0).name, { size: 21, top: '#ffffff', bottom: '#ffc83a' })
       t.pick[3].set(`${at(0).by}  ${'★'.repeat(stars(at(0)))}`, { ...plain, size: 14 })
       t.pick[4].set(at(1).name, dim)
-      if (!isTouch) ['上首', '下首', '選定', '隨機'].forEach((n, i) => t.menu[i].set(n, { size: 14, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
       return
     }
-    t.menu.forEach((l) => l.hide())
-    if (step === 1) [...LEVELS.map((l) => l.name), '重選歌'].forEach((n, i) => t.pick[i + 1].set(`${laneKey(id, i)}  ${n}`.trim(), { size: 15, top: '#ffffff', bottom: LANE_RAMPS[i][1] }))
+    if (step === 1) LEVELS.forEach((l, i) => t.pick[i + 1].set(l.name, i === k.level[id] ? { size: 21, top: '#ffffff', bottom: '#ffc83a' } : dim))
     else {
       t.pick[1].set(k.song[id] < 0 ? '隨機' : SONGS[k.song[id]].name, plain)
       t.pick[2].set(LEVELS[k.level[id]].name, plain)
@@ -363,7 +365,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         t.grade.update(cx, HIT + 0.85, dt)
         t.hint.update(cx, HIT + 1.35, dt)
         showPick(sim, i)
-        t.pick.forEach((l, k) => l.update(cx, k ? 1.2 - k * 0.85 : 1.9, dt))
+        t.pick.forEach((l, k) => l.update(cx, k === 5 ? 1.25 : k ? 1.2 - k * 0.85 : 1.9, dt))
         t.menu.forEach((l, k) => l.update(lanes[i].x(k), HIT + 0.75, dt))
         t.roll.update(cx, HIT + 1.9, dt)
         t.combo.update(cx, 1.5, dt)

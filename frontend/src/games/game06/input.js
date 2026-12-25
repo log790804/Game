@@ -4,8 +4,17 @@ import { createInput } from '../../shared/arcade/input.js'
 import { isTouch } from '../../shared/touch/device.js'
 import { STEP } from '../../shared/arcade/loop.js'
 
+// 選歌和選難度是上下排列的清單，除了四軌的鍵，也接受一般選單的習慣按法。只在選單中有作用
+const MENU = {
+  solo: [{ up: ['KeyW', 'ArrowUp'], ok: ['Space', 'Enter'] }, {}],
+  duo: [{ up: ['KeyW'], ok: ['Space'] }, { up: ['KeyI', 'ArrowUp'], down: ['ArrowDown'], ok: ['Enter'] }]
+}
+const PAD = { up: [12], down: [13], ok: [0] }
+
 // onHit(玩家, 按鍵)：按下的瞬間就呼叫，讓鼓聲不必等到下一個畫面
-export function createRhythmInput(bindings, options, onHit) {
+export function createRhythmInput(lanes, options, onHit) {
+  const menu = options?.solo?.() && !isTouch ? MENU.solo : MENU.duo
+  const bindings = lanes.map((b, i) => ({ up: [], down: [], ok: [], ...menu[i], ...b }))
   const stamps = bindings.map(() => ({}))
   function onDown(e) {
     if (e.repeat) return
@@ -22,7 +31,7 @@ export function createRhythmInput(bindings, options, onHit) {
   }
   window.addEventListener('keydown', onDown)
   if (isTouch) window.addEventListener('pointerdown', onTap, true)
-  const base = createInput(bindings, options)
+  const base = createInput(bindings, { ...options, pad: { ...PAD, ...options?.pad } })
   let frame = 0
   let last = 0
   let clock = 0 // 這一步執行前的樂曲時間所對應的實際時間（毫秒）

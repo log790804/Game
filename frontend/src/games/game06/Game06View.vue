@@ -9,7 +9,7 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { createSim as createRules, JAMS } from './sim'
 import { createBot } from './bot'
-import { LEVELS, SONGS } from './chart'
+import { SONGS } from './chart'
 import { createMusic } from './music'
 import { createRhythmInput } from './input'
 import { createScene } from './render/scene'
@@ -75,8 +75,8 @@ const game = {
   ],
   pad: { l0: [14], l1: [15], l2: [2], l3: [1], skill: [4, 5, 6, 7] },
   controls: [
-    ['lanes', '音符落到光圈時按下；選歌時依序是上一首、下一首、選定、隨機'],
-    ['skill', '能量滿時干擾對手']
+    ['lanes', '音符落到光圈時按下；選歌和難度時依序是往上、往下、選定、隨機（或重選）'],
+    ['skill', '能量滿時干擾對手；選歌和難度時往上']
   ],
   solo: {
     goal: '音符落到底部光圈時，按下那一條的鍵',
@@ -86,7 +86,8 @@ const game = {
       ['a s d f', '由左到右四條軌道，音符落到光圈時按下'],
       ['left down up right', '同樣四條軌道，兩隻手可以輪流按'],
       ['space', '能量滿時干擾對手'],
-      ['a s d f', '選歌：上一首、下一首、選定、隨機']
+      ['W S', '選歌和難度：上下移動，空白鍵選定'],
+      ['up down', '選歌和難度：上下移動']
     ]
   },
   tips: [
@@ -106,7 +107,7 @@ const game = {
     layout: 'lanes',
     help: [['四個色塊', '左右拇指各管兩軌，音符落到光圈時按'], ['長條', '按住，到尾端再放開'], ['金色長音符', '按哪一塊都可以'], ['干擾', '能量滿時出現，擾亂對手']],
     buttons: [
-      ...[0, 1, 2, 3].map((l) => ({ keys: [`l${l}`], text: (sim, i) => (sim.phase !== 'pick' ? '' : [['上首', '下首', '選定', '隨機'][l], [...LEVELS.map((v) => v.name), '重選'][l], ''][sim.pick.step[i]]) })),
+      ...[0, 1, 2, 3].map((l) => ({ keys: [`l${l}`], text: (sim, i) => (sim.phase !== 'pick' ? '' : [['上首', '下首', '選定', '隨機'][l], ['往上', '往下', '選定', '重選'][l], ''][sim.pick.step[i]]) })),
       { keys: ['skill'], text: '干擾', super: true }
     ]
   },
