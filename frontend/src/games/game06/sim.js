@@ -55,17 +55,17 @@ export function createSim({ seed = 1 } = {}) {
     }
     k.left -= DT
     inputs.forEach((inp, i) => {
-      for (let l = 0; l < LANES; l += 1) {
-        if (!inp[`l${l}Press`]) continue
+      // 兩頁都是上下排列的清單：往上、往下、選定，第四鍵是隨機或回去重選
+      const l = inp.upPress ? 0 : inp.downPress ? 1 : inp.okPress ? 2 : [0, 1, 2, 3].find((n) => inp[`l${n}Press`])
+      if (l !== undefined && k.step[i] < 2) {
         if (k.step[i] === 0) {
-          // 上一首、下一首、選定、隨機；翻到哪首就試聽哪首
+          // 翻到哪首就試聽哪首
           if (l < 2) k.cur[i] = (k.cur[i] + (l ? 1 : -1) + SONGS.length) % SONGS.length
           else { k.song[i] = l === 2 ? k.cur[i] : -1; k.step[i] = 1 }
           if (l < 3 && chart.song !== SONGS[k.cur[i]]) { sim.chart = chart = buildChart(seed, k.cur[i]); k.from = k.time }
-        } else if (l === 3) k.step[i] = 0
-        else { k.level[i] = l; k.step[i] = 2 }
+        } else if (l < 2) k.level[i] = (k.level[i] + (l ? 1 : -1) + LEVELS.length) % LEVELS.length
+        else k.step[i] = l === 2 ? 2 : 0
         sim.emit('pick', { id: i, step: k.step[i], lane: l })
-        break
       }
     })
     if (k.left <= 0 || (k.step[0] === 2 && k.step[1] === 2)) {

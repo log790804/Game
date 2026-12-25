@@ -4,6 +4,7 @@ import { createSim, RULES } from '../src/games/game06/sim.js'
 import { arrange, buildChart, SONGS } from '../src/games/game06/chart.js'
 import { GROOVES } from '../src/games/game06/music.js'
 import { INSTRUMENT_NAMES, renderRoom, renderTone } from '../src/games/game06/sampler.js'
+import { createRhythmInput } from '../src/games/game06/input.js'
 import { createBot } from '../src/games/game06/bot.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
@@ -189,7 +190,9 @@ test('兩邊都不按不會出錯，平手收場', () => {
 test('開場各選各的：同一首歌，難度可以不同', () => {
   const sim = createSim({ seed: 3 })
   const tap = (i, l) => { const a = [{}, {}]; a[i][`l${l}Press`] = true; sim.step(a) }
-  tap(0, 1); tap(0, 2); tap(1, 1); tap(1, 2); tap(0, 0); tap(1, 2)
+  tap(0, 1); tap(0, 2); tap(1, 1); tap(1, 2)
+  // 難度預設停在標準：玩家 1 往上到輕鬆，玩家 2 往下到狂熱
+  tap(0, 0); tap(0, 2); tap(1, 1); tap(1, 2)
   while (sim.phase === 'pick') sim.step([{}, {}])
   assert.equal(sim.phase, 'ready')
   assert.equal(sim.chart.song.name, SONGS[1].name)
@@ -319,4 +322,32 @@ test('曲名不重複，狂熱譜面同一軌不會太擠', () => {
       line.forEach((n, k) => k && assert.ok(n.t - line[k - 1].t - line[k - 1].len > 0.09 && n.t - line[k - 1].t > 0.19, `${song.name} ${n.t}`))
     }
   })
+})
+
+test('選單能用 W 與方向鍵上下移動，單人雙人都可以', () => {
+  const saved = [globalThis.window, globalThis.document]
+  const open = (solo, lanes) => {
+    const on = []
+    globalThis.window = { addEventListener: (t, f) => t === 'keydown' && on.push(f), removeEventListener() {} }
+    globalThis.document = { addEventListener() {}, removeEventListener() {} }
+    const input = createRhythmInput(lanes, { solo: () => solo })
+    const sim = createSim({ seed: 3 })
+    sim.step([{}, {}])
+    return { sim, press: (code) => { on.forEach((f) => f({ code, timeStamp: 0, preventDefault() {} })); sim.step(input.read()) } }
+  }
+  try {
+    const lane = (a, b, c, d) => ({ l0: a, l1: b, l2: c, l3: d })
+    const solo = open(true, [{ ...lane(['KeyA', 'ArrowLeft'], ['KeyS', 'ArrowDown'], ['KeyD', 'ArrowUp'], ['KeyF', 'ArrowRight']), skill: ['Space'] }, {}])
+    const { pick } = solo.sim
+    solo.press('KeyW'); assert.equal(pick.cur[0], SONGS.length - 1)
+    solo.press('ArrowUp'); assert.equal(pick.cur[0], SONGS.length - 2)
+    solo.press('KeyS'); solo.press('ArrowDown'); assert.equal(pick.cur[0], 0)
+    solo.press('Space'); assert.equal(pick.step[0], 1)
+    solo.press('KeyW'); assert.equal(pick.level[0], 0)
+    solo.press('KeyD'); assert.equal(pick.step[0], 2)
+
+    const duo = open(false, [{ ...lane(['KeyA'], ['KeyS'], ['KeyD'], ['KeyF']), skill: ['KeyW', 'KeyE'] }, { ...lane(['KeyJ'], ['KeyK'], ['KeyL'], ['Semicolon']), skill: ['KeyI', 'KeyO'] }])
+    duo.press('KeyW'); duo.press('KeyI'); duo.press('ArrowUp')
+    assert.deepEqual(duo.sim.pick.cur, [SONGS.length - 1, SONGS.length - 2])
+  } finally { [globalThis.window, globalThis.document] = saved }
 })
