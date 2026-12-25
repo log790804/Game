@@ -9,16 +9,17 @@ export const BUZZ = {
   sing: 12, check: 9, // 搶到後最多唱幾秒、對答案放幾秒
   judge: 20,
   right: 20, quick: 8, wrong: 10, // 唱對打對手（越快搶到越痛）、唱錯扣自己
-  wait: 20, load: 35, fails: 3
+  wait: 20, load: 35, ad: 150, fails: 3, // 載入最多等幾秒；正在播廣告時等久一點
+  back: 7 // 有固定停點的歌沒人搶時，倒回幾秒再聽一次
 }
-const START = [45, 95] // 從第幾秒開始放：避開前奏
+const START = [45, 95] // 玩家自己加的歌沒有固定停點，隨機從這幾秒之間開始放
 const ANY = ['left', 'up', 'right', 'down', 'power']
 const pressed = (inp) => ANY.some((k) => inp[`${k}Press`])
 
 export function createBuzzSim({ seed = 1, solo = false, songs = [] } = {}) {
   const sim = createCore({ seed }, {
     buzz: true, solo, mode: 'wait', modeT: 0, left: 0, n: 0, song: null, by: -1, verdict: null, again: false, rounds: Math.min(BUZZ.rounds, songs.length),
-    want: { seq: 0, id: '', at: 0, play: false }, media: { seq: 0, playing: false, t: 0, failed: false }, stopAt: 0, fails: 0, tune: null,
+    want: { seq: 0, id: '', at: 0, play: false }, media: { seq: 0, playing: false, t: 0, failed: false, ad: false }, stopAt: 0, fails: 0, tune: null,
     players: [0, 1].map((id) => ({ id, hp: BUZZ.hp, gauge: 0, jam: 0, stun: 0, done: -1, out: false, at: 0, bad: [], stats: { buzz: 0, right: 0, wrong: 0, fast: 0 } }))
   })
   const { rnd } = sim
@@ -45,8 +46,8 @@ export function createBuzzSim({ seed = 1, solo = false, songs = [] } = {}) {
     sim.n += 1
     sim.song = deck.pop()
     Object.assign(sim, { by: -1, verdict: null, again: false })
-    const at = START[0] + rnd() * (START[1] - START[0])
-    sim.stopAt = at + BUZZ.play
+    const at = sim.song.stop ? Math.max(0, sim.song.stop - BUZZ.play) : START[0] + rnd() * (START[1] - START[0])
+    sim.stopAt = sim.song.stop || at + BUZZ.play
     cue(at)
     go('load')
     sim.emit('song', { n: sim.n, last: sim.n >= sim.rounds })
@@ -82,7 +83,7 @@ export function createBuzzSim({ seed = 1, solo = false, songs = [] } = {}) {
     else if (mode === 'load') {
       if (sim.media.failed && sim.media.seq === sim.want.seq) skip()
       else if (sim.media.playing && heard(sim.want.at - 1)) { sim.fails = 0; go('listen'); sim.emit('listen') }
-      else if (sim.modeT > BUZZ.load) skip()
+      else if (sim.modeT > (sim.media.ad ? BUZZ.ad : BUZZ.load)) skip()
     } else if (mode === 'listen') {
       if (heard(sim.stopAt)) { hold(); go('buzz', BUZZ.answer); sim.emit('stop') }
       else if (sim.modeT > BUZZ.wait * 3) skip()
@@ -100,11 +101,11 @@ export function createBuzzSim({ seed = 1, solo = false, songs = [] } = {}) {
         go('sing', BUZZ.sing)
         sim.emit('buzz', { id: p.id, t })
       } else if (sim.left <= 0) {
-        // 沒人搶可能是停在間奏，再放一段；第二次就算過
+        // 沒人搶就再聽一次；隨機停的歌可能停在間奏，改成往下多放一段。第二次還是沒人搶就算過
         if (!sim.again) {
           sim.again = true
-          sim.want.play = true
-          sim.stopAt += BUZZ.play
+          if (sim.song.stop) cue(sim.stopAt - BUZZ.back)
+          else { sim.want.play = true; sim.stopAt += BUZZ.play }
           go('listen')
           sim.emit('again')
         } else { go('told'); sim.emit('draw') }

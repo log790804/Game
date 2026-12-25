@@ -27,6 +27,13 @@ export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
   let bad = false
   let lastTime = -1
   let still = 0
+  let frames = 0
+  let frame = 0
+  let arrived = false
+  let quiet = -1
+  let goal = 0
+  let adT = 0
+  let adAt = 0
   let wasMuted = null
 
   async function open() {
@@ -42,7 +49,12 @@ export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
       })
     } catch { broken = true }
   }
-  function stop() { if (ready) player.pauseVideo() }
+  // 影片自帶的 CC 字幕常常提早出現下一句，每次播放或暫停都關掉
+  const noCaption = () => { try { player.unloadModule?.('captions') } catch { /* 沒有字幕可關 */ } }
+  function stop() { if (ready) { player.pauseVideo(); noCaption() } }
+  // 用畫面更新次數判斷遊戲有沒有暫停；看時間的話，畫面一卡就會誤判
+  const count = () => { frames += 1; frame = requestAnimationFrame(count) }
+  frame = requestAnimationFrame(count)
 
   const timer = setInterval(() => {
     const sim = getSim()
@@ -55,25 +67,34 @@ export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
     if (!ready && Date.now() - since > 12000) { broken = true; return }
     if (!ready || !want.seq) return
     // 遊戲暫停時規則的時間不會走，影片也要跟著停
-    still = sim.time === lastTime ? still + 1 : 0
-    lastTime = sim.time
-    const paused = still > 4
+    if (sim.time !== lastTime) { lastTime = sim.time; still = frames }
+    const paused = document.hidden || frames - still > 20
     if (want.seq !== seq && !paused) {
       const same = player.getVideoData?.()?.video_id === want.id && !bad
       bad = false
       if (same) { player.seekTo(want.at, true); player.playVideo() } else player.loadVideoById({ videoId: want.id, startSeconds: want.at })
       seq = want.seq
+      goal = want.at
+      arrived = !same
     }
     if (muted() !== wasMuted) { wasMuted = muted(); if (wasMuted) player.mute(); else player.unMute() }
     const state = player.getPlayerState()
     const go = want.play && !paused
     if (state === 1 && !go) stop()
     else if (state === 2 && go && seq === want.seq) player.playVideo()
+    const t = player.getCurrentTime() || 0
+    // 廣告播放時影片狀態是「尚未開始」，但時間會一直走
+    if (state === -1 && t !== adT) adAt = Date.now()
+    adT = t
+    const ad = state === -1 && t > 0 && t < goal && Date.now() - adAt < 1500
     const data = player.getVideoData?.()
     if (data?.video_id === want.id) {
       if (data.title) onTitle?.(want.id, data.title)
-      sim.media = { seq, playing: state === 1, t: player.getCurrentTime() || 0, failed: bad || state === 0 }
-    } else sim.media = { seq, playing: false, t: 0, failed: bad }
+      // 倒帶需要一點時間，還沒跳到位之前不能用舊的播放位置
+      if (!arrived && t < goal + 4) arrived = true
+      if (state === 1 && seq !== quiet) { quiet = seq; noCaption() }
+      sim.media = arrived ? { seq, playing: state === 1, t, failed: bad || state === 0, ad } : { seq, playing: false, t: 0, failed: bad, ad }
+    } else sim.media = { seq, playing: false, t: 0, failed: bad, ad }
   }, 80)
-  return { dispose() { dead = true; clearInterval(timer); player?.destroy?.() } }
+  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(frame); player?.destroy?.() } }
 }
