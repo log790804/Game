@@ -1,0 +1,140 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRandom } from '../src/shared/arcade/core.js'
+import { createBot } from '../src/games/game26/bot.js'
+import { createSim, DIRS, RULES } from '../src/games/game26/sim.js'
+import { inPack, lineText, PACKS, SONGS } from '../src/games/game26/songs.js'
+
+const none = () => ({})
+const press = (d) => ({ [d]: true, [`${d}Press`]: true })
+// 跑到指定的階段；每步都檢查，避免跳過
+function until(sim, ok, inputs = [none(), none()], max = 120 * 120) {
+  for (let k = 0; k < max; k += 1) { if (ok(sim)) return; sim.step(inputs) }
+  assert.fail(`等不到指定的階段，停在 ${sim.mode}`)
+}
+const slotOf = (sim, p, right = true) => {
+  const card = sim.card(p)
+  return DIRS[[0, 1, 2, 3].find((k) => (sim.slot(p, k) === card.right) === right)]
+}
+const race = (seed = 3, o = {}) => { const sim = createSim({ seed, ...o }); until(sim, (s) => s.mode === 'race'); sim.events.length = 0; return sim }
+const tap = (sim, id, d) => { const i = [none(), none()]; i[id] = press(d); sim.step(i); sim.step([none(), none()]) }
+
+test('曲庫：每個字都有音、都在播放範圍內，歌名不重複', () => {
+  assert.equal(new Set(SONGS.map((s) => s.title)).size, SONGS.length)
+  for (const s of SONGS) {
+    assert.ok(s.by && s.bpm > 40, s.title)
+    for (const l of s.lines) {
+      const notes = l.units.flatMap((u) => u.notes)
+      assert.ok(l.units.every((u) => u.text && u.notes.length), s.title)
+      notes.forEach((n, i) => {
+        assert.ok(n.midi >= 48 && n.midi <= 90, `${s.title} 音高 ${n.midi}`)
+        assert.ok(n.s + n.len <= l.total && (!i || n.s >= notes[i - 1].s + notes[i - 1].len), s.title)
+      })
+    }
+  }
+  for (const [k] of PACKS) assert.ok(inPack(k).length >= 9, `${k} 不夠玩一場`)
+})
+
+test('每種曲庫都能出題：四個選項不重複、正確答案在裡面、和前一句不同', () => {
+  for (const [pack] of PACKS) for (let seed = 1; seed < 40; seed += 1) {
+    const sim = race(seed, { pack })
+    const { song, cut, target } = sim
+    assert.ok(cut > sim.from)
+    assert.notEqual(lineText(target), lineText(song.lines[cut - 1]))
+    assert.equal(sim.choices.length, target.units.length)
+    sim.choices.forEach((c, i) => {
+      assert.equal(new Set(c.list.map((t) => t.toLowerCase())).size, 4)
+      assert.equal(c.list[c.right], target.units[i].text)
+    })
+  }
+})
+
+test('搶答名稱：四個名稱不重複，播放的句子不會直接說出答案', () => {
+  for (const [pack] of PACKS) for (let seed = 1; seed < 40; seed += 1) {
+    const sim = createSim({ seed, pack })
+    until(sim, (s) => s.mode === 'name')
+    assert.equal(new Set(sim.names).size, 4)
+    assert.equal(sim.names[sim.choices[0].right], sim.song.title)
+    assert.ok(sim.cut > sim.from)
+    if (sim.song.own) for (const l of sim.song.lines.slice(sim.from, sim.cut)) assert.ok(!lineText(l).includes(sim.song.title), sim.song.title)
+  }
+})
+
+test('同一場不會重複出同一首歌', () => {
+  const sim = createSim({ seed: 9 })
+  const seen = new Set()
+  until(sim, (s) => { if (s.song) seen.add(s.song.title); return s.phase === 'over' }, undefined, 120 * 600)
+  assert.equal(seen.size, RULES.rounds)
+  assert.equal(sim.winner, -1)
+})
+
+test('先接完的人造成傷害，對手少接的字越多越痛', () => {
+  const sim = race()
+  const n = sim.target.units.length
+  while (sim.players[0].done < 0) tap(sim, 0, slotOf(sim, sim.players[0]))
+  assert.equal(sim.first, 0)
+  assert.ok(sim.left <= RULES.grace)
+  until(sim, (s) => s.mode === 'told')
+  assert.equal(RULES.hp - sim.players[1].hp, Math.min(32, RULES.base + n * RULES.perChar + RULES.clean))
+  assert.equal(sim.players[0].hp, RULES.hp)
+})
+
+test('選錯會停頓，那個選項不能再選，之後仍可接對', () => {
+  const sim = race()
+  const [me] = sim.players
+  const wrong = slotOf(sim, me, false)
+  tap(sim, 0, wrong)
+  assert.ok(me.stun > 0)
+  assert.equal(me.stats.wrong, 1)
+  tap(sim, 0, slotOf(sim, me))
+  assert.equal(me.at, 0, '停頓中不能接')
+  until(sim, () => me.stun <= 0)
+  tap(sim, 0, wrong)
+  assert.equal(me.stats.wrong, 1)
+  tap(sim, 0, slotOf(sim, me))
+  assert.equal(me.at, 1)
+})
+
+test('走音讓對手的選項換位置；自己走音時放會彈回去', () => {
+  const sim = race()
+  const [a, b] = sim.players
+  a.gauge = b.gauge = 100
+  const before = slotOf(sim, b)
+  tap(sim, 0, 'power')
+  assert.ok(b.jam > 0)
+  assert.equal(a.gauge, 0)
+  until(sim, () => b.turn === 1)
+  assert.notEqual(slotOf(sim, b), before)
+  tap(sim, 1, 'power')
+  assert.ok(a.jam > 0 && b.jam === 0)
+  assert.ok(sim.events.some((e) => e.type === 'jam' && e.back))
+})
+
+test('搶答名稱：答錯扣自己且不能再答，答對打對手', () => {
+  const sim = createSim({ seed: 5 })
+  until(sim, (s) => s.mode === 'name')
+  const [a, b] = sim.players
+  const hp = b.hp
+  tap(sim, 0, slotOf(sim, a, false))
+  assert.equal(a.hp, RULES.hp - RULES.wrongName)
+  tap(sim, 0, slotOf(sim, a))
+  assert.equal(sim.mode, 'name')
+  until(sim, (s) => s.freeze <= 0)
+  tap(sim, 1, slotOf(sim, b))
+  assert.equal(b.hp, hp)
+  until(sim, (s) => s.mode === 'told')
+  assert.equal(a.hp, RULES.hp - RULES.wrongName - RULES.name)
+})
+
+test('電腦對電腦都打得完，兩邊勝率接近', () => {
+  const wins = [0, 0]
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const rnd = createRandom(seed)
+    const sim = createSim({ seed })
+    const bots = [0, 1].map((i) => createBot(i, { level: 0.5, rnd }))
+    for (let k = 0; sim.phase !== 'over' && k < 120 * 400; k += 1) { sim.step(bots.map((b) => b(sim))); sim.events.length = 0 }
+    assert.equal(sim.phase, 'over')
+    if (sim.winner >= 0) wins[sim.winner] += 1
+  }
+  assert.ok(Math.min(...wins) >= 10, String(wins))
+})
