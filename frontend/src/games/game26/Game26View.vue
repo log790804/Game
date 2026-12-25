@@ -14,7 +14,7 @@ import { withKey } from '@/shared/arcade/solo'
 import { assetUrl } from '@/utils/assetUrl'
 import { createBot } from './bot'
 import BuzzStage from './BuzzStage.vue'
-import { BUZZ, createBuzzSim } from './buzz'
+import { BUZZ, createBuzzSim, lower } from './buzz'
 import { playBeat, playPulse, sing, singUnit } from './music'
 import PackOptions from './PackOptions.vue'
 import { createScene } from './render/scene'
@@ -116,14 +116,18 @@ const game = {
   result: (sim) => {
     const [a, b] = sim.players
     const row = (name, key) => ({ label: name, a: a.stats[key], b: b.stats[key] })
-    if (sim.buzz) {
-      const best = (p) => (p.stats.fast ? `${p.stats.fast.toFixed(1)} 秒` : '沒有')
-      return { scores: [a.hp, b.hp], rows: [{ label: '剩餘血量', a: a.hp, b: b.hp }, row('搶到', 'buzz'), row('唱對', 'right'), row('唱錯', 'wrong'), { label: '最快搶答', a: best(a), b: best(b) }] }
+    // 選錯次數和秒數都是越少越好
+    const few = (name, key) => ({ ...row(name, key), best: lower(a.stats[key], b.stats[key]) })
+    const quick = (name) => {
+      const [x, y] = [a, b].map((p) => (p.stats.fast ? p.stats.fast.toFixed(1) : ''))
+      return { label: name, a: x ? `${x} 秒` : '沒有', b: y ? `${y} 秒` : '沒有', best: lower(x ? Number(x) : Infinity, y ? Number(y) : Infinity) }
     }
-    const fast = (p) => (p.stats.fast ? `${p.stats.fast.toFixed(1)} 秒` : '沒有')
+    if (sim.buzz) {
+      return { scores: [a.hp, b.hp], rows: [{ label: '剩餘血量', a: a.hp, b: b.hp }, row('搶到', 'buzz'), row('唱對', 'right'), few('唱錯', 'wrong'), quick('最快搶答')] }
+    }
     return {
       scores: [a.hp, b.hp],
-      rows: [{ label: '剩餘血量', a: a.hp, b: b.hp }, row('接對的字', 'chars'), row('最長連對', 'best'), row('搶先接完', 'wins'), row('答對名稱', 'names'), row('選錯', 'wrong'), { label: '最快每字', a: fast(a), b: fast(b) }]
+      rows: [{ label: '剩餘血量', a: a.hp, b: b.hp }, row('接對的字', 'chars'), row('最長連對', 'best'), row('搶先接完', 'wins'), row('答對名稱', 'names'), few('選錯', 'wrong'), quick('最快每字')]
     }
   },
   onEvent(e, { say, sfx: s, audio, cutin, slowMo, rumble, sim }) {

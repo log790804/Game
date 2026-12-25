@@ -2,6 +2,9 @@
 // 影片由外面的播放器控制：want 是希望播放器做的事，media 是播放器回報的狀態，規則本身不碰 YouTube。
 import { createCore, DT } from '../../shared/arcade/core.js'
 
+// 結算時越少越好的項目，回傳哪一方比較好；一樣就都不標
+export const lower = (x, y) => (x === y ? -1 : x < y ? 0 : 1)
+
 export const BUZZ = {
   hp: 100, rounds: 8,
   play: 12, // 停下來之前放幾秒
