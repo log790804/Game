@@ -68,6 +68,16 @@ const TIPS = {
     if (s.round === 0) return ['mark', '', ['移到嫌疑人身上，和他矛盾的證詞會打 ✗', '點一位嫌疑人，和他矛盾的證詞會打 ✗']]
     return s.case.clues.length === s.case.all.length ? ['count', '', '✗ 的句數剛好等於假話數，那位就是兇手', true] : null
   },
+  game24: (s) => {
+    const [me, foe] = s.players
+    const foes = s.units.filter((u) => u.side === 1)
+    const mine = s.units.filter((u) => u.side === 0)
+    if (foe.soup > 0 && me.ult <= 0 && mine.length > 1) return ['block', 'F', ['電腦要潑湯了，馬上請客擋住', '電腦要潑湯了，馬上點「請客」'], true]
+    if (me.ult <= 0 && foes.length >= 4) return ['soup', 'D', ['敵人很多，潑湯把牠們沖走', '敵人很多，點「潑湯」沖走牠們']]
+    if (foes.some((u) => u.t.air) && !mine.some((u) => u.t.hitsAir)) return ['air', '', '棉花糖在天上，派烤魷魚打牠']
+    if (me.money >= 260 && me.incomeLv === 0) return ['income', '↓', ['錢存很多了，按住升生意賺更快', '錢存很多了，點「升生意」賺更快']]
+    return !mine.length && me.money >= 80 ? ['deploy', '空白鍵', ['場上沒有兵了，快派兵', '場上沒有兵了，點卡片派兵']] : null
+  },
   game25: ({ players: [me], units }) => {
     const foe = units.some((u) => u.id === 1 && u.x < -4.5)
     if (me.board.every(Boolean) && me.stats.full > 2) return ['full', 'S', ['合成盤滿了，先召喚一隻出去', '合成盤滿了，拖一隻到戰場上'], true]

@@ -1,5 +1,5 @@
 // 大螢幕上的歌詞：一行由好幾段字組成，每段可以有自己的顏色，太長時自動縮小。
-import { createText } from '../../game23/render/text'
+import { createText } from '@/shared/pixel/text'
 
 const FONT = '"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif'
 let pen
