@@ -80,7 +80,17 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           fx.sparks(m(RECORD.x), m(RECORD.y), 14, 'violet', { speed: 6, life: 0.4 })
           if (e.last) stage.flash(0.3, '#ff9a5a')
           break
+        case 'bet': case 'jam': {
+          const [x, y] = chest(id)
+          const bet = e.type === 'bet'
+          fx.text(bet ? '加碼！' : '干擾！', x, y + 1.1, { size: 22, vy: 1.6, g: 1, life: 1, top: '#ffffff', bottom: bet ? '#ffb02a' : '#c070ff' })
+          fx.ring(x, y, 2.2, bet ? 'gold' : 'violet', { life: 0.4, thick: 5 })
+          fx.sparks(x, y, 20, bet ? 'gold' : 'violet', { speed: 9, life: 0.4 })
+          singers[id].hop()
+          break
+        }
         case 'stop':
+          for (const p of sim.players) if (p.jam) shout(p.id, false, () => fx.sparks(...chest(1 - p.id), 24, 'violet', { speed: 9, life: 0.4 }))
           fx.sparks(m(RECORD.x), m(RECORD.y), 20, 'gold', { speed: 8, life: 0.4 })
           stage.shake(0.12)
           break
@@ -97,7 +107,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           break
         }
         case 'hit': {
-          const big = e.n >= 22 || e.last
+          const big = e.n >= 18 || e.last
           const self = e.why === 'self'
           const land = () => {
             const [x, y] = chest(id)
@@ -148,8 +158,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
       singers.forEach((s, i) => {
         const p = sim.players[i]
-        const mood = p.bad >= 0 && live ? 'stun' : playing ? 'play' : 'idle'
-        s.update(mood, clock * 2, clock, dt)
+        const mood = live && (p.bad >= 0 || sim.locked(i)) ? 'stun' : playing ? 'play' : 'idle'
+        s.update(mood, clock * 2, clock, dt, p.bet && ['listen', 'pick'].includes(sim.mode))
       })
       screen(sim, playing)
       fx.update(dt)

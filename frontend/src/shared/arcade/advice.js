@@ -105,6 +105,9 @@ const RULES = {
   game26: ({ fails, players: [me, foe] }) => [
     [fails >= 3, '連不上 YouTube，歌放不出來。確認網路能看 YouTube，再戰一場。'],
     [me.stats.wrong >= 3, `你選錯 ${me.stats.wrong} 次，每次都扣自己的血。沒把握就先等，電腦選錯你就能慢慢想。`],
+    [me.stats.bets >= 3 && me.stats.hits < me.stats.bets / 2, `加碼 ${me.stats.bets} 次只成功 ${me.stats.hits} 次。聽出是會唱的歌再加碼，沒選對會多扣血。`],
+    [!me.stats.bets, '這場沒有加碼過。聽到會唱的歌，趁還在放時加碼，選對傷害加倍（↑）。'],
+    [!me.stats.jams && foe.stats.right > 1, '被打到能量就會滿，聽歌時記得干擾電腦，讓它晚點才能選（↓）。'],
     [foe.stats.right > me.stats.right, '電腦答得比你快。歌還在放的時候，先在心裡把下一句唱出來。'],
     [true, '越快選對傷害越高。會唱的歌一停就選，不熟的歌用刪去法。']
   ],
