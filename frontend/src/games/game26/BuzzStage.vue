@@ -50,7 +50,9 @@ const cards = computed(() => {
 })
 function draw() {
   const sim = props.getSim()
-  on.value = !!sim?.tube && sim.phase !== 'over'
+  // 暫停選單打開時整塊收起來，不然會蓋住選單
+  const live = !!box.value?.closest('.brawl')?.classList.contains('live')
+  on.value = !!sim?.tube && sim.phase !== 'over' && live
   if (!on.value) return
   if (!sim.song) { top.value = ''; main.value = '準備開唱'; hint.value = ''; tone.value = ''; quiz.value = ''; plan.value = ''; return }
   const { mode, best, solo, song, card, players } = sim
