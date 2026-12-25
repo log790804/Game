@@ -130,6 +130,13 @@ const RULES = {
     [!me.stats.upgrades, '這場沒有升級。前線穩住後先升一次生意（按住 ↓），之後錢會多很多。'],
     [me.stats.upgrades >= 5 && me.stats.sent < foe.stats.sent, '升級花太多錢，兵比電腦少。先保持場上有兵，多的錢再升級。'],
     [Object.keys(me.stats.kinds).length < 4, '派的兵種太少，容易被剋。茶葉蛋擋前面，烤魷魚和珍奶放後面。']
+  ],
+  game25: ({ players: [me] }) => [
+    [me.stats.full > 12, `合成盤滿了 ${Math.round(me.stats.full)} 秒，這段時間不會掉新怪獸。快滿時先召喚幾隻弱的（S）。`],
+    [me.stats.best < 3, '召喚出去的最高只有二階。多合成一次變三階，招式會強很多（空白鍵）。'],
+    [!me.stats.king, '這場沒有派出四階。塔還安全時，留兩隻一樣的三階合成看看。'],
+    [me.stats.merges < me.stats.summons * 0.6, '合成次數偏少。先看外框會跑動的格子，連按合成就會自動跳到下一對（空白鍵）。'],
+    [me.hp <= 0, '先派石龜或霜鹿擋在前面，後面的雷鳥和龍才能安心打塔（S）。']
   ]
 }
 

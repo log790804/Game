@@ -50,4 +50,6 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 
 **雙塔大戰**：`g24_snacks.py`（七種小吃兵的造型與動作，紅藍各一套）、`g24_market.py`（攤車塔三個等級與四種表情、大鍋、夜市背景、三種大小的圖示）、`g24_pack.py`（拼圖集），背景再用 `pack_env.py` 分色，輸出到 `frontend/public/assets/G24/pixel/`。
 
+**合成召喚大戰**：`g25_beasts.py`（五種怪獸各四階的造型與動作、合成盤用的小圖）、`g25_land.py`（兩座塔各三種損壞程度、地面、樹林、合成盤，用 `pack_env.py` 拼圖）、`g25_pack.py`（怪獸圖集與兩張頭像），輸出到 `frontend/public/assets/G25/pixel/`，圖集座標放在 `frontend/src/games/game25/render/`。
+
 **成語接龍炸彈**：`g27_yard.py`（元宵夜的書院與戲台、卷軸、選項木牌、炸彈），用 `pack_env.py` 打包，輸出到 `frontend/public/assets/G27/pixel/`。引信與火花由程式畫。

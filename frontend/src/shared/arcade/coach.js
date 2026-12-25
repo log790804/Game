@@ -77,6 +77,11 @@ const TIPS = {
     if (foes.some((u) => u.t.air) && !mine.some((u) => u.t.hitsAir)) return ['air', '', '棉花糖在天上，派烤魷魚打牠']
     if (me.money >= 260 && me.incomeLv === 0) return ['income', '↓', ['錢存很多了，按住升生意賺更快', '錢存很多了，點「升生意」賺更快']]
     return !mine.length && me.money >= 80 ? ['deploy', '空白鍵', ['場上沒有兵了，快派兵', '場上沒有兵了，點卡片派兵']] : null
+  },
+  game25: ({ players: [me], units }) => {
+    if (me.board.every(Boolean)) return ['full', 'S', '合成盤滿了，先召喚一隻出去', true]
+    if (units.some((u) => u.id === 1 && u.x < -5) && !units.some((u) => u.id === 0)) return ['defend', 'S', '敵人快到塔了，趕快召喚', true]
+    return me.stats.merges < 2 && me.board.some((b, i) => b && me.board.some((c, j) => c && j > i && c.kind === b.kind && c.stage === b.stage)) ? ['merge', '空白鍵', '有兩隻一樣的，按下去合成'] : null
   }
 }
 
