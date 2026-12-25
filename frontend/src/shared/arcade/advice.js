@@ -96,6 +96,17 @@ const RULES = {
     [!me.stats.parries, '一直挨打時按住「下」防禦；快打到你時才按，就是完美格擋。'],
     [!me.stats.throws, '電腦一直防禦時打不動牠，靠近改用摔投（F）。']
   ],
+  game26: ({ buzz, fails, players: [me, foe] }) => (buzz ? [
+    [fails >= 3, '連不上 YouTube，流行歌放不出來。已經換成內建老歌，再戰一場就能玩。'],
+    [me.stats.wrong > me.stats.right, '唱錯會扣自己的血。前奏聽不出來就先別搶，等電腦唱錯也能得利。'],
+    [me.stats.buzz < foe.stats.buzz, '電腦搶得比你快。影片快停時手指先放在搶答鍵上，越快搶到傷害越高。'],
+    [true, '不熟的歌太多時，可以在開始畫面貼上 YouTube 連結，加入你自己會唱的歌。']
+  ] : [
+    [me.stats.wrong >= 8, `你選錯 ${me.stats.wrong} 次，每次都會停頓。先在心裡把整句唱出來，再照順序按。`],
+    [foe.stats.wins > me.stats.wins && me.stats.chars > 0, '電腦先唱完時別停手，還有兩秒多可以補，多接一個字就少受一點傷。'],
+    [!me.stats.jams, '這場沒有讓電腦走音。能量滿了就放干擾（D），牠的選項會一直換位置。'],
+    [!me.stats.names, '搶答名稱都沒有答對。聽前兩句再答就好，答錯會扣自己的血。']
+  ]),
   game22: ({ players: [me] }) => [
     [me.stats.misses >= 3 && me.stats.misses >= me.stats.finds, `點錯 ${me.stats.misses} 次，每次都要暫停。確定兩張圖不一樣再點。`],
     [!me.stats.casts && me.stats.finds > 0, '干擾卡都沒有用掉。每找到一處會拿到一張，馬上丟出去拖慢電腦（D）。'],
