@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BEASTS, KINDS, ROLE, STAGES, statOf } from '../src/games/game25/beasts.js'
 import { createBot } from '../src/games/game25/bot.js'
-import { CELLS, createSim, dirOf, FIELD, RULES, twinOf } from '../src/games/game25/sim.js'
+import { CELLS, createSim, dirOf, FIELD, nextPair, RULES, twinOf } from '../src/games/game25/sim.js'
 import { createRandom, noInput } from '../src/shared/arcade/core.js'
 
 const none = () => [noInput(), noInput()]
@@ -52,17 +52,52 @@ test('合成：一樣的兩隻變成高一階，不同種類或不同階級不�
   assert.ok(press(sim, 0, 'attack').some((e) => e.type === 'deny' && e.why === 'top'))
 })
 
-test('選到的怪獸沒有伴時，按合成會跳到可以合成的那一對，不會亂合', () => {
+test('只按合成鍵：選到的沒有伴時，直接合階級最高的那一對；按住會一直合到沒得合', () => {
   const sim = ready()
   const p = sim.players[1]
   p.dropT = 99
-  lay(p, [0, 'deer'], [13, 'dragon'], [14, 'dragon'])
+  lay(p, [0, 'deer'], [13, 'dragon'], [14, 'dragon'], [3, 'bird', 2], [4, 'bird', 2])
   p.at = 0
-  assert.ok(press(sim, 1, 'attack').some((e) => e.type === 'jump'))
-  assert.ok([13, 14].includes(p.at))
+  assert.ok(press(sim, 1, 'attack').some((e) => e.type === 'merge' && e.kind === 'bird' && e.stage === 3))
+  const hold = none()
+  hold[1].attack = true
+  for (let i = 0; i < 120; i += 1) sim.step(hold)
   assert.equal(p.board.filter(Boolean).length, 3)
-  press(sim, 1, 'attack')
-  assert.equal(p.board[p.at].stage, 2)
+  assert.equal(nextPair(p), null)
+})
+
+test('召喚之後游標自動移到剩下最強的一隻，方向鍵會跳過空格', () => {
+  const sim = ready()
+  const p = sim.players[0]
+  p.dropT = 99
+  lay(p, [0, 'deer'], [4, 'lion'], [7, 'bird', 2], [14, 'dragon', 3])
+  p.at = 14
+  press(sim, 0, 'power')
+  assert.equal(p.at, 7)
+  lay(p, [0, 'deer'], [4, 'lion'], [10, 'turtle'])
+  p.at = 0
+  press(sim, 0, 'right')
+  assert.equal(p.at, 4)
+  press(sim, 0, 'right')
+  assert.equal(p.at, 0)
+  press(sim, 0, 'down')
+  assert.equal(p.at, 10)
+})
+
+test('拖曳：放到一樣的怪獸上合成在那一格，放到不一樣的上面不會有事；拖到戰場就召喚', () => {
+  const sim = ready()
+  const p = sim.players[0]
+  p.dropT = 99
+  lay(p, [0, 'lion'], [9, 'lion'], [5, 'bird'], [6, 'bird'])
+  const send = (o) => { const l = none(); Object.assign(l[0], o); sim.step(l) }
+  send({ drop: { from: 0, to: 5 } })
+  assert.equal(p.board.filter(Boolean).length, 4)
+  send({ drop: { from: 0, to: 9 } })
+  assert.equal(p.board[9].stage, 2)
+  assert.equal(p.board[0], null)
+  send({ aim: { i: 6 }, powerPress: true })
+  assert.equal(sim.units[0].kind, 'bird')
+  assert.equal(p.board[6], null)
 })
 
 test('召喚：怪獸離開合成盤，從自己的塔出發走向對面；高階召喚出來就是高階', () => {

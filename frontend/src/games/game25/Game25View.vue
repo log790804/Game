@@ -7,8 +7,9 @@ import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { assetUrl } from '@/utils/assetUrl'
 import { STAGES } from './beasts'
 import { createBot } from './bot'
+import { createPointerInput } from './pointer'
 import { createView } from './render/view'
-import { createSim, RULES } from './sim'
+import { createSim, nextPair, RULES } from './sim'
 
 const DENY = { pair: '沒有兩隻一樣的，再等一下', top: '四階是最強的，直接召喚吧', empty: '這格是空的', crowd: '戰場滿了，先等一下' }
 const pct = (p) => Math.ceil((p.hp / RULES.hp) * 100)
@@ -28,9 +29,10 @@ const game = {
   ],
   keyNames: [{ move: 'W A S D', attack: 'F', power: 'G' }, { move: '↑ ↓ ← →', attack: '.', power: '/' }],
   pad: { attack: [0, 2], power: [1, 3] },
+  createInput: createPointerInput,
   controls: [
     ['move', '在合成盤上選怪獸'],
-    ['attack', '合成：和一樣的那隻合在一起，進化一階'],
+    ['attack', '合成：把一樣的兩隻合成高一階，按住會一直合'],
     ['power', '召喚：把選到的怪獸派上戰場']
   ],
   duoStrip: { top: '20cqh', bottom: 'auto' }, // 放在戰場上，開場時還沒有怪獸，不擋合成盤
@@ -40,13 +42,14 @@ const game = {
     keys: { left: 'left', right: 'right', up: 'up', down: 'down', attack: 'space a', power: 's d' },
     controls: [
       ['left right up down', '選怪獸'],
-      ['space a', '合成：和一樣的那隻合在一起，進化一階'],
+      ['space a', '合成：把一樣的兩隻合成高一階，按住會一直合'],
       ['s d', '召喚：把選到的怪獸派上戰場']
-    ]
+    ],
+    note: '也可以全用滑鼠：把怪獸拖到一樣的上面合成，拖到戰場上召喚。'
   },
   tips: [
-    '合成不用搬動怪獸：選一隻，按合成，一樣的那隻會自己飛過來。',
-    '格子外框會跑動的都能合成。連按合成，游標會自動跳到下一對。',
+    '只按兩顆鍵也能玩：合成鍵會自動找一對來合，召喚鍵會派出選到的怪獸，派完自動換下一隻最強的。',
+    '框線最亮、在跳動的那兩隻，就是按下合成會合的一對。想先合別的，用方向鍵選。',
     '一隻二階比兩隻一階更強，四階還會放出蓋滿戰場的大招。但是存太久，塔會先被打爆。',
     '石龜和霜鹿是防禦型，先派牠們擋在前面，後面的雷鳥和龍才能安心輸出。',
     '紫色的龍打塔特別痛；雷鳥射得最遠，但是很脆弱。',
@@ -57,6 +60,15 @@ const game = {
   createSim,
   createBot,
   createView,
+  touch: {
+    blurb: '把一樣的怪獸拖在一起，合成更強的一隻，最高四階；再拖到上面的戰場，打倒電腦的塔。',
+    goal: '把一樣的怪獸拖在一起進化，再拖到戰場打倒電腦的塔',
+    help: [['拖到一樣的', '兩隻合成一隻，進化一階'], ['拖到戰場', '召喚出去，自己走去打塔'], ['合成鍵', '自動找一對來合，按住會一直合'], ['召喚鍵', '派出選到的那一隻']],
+    buttons: [
+      { keys: ['attack'], text: '合成', lit: (sim, i) => !!nextPair(sim.players[i]) },
+      { keys: ['power'], text: '召喚', lit: (sim, i) => (sim.players[i].board[sim.players[i].at]?.stage ?? 0) > 1 }
+    ]
+  },
   hud: (sim) => ({
     clock: Math.ceil(sim.left),
     hurry: sim.left <= 20,
@@ -72,7 +84,6 @@ const game = {
     const notes = (list, o = {}) => list.forEach((f, i) => tone({ f, t: 0.16, type: 'triangle', v: 0.15, at: i * 0.055, ...o }))
     switch (e.type) {
       case 'move': tone({ f: e.id ? 700 : 560, t: 0.025, type: 'triangle', v: 0.06 }); break
-      case 'jump': tone({ f: 620, to: 820, t: 0.05, type: 'triangle', v: 0.09 }); break
       case 'drop': tone({ f: 420, to: 300, t: 0.05, type: 'triangle', v: 0.05 }); break
       case 'deny': tone({ f: 160, t: 0.1, type: 'square', v: 0.08 }); if (DENY[e.why] && !(e.id && names[1] === '電腦')) say(DENY[e.why], 'small', 700); break
       // 階級越高、連續合成越多次，音越高

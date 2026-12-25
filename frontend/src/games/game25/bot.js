@@ -1,5 +1,5 @@
 // 電腦對手：和玩家一樣用游標移動、合成、召喚。level 決定手速，以及肯不肯存到高階才派出去。
-import { CELLS, COLS, FIELD, posOf, ROWS, twinOf } from './sim.js'
+import { CELLS, FIELD, posOf, twinOf } from './sim.js'
 import { STAGES } from './beasts.js'
 import { DT } from '../../shared/arcade/core.js'
 
@@ -44,15 +44,18 @@ export function createBot(id, { level = 0.5, rnd = Math.random } = {}) {
     if (sim.phase !== 'fight') return out
     wait -= DT
     if (wait > 0) return out
-    wait = step * (0.7 + rnd() * 0.6)
     const p = sim.players[id]
-    if (!plan || !p.board[plan.i] || (plan.act === 'attack' && twinOf(p, plan.i) < 0)) plan = choose(sim)
-    if (!plan) return out
-    const [x, y] = posOf(p.at)
-    const [a, b] = posOf(plan.i)
-    if (x !== a) out[(a - x + COLS) % COLS <= COLS / 2 ? 'rightPress' : 'leftPress'] = true
-    else if (y !== b) out[(b - y + ROWS) % ROWS <= ROWS / 2 ? 'downPress' : 'upPress'] = true
-    else { out[`${plan.act}Press`] = true; out[plan.act] = true; plan = null; wait += step }
+    if (plan && p.board[plan.i] && (plan.act === 'power' || twinOf(p, plan.i) >= 0)) {
+      out.aim = { i: plan.i }
+      out[`${plan.act}Press`] = true
+      wait = step * (1.4 + rnd() * 0.6)
+      plan = null
+      return out
+    }
+    // 選好目標後，花一點時間把游標移過去才按
+    plan = choose(sim)
+    wait = step * (0.7 + rnd() * 0.6)
+    if (plan) { const [x, y] = posOf(p.at); const [a, b] = posOf(plan.i); wait += step * Math.min(3, Math.abs(a - x) + Math.abs(b - y)) }
     return out
   }
 }
