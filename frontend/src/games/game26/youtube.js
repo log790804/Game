@@ -1,5 +1,6 @@
 // YouTube 官方嵌入播放器（IFrame Player API）。每 80 毫秒看一次規則想播什麼，再把實際播放狀態回報給規則。
 const API = 'https://www.youtube.com/iframe_api'
+const BACK = 1.2 // 秒
 let api = null
 function loadApi() {
   api ??= new Promise((ok, bad) => {
@@ -31,6 +32,7 @@ export function createTube(box, getSim, { muted = () => false } = {}) {
   let frame = 0
   let arrived = false
   let quiet = -1
+  let backed = -1
   let goal = 0
   let adT = 0
   let adAt = 0
@@ -60,7 +62,7 @@ export function createTube(box, getSim, { muted = () => false } = {}) {
     const sim = getSim()
     if (!sim?.tube || sim.phase === 'over') { if (ready && player.getPlayerState() === 1) stop(); return }
     if (!opened) { opened = true; since = Date.now(); open() }
-    if (owner !== sim) { owner = sim; seq = -1 }
+    if (owner !== sim) { owner = sim; seq = -1; backed = -1 }
     const { want } = sim
     if (broken) { sim.media = { seq: want.seq, playing: false, t: 0, failed: true }; return }
     // 播放器一直沒準備好，多半是網路擋住 YouTube
@@ -81,6 +83,8 @@ export function createTube(box, getSim, { muted = () => false } = {}) {
     const state = player.getPlayerState()
     const go = want.play && !paused
     if (state === 1 && !go) stop()
+    // 停下來之後倒回上一句的畫面，就算下一句的字幕剛好冒出來，也不會停在答案上
+    if (sim.mode === 'pick' && backed !== seq && !paused) { backed = seq; player.pauseVideo(); player.seekTo(Math.max(0, sim.ask.stop - BACK), true) }
     else if (state === 2 && go && seq === want.seq) player.playVideo()
     const t = player.getCurrentTime() || 0
     // 廣告播放時影片狀態是「尚未開始」，但時間會一直走

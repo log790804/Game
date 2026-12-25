@@ -17,7 +17,7 @@ export function createBot(id, { level = 0.5, rnd = Math.random } = {}) {
     if (sim.song !== song) {
       song = sim.song
       knows = rnd() < mix(0.5, 0.95, k)
-      wait = mix(6, 2, k) * (0.6 + rnd() * 0.8) * (1 + slow)
+      wait = mix(4.2, 2, k) * (0.6 + rnd() * 0.8) * (1 + slow)
       // 會唱才比較敢加碼，偶爾也會虛張聲勢
       plan = { up: rnd() < (knows ? mix(0.2, 0.6, k) : 0.05), down: rnd() < mix(0.4, 0.8, k), at: 2 + rnd() * 6 }
     }
