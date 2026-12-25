@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRandom } from '../src/shared/arcade/core.js'
 import { createBot } from '../src/games/game26/bot.js'
 import { createSim, DIRS, RULES } from '../src/games/game26/sim.js'
-import { BUZZ, createBuzzSim } from '../src/games/game26/buzz.js'
+import { BUZZ, createBuzzSim, lower } from '../src/games/game26/buzz.js'
 import { POP, videoIds } from '../src/games/game26/pop.js'
 import { inPack, lineText, PACKS, SONGS } from '../src/games/game26/songs.js'
 
@@ -238,4 +238,11 @@ test('流行歌搶答：播廣告時多等一下，不會跳過；玩家自己�
   assert.equal(sim.song.id, id)
   assert.equal(sim.mode, 'load')
   assert.ok(sim.stopAt > 50 && sim.stopAt < 110)
+})
+
+test('結算的秒數與選錯次數越少越好，沒有紀錄的一方不會被標亮', () => {
+  assert.equal(lower(1.6, 1.5), 1)
+  assert.equal(lower(2, 10.4), 0)
+  assert.equal(lower(Infinity, 3), 1)
+  assert.equal(lower(1, 1), -1)
 })

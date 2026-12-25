@@ -126,7 +126,7 @@
           <thead><tr><th scope="col">{{ names[0] }}</th><td /><th scope="col">{{ names[1] }}</th></tr></thead>
           <tbody>
             <tr v-for="r in result.rows" :key="r.label">
-              <td :class="{ best: r.a > r.b }">{{ r.a }}</td><th scope="row">{{ r.label }}</th><td :class="{ best: r.b > r.a }">{{ r.b }}</td>
+              <td :class="{ best: r.best === undefined ? r.a > r.b : r.best === 0 }">{{ r.a }}</td><th scope="row">{{ r.label }}</th><td :class="{ best: r.best === undefined ? r.b > r.a : r.best === 1 }">{{ r.b }}</td>
             </tr>
           </tbody>
         </table>
