@@ -1,4 +1,4 @@
-"""python g24_pack.py <exr 資料夾> <輸出前綴> [塔|圖示|小圖示|迷你]：每種士兵（紅藍一起）各自分色，合成一張圖集＋法線圖＋JSON"""
+"""python g24_pack.py <exr 資料夾> <輸出前綴> [塔|圖示|小圖示]：每種士兵（紅藍一起）各自分色，合成一張圖集＋法線圖＋JSON"""
 import sys,os,json,glob,re,numpy as np
 from collections import defaultdict
 from pack import sprite; from scipy.ndimage import binary_dilation; from scipy.cluster.vq import kmeans2; from PIL import Image
@@ -24,5 +24,4 @@ if __name__=='__main__':
     if sys.argv[3:]==['塔']: pack(sys.argv[1],sys.argv[2],240,330,30,44)
     elif sys.argv[3:]==['圖示']: pack(sys.argv[1],sys.argv[2],44,44,22,64,256)
     elif sys.argv[3:]==['小圖示']: pack(sys.argv[1],sys.argv[2],28,28,14,64,256)
-    elif sys.argv[3:]==['迷你']: pack(sys.argv[1],sys.argv[2],18,18,9,64,256)
     else: pack(sys.argv[1],sys.argv[2],152,136,30)

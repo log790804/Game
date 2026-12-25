@@ -3,16 +3,16 @@ import { createPixelStage } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { createQuad } from '@/shared/pixel/quad'
+import { isTouch } from '@/shared/touch/device'
 import { BOTTOM, WIDE } from '../layout'
 import { bindPointer } from '../pointer'
-import { FIELD, FRONT, KIND, SKY, TROOPS, ULT } from '../sim'
+import { FIELD, frontFoe, FRONT, KIND, SKY, TROOPS, ULT } from '../sim'
 import { art, createBackdrop } from './backdrop'
 import { createPanel } from './panel'
 import { createTowers, ROOF } from './towers'
 import { bodyY, createTroops } from './troops'
 import iconData from './icons.json'
 import miniData from './mini.json'
-import tinyData from './tiny.json'
 import towerData from './towers.json'
 import troopData from './troops.json'
 
@@ -30,7 +30,7 @@ export function createScene(THREE, canvas, { calm, sim: first }) {
   const flat = { flat: true }
   const sheets = {
     troops: kit.sheet(art('troops'), troopData), towers: kit.sheet(art('towers'), towerData),
-    icons: kit.sheet(art('icons'), iconData, flat), mini: kit.sheet(art('mini'), miniData, flat), tiny: kit.sheet(art('tiny'), tinyData, flat)
+    icons: kit.sheet(art('icons'), iconData, flat), mini: kit.sheet(art('mini'), miniData, flat)
   }
   const back = createBackdrop(kit, stage, fx, quad)
   const towers = createTowers(kit, stage, fx, quad, sheets)
@@ -145,7 +145,9 @@ export function createScene(THREE, canvas, { calm, sim: first }) {
         const l = troops.fall(e.unit, e.by === 'soup' ? 6 : 2.4)
         const x = l?.x ?? e.x
         const y = (l?.y ?? 0) + 0.7
-        fx.star(x, y, 1.1, 'white', { n: 10, life: 0.2 })
+        fx.star(x, y, 1.4, 'white', { n: 12, life: 0.2 })
+        fx.ring(x, y, 1.2, RAMP[1 - e.id], { life: 0.28, thick: 4 })
+        stage.shake(0.14)
         for (let i = 0; i < 4; i += 1) fx.puff(x + fx.R(-0.4, 0.4), y + fx.R(-0.3, 0.3), fx.R(0.15, 0.32), 'white', { life: 0.5, vx: fx.R(-1.5, 1.5) })
         if (e.pay > 0) {
           payOut(sim, 1 - e.id, x, y, e.pay >= 40 ? 4 : e.pay >= 20 ? 3 : 2)
@@ -266,7 +268,7 @@ export function createScene(THREE, canvas, { calm, sim: first }) {
       if (back.id !== sim.sky.id) back.set(sim.sky.id)
       back.update(dt, clock, calm)
       towers.draw(sim, dt, clock)
-      troops.draw(sim, dt, alpha, clock, panel.pickers(sim))
+      troops.draw(sim, dt, alpha, clock, panel.pickers(sim), isTouch && frontFoe(sim, 0))
       drawUlts(sim, dt, alpha)
       drawCoins(sim, dt, clock)
       panel.draw(sim, dt, clock, topY())

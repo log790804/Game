@@ -177,7 +177,7 @@ if __name__=='__main__':
             if i%of==part and(not only or n in only): MATS.clear(); env.render(n,f'{out}/{n}.exr',size,fn,key=key)
         sys.exit()
     setup(int(os.environ.get('TH','1'))); sc=bpy.context.scene; r=sc.render; c=sc.camera; e=D(9)
-    W_,H_,F_,P_=(240,330,30,48) if what=='tower' else {'mini':(28,28,14,25),'tiny':(18,18,9,15)}.get(what,(44,44,22,40)); r.resolution_x=W_; r.resolution_y=H_; c.data.ortho_scale=max(W_,H_)/P_; cz=(H_/2-F_)/P_; c.location=(0,-20*C(e),cz+20*S(e)); c.rotation_euler=(math.pi/2-e,0,0)
+    W_,H_,F_,P_=(240,330,30,48) if what=='tower' else {'mini':(28,28,14,25)}.get(what,(44,44,22,40)); r.resolution_x=W_; r.resolution_y=H_; c.data.ortho_scale=max(W_,H_)/P_; cz=(H_/2-F_)/P_; c.location=(0,-20*C(e),cz+20*S(e)); c.rotation_euler=(math.pi/2-e,0,0)
     if what=='tower':
         L=[(f'tower{t+1}-{s}{lv}_00',lambda lv=lv,s=s,t=t:tower(dict(lv=lv,state=s,mouth=0 if s=='ok' else .6),t)) for t in(0,1) for lv in(1,2,3) for s in('ok','hurt','low','dead')]+[(f'pot{t+1}-pot{lv}_{b:02d}',lambda lv=lv,b=b,t=t:pot(dict(lv=lv,boil=b),t)) for t in(0,1) for lv in(1,2,3) for b in(0,1,2)]
     else: L=[(f'{what}-{n}_00',lambda n=n:icon(n)) for n in ICONS]

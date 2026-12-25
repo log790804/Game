@@ -56,12 +56,12 @@
         </section>
       </div>
 
-      <div v-else-if="reminder && screen === 'playing'" class="basics" :style="isTouch ? null : game.solo.strip">
+      <div v-else-if="reminder && screen === 'playing'" class="basics" :style="isTouch ? game.touch?.strip : game.solo.strip">
         <p v-if="goal"><b>你是紅色</b>{{ goal }}</p>
         <div v-if="!isTouch"><span v-for="[caps, text] in basics" :key="caps.join()"><kbd v-for="k in caps" :key="k">{{ k }}</kbd>{{ text }}</span></div>
       </div>
 
-      <div v-else-if="cue && screen === 'playing'" class="basics cue" :style="isTouch ? null : game.solo?.strip"><span><kbd v-if="cue.key">{{ cue.key }}</kbd>{{ cue.text }}</span></div>
+      <div v-else-if="cue && screen === 'playing'" class="basics cue" :style="isTouch ? game.touch?.strip : game.solo?.strip"><span><kbd v-if="cue.key">{{ cue.key }}</kbd>{{ cue.text }}</span></div>
 
       <WinnerBurst v-if="burst" :winner="result.winner" :name="names[result.winner]" :portrait="game.portraits?.[result.winner]" />
 
