@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSim, ECONOMY, FIELD, GROUPS, incomeOf, KIND, MATCH, PHASES, TOWER, TROOPS, ULT, versus, whyNot } from '../src/games/game24/sim.js'
+import { createSim, ECONOMY, FIELD, frontFoe, GROUPS, incomeOf, KIND, MATCH, matchup, PHASES, TOWER, TROOPS, ULT, versus, whyNot } from '../src/games/game24/sim.js'
 import { createBot } from '../src/games/game24/bot.js'
 import { BOTTOM, hit, orderOf, slots, WIDE } from '../src/games/game24/layout.js'
 import { DT, noInput } from '../src/shared/arcade/core.js'
@@ -274,4 +274,16 @@ test('版面：格子不重疊也不超出畫面，單人每一格都點得到',
   const orders = slots(0, true).filter((r) => r.kind !== 'money').map((r) => { assert.equal(hit(r.x, r.y), r); return JSON.stringify(orderOf(r)) })
   assert.equal(new Set(orders).size, 11)
   assert.equal(hit(500, 100), null)
+})
+
+test('卡片提示：最前面的敵人是最靠近自己塔的那隻，剋與打不到都標得對', () => {
+  const at = (side, kind, x) => ({ side, x, t: KIND[kind] })
+  const sim = { units: [at(1, 'ball', 18), at(1, 'cloud', 9), at(0, 'egg', 5)] }
+  assert.equal(frontFoe(sim, 0).t.id, 'cloud')
+  assert.equal(frontFoe(sim, 1).t.id, 'egg')
+  assert.equal(frontFoe({ units: [] }, 0), null)
+  const mark = (foe) => TROOPS.map((t) => matchup(t, KIND[foe]))
+  assert.deepEqual(mark('cloud'), [-1, -1, 1, 1, -1, 0, 0])
+  assert.deepEqual(mark('egg'), [0, 0, -1, -1, 1, 1, 0])
+  assert.deepEqual(mark('tea'), [0, 0, 0, 0, 0, 0, 0])
 })

@@ -2,7 +2,7 @@
 import { createText } from '@/shared/pixel/text'
 import { play } from '@/shared/arcade/solo'
 import { isTouch } from '@/shared/touch/device'
-import { boosted, ECONOMY, GROUPS, incomeOf, KIND, nextUp, SKY, TROOPS, whyNot } from '../sim'
+import { boosted, ECONOMY, frontFoe, GROUPS, incomeOf, KIND, matchup, nextUp, SKY, TROOPS, whyNot } from '../sim'
 import { BOTTOM, PANEL, slots, WIDE } from '../layout'
 
 const { ceil, floor, max, min, round, sin } = Math
@@ -14,6 +14,11 @@ const DUO_KEYS = [
 ]
 const SOLO_KEYS = { tower: '↑', income: '↓', soup: 'D', treat: 'F', card: '空白' }
 const DENY = { cd: '還在準備，等一下', money: '錢不夠', full: '場上已經 12 個兵', max: '已經升到最高', ult: '大招還沒好' }
+// 告訴玩家現在該派誰：最前面的敵人是什麼、哪些兵剋牠
+const adviceOf = (foe) => {
+  const good = TROOPS.filter((t) => matchup(t, foe.t) > 0).map((t) => t.name)
+  return good.length ? `最前面是${foe.t.name}（${GROUPS[foe.t.group].name}），派${good.join('、')}剋牠` : `最前面是${foe.t.name}，沒有屬性，派誰都可以`
+}
 const beatsText = (t) => (t.group === 'none' ? '沒有屬性' : `剋${GROUPS[GROUPS[t.group].beats].name}`)
 
 export function createPanel(kit, stage, fx, quad, sheets) {
@@ -52,6 +57,9 @@ export function createPanel(kit, stage, fx, quad, sheets) {
         o.box = quad(r.w, r.h, 60, { g: colour(GROUPS[t.group].color), fill: 0, sel: 0, boost: 0, hot: 0 }, CARD)
         o.face = kit.sprite(sheets.troops, { z: 61, lit: false })
         o.badge = kit.sprite(sheets.mini, { z: 62, lit: false }).frame(`mini-${t.group}`)
+        // 打最前面的敵人好不好：綠箭頭是剋牠，紅叉是被剋或打不到
+        o.hint = quad(23, 21, 64, { good: 1 }, `void main(){ vec2 q = floor(p) + .5; float d = good > .5 ? max(abs(q.x) + q.y - 8., -q.y - (abs(q.x) < 4. ? 9. : 0.)) : max(min(abs(q.x - q.y), abs(q.x + q.y)) - 2.6, max(abs(q.x), abs(q.y)) - 7.);
+          if (d > 2.) discard; gl_FragColor = vec4(d > .2 ? vec3(.07,.04,.14) : good > .5 ? vec3(.35,1.,.45) : vec3(1.,.30,.32), 1.); }`)
         o.veil = quad(r.w - 6, r.h - 6, 63, { cool: 0, dim: 0 }, VEIL)
         o.text = { name: label(64), price: label(64), cd: label(65), no: label(64), up: label(64) }
       } else {
@@ -62,7 +70,7 @@ export function createPanel(kit, stage, fx, quad, sheets) {
       }
       return o
     })
-    return { id, solo, items, note: label(48), warn: { text: '', t: 0 }, held: {}, bump: 0 }
+    return { id, solo, items, note: label(48), strip: quad(470, 24, 47, {}, 'void main(){ float a = .78*smoothstep(0., 40., s.x*.5 - abs(p.x)); gl_FragColor = vec4(vec3(.07,.04,.14)*a, a); }'), warn: { text: '', t: 0 }, held: {}, bump: 0, cursor: -1, look: 0 }
   }
   const sets = { duo: [build(0, false), build(1, false)], solo: [build(0, true)] }
   const all = [...sets.duo, ...sets.solo]
@@ -72,10 +80,10 @@ export function createPanel(kit, stage, fx, quad, sheets) {
     o.face?.show(on)
     o.badge?.show(on)
     o.icon?.show(on)
-    if (!on) { if (o.cap) o.cap.visible = false; Object.values(o.text).forEach((l) => l.hide()) }
+    if (!on) { if (o.hint) o.hint.visible = false; if (o.cap) o.cap.visible = false; Object.values(o.text).forEach((l) => l.hide()) }
   })
 
-  function drawCard(set, o, sim, p, time) {
+  function drawCard(set, o, sim, p, time, foe) {
     const { r } = o
     const t = TROOPS[r.i]
     const big = set.solo
@@ -100,6 +108,10 @@ export function createPanel(kit, stage, fx, quad, sheets) {
     o.face.frame(`${t.id}${p.id + 1}-idle`, why ? 0 : floor(time * 6 + r.i)).at(px(x + (big ? 2 : 1)), px(y - r.h / 2 + (big ? 45 : 35) + (t.air ? 3 + sin(time * 3) * 2 : 0) + max(0, o.hot) * 8))
     o.face.u.scale.value.set(scale, scale)
     o.badge.at(px(x - r.w / 2 + (big ? 17 : 15)), px(y + r.h / 2 - (big ? 18 : 16)))
+    const good = foe && sim.phase === 'fight' ? matchup(t, foe.t) : 0
+    o.hint.visible = good !== 0
+    o.hint.u.good.value = good
+    o.hint.position.set(px(x - r.w / 2 + (big ? 17 : 15)), px(y + r.h / 2 - (big ? 43 : 38) + (good > 0 ? round(Math.abs(sin(time * 5)) * 3) : 0)), 0)
     const T = o.text
     T.name.set(t.name, x, y - r.h / 2 + (big ? 31 : 28), { size: big ? 17 : 15 })
     T.price.set(`${t.cost} 元`, x, y - r.h / 2 + 11, { size: big ? 16 : 15, color: p.money >= t.cost ? '#d8ffb0' : '#ffb08a' })
@@ -138,9 +150,9 @@ export function createPanel(kit, stage, fx, quad, sheets) {
     o.icon.at(px(x - r.w / 2 + (big ? 27 : 16)), px(y + (big ? 1 : 0)))
     o.icon.u.mul.value.setScalar(why && !(upgrade && !next) ? 0.62 : 1)
     const key = isTouch ? '' : (big ? SOLO_KEYS : DUO_KEYS[p.id])[r.kind]
-    const tx = x - r.w / 2 + (big ? 50 : 30)
+    const tx = x - r.w / 2 + (big ? 47 : 30)
     const name = { tower: '升塔', income: '升生意', soup: '潑湯', treat: '請客' }[r.kind]
-    T.a.set(name, tx, y + (big ? 13 : 7), { size: big ? 18 : 15, align: -1 })
+    T.a.set(name, tx, y + (big ? 13 : 7), { size: big ? 17 : 15, align: -1 })
     const state = upgrade ? (next ? `${next.cost} 元` : '滿級') : p.ult > 0 ? `${ceil(p.ult)} 秒` : '可以放！'
     T.b.set(state, tx, y - (big ? 11 : 8), { size: big ? 17 : 14, align: -1, color: why && next !== undefined ? '#ffb08a' : '#d8ffb0' })
     o.cap.visible = !!key
@@ -224,24 +236,30 @@ export function createPanel(kit, stage, fx, quad, sheets) {
       for (const set of all) {
         const on = set.solo === solo
         show(set, on)
+        set.strip.visible = on && sim.phase !== 'over'
         if (!on) { set.note.hide(); continue }
         const p = sim.players[set.id]
         set.bump = max(0, set.bump - dt * 4)
         set.warn.t -= dt
+        // 剛換選的兵先看牠的說明，過一下再換回「現在該派誰」
+        if (set.cursor !== p.cursor) { if (set.cursor >= 0) set.look = 2; set.cursor = p.cursor }
+        set.look -= dt
+        const foe = frontFoe(sim, set.id)
         for (const o of set.items) {
           o.hot = max(0, o.hot - dt * 4)
           o.shake = max(0, o.shake - dt)
-          if (o.r.kind === 'card') drawCard(set, o, sim, p, time)
+          if (o.r.kind === 'card') drawCard(set, o, sim, p, time, foe)
           else drawButton(set, o, sim, p, time)
         }
         if (sim.phase === 'over') { set.note.hide(); continue }
         const t = TROOPS[p.cursor]
         const cx = solo ? WIDE / 2 : WIDE / 4 + (set.id * WIDE) / 2
-        const text = set.warn.t > 0 ? set.warn.text : `${t.name}　${beatsText(t)}　${t.desc}`
+        const text = set.warn.t > 0 ? set.warn.text : foe && (isTouch || set.look <= 0) ? adviceOf(foe) : `${t.name}　${beatsText(t)}　${t.desc}`
+        set.strip.position.set(px(cx), px(PANEL + 13), 0)
         set.note.set(text, cx, PANEL + 12, { size: 16, color: set.warn.t > 0 ? '#ff9a8a' : '#fff4e0' })
       }
       drawSky(sim, time, top)
     },
-    reset() { span = 99; all.forEach((s) => { s.warn.t = 0; s.held = {} }) }
+    reset() { span = 99; all.forEach((s) => { s.warn.t = 0; s.held = {}; s.cursor = -1; s.look = 0 }) }
   }
 }

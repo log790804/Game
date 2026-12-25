@@ -60,7 +60,7 @@ const game = {
   },
   duoStrip: { bottom: '55cqh' },
   tips: [
-    '石頭剋剪刀、剪刀剋布、布剋石頭。選好兵之後，敵人頭上出現綠色箭頭，就代表這隻兵剋牠；紅色叉叉代表打不動或打不到。',
+    '石頭剋剪刀、剪刀剋布、布剋石頭。卡片上的綠色箭頭代表剋得了最前面的敵人，紅色叉叉代表打不動或打不到。',
     '棉花糖會飛，地瓜球、茶葉蛋和臭豆腐都打不到牠。看到牠就派烤魷魚或香腸狗。',
     '珍奶沒有屬性，躲在隊友後面補血。前面先放一顆茶葉蛋，牠才活得久。',
     '最上方的牌子會先告訴你下一個天色。換天色前先存錢，一換就派變強的兵。',
@@ -75,7 +75,8 @@ const game = {
   touch: {
     blurb: '錢會自己進來，擊敗敵人也有賞金。點卡片出兵，點右邊的按鈕升級或放大招，先拆掉對面的塔就贏！',
     goal: '點卡片出兵，拆掉右邊電腦的塔',
-    help: [['出兵', '點下面的卡片，綠色價格代表錢夠'], ['升級', '點「升塔」或「升生意」，升塔時會停止攻擊 5 秒'], ['互剋', '石頭剋剪刀、剪刀剋布、布剋石頭'], ['大招', '潑湯沖走敵人，請客幫全隊補血，兩招共用冷卻']],
+    help: [['出兵', '點下面的卡片，綠色價格代表錢夠'], ['升級', '點「升塔」或「升生意」，升塔時會停止攻擊 5 秒'], ['互剋', '綠箭頭的卡片剋得了最前面的敵人，紅叉的別派'], ['大招', '潑湯沖走敵人，請客幫全隊補血，兩招共用冷卻']],
+    strip: { top: '35cqh' },
     buttons: []
   },
   hud: (sim) => ({
@@ -118,13 +119,14 @@ const game = {
       case 'towerShot': tone({ f: 340, to: 150, t: 0.08, type: 'triangle', v: 0.09 }); break
       case 'towerHit': s.hit(Math.min(0.6, e.dmg / 160)); if (e.dmg > 60) rumble(e.id, 0.4, 120); break
       case 'die':
+        s.hit(0.45)
         tone({ f: 420, to: 120, t: 0.16, type: 'triangle', v: 0.12 })
         // 連續擊敗時金幣聲越來越高
         if (e.pay > 0) { coin = (coin + 1) % 6; ;[988, 1319].forEach((f, i) => tone({ f: f * (1 + coin * 0.06), t: 0.14, type: 'square', v: 0.05, at: 0.5 + i * 0.06 })) }
         break
       case 'boom': hiss({ t: 0.35, v: 0.5, f: 1200, to: 120, type: 'lowpass' }); tone({ f: 200, to: 60, t: 0.3, type: 'sawtooth', v: 0.16 }); break
       case 'heal': tone({ f: 880, to: 1320, t: 0.12, type: 'sine', v: 0.06 }); break
-      case 'warn': say(`${SKY[e.next].name}快來了`, 'small', 1300); s.tick(); break
+      case 'warn': say(`快變天了：${SKY[e.next].name}`, 'small', 1300); s.tick(); break
       case 'sky':
         say(`${SKY[e.id].boost.map((k) => KIND[k].name).join('、')}變強！`, 'small', 1600)
         if (e.id === 'rain') { hiss({ t: 1.6, v: 0.3, f: 3200, to: 2400 }); s.boom() } else [659, 880, 1175].forEach((f, i) => tone({ f, t: 0.4, type: 'triangle', v: 0.12, at: i * 0.1 }))

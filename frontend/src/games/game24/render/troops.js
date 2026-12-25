@@ -1,5 +1,5 @@
 // 場上的士兵、倒下的士兵與飛行的竹籤、珍珠、滷汁彈。
-import { boosted, FIELD, versus } from '../sim'
+import { boosted, FIELD, matchup } from '../sim'
 
 const { abs, floor, max, min, PI, sin } = Math
 const UNITS = FIELD.maxTroops * 2
@@ -9,13 +9,6 @@ const lane = (u) => (u.id * 3) % LANES
 export const footY = (u) => 0.02 - lane(u) * 0.13
 export const bodyY = (u) => footY(u) + (u.t.air ? FIELD.airY : 0) + u.t.size * 0.55
 
-// 打對方時的好壞：1 剋、-1 被剋或打不到、0 普通
-export const matchup = (mine, foe) => {
-  if (foe.air && !mine.hitsAir) return -1
-  const v = versus(mine.group, foe.group)
-  return v > 1 ? 1 : v < 1 ? -1 : 0
-}
-
 export function createTroops(kit, stage, fx, quad, sheets) {
   const { THREE } = stage
   const colour = (c) => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace)
@@ -24,10 +17,10 @@ export function createTroops(kit, stage, fx, quad, sheets) {
     ring: quad(64, 16, 6, {}, 'void main(){ vec2 q = p/s*2.; float r = dot(q, q); if (r > 1. || r < .55 - .2*sin(t*9.)) discard; gl_FragColor = vec4(c, .2); }'),
     body: kit.sprite(sheets.troops, { z: 10 }).show(false),
     bar: quad(34, 7, 20, { k: 1, lag: 1 }, `void main(){ vec2 q = s*.5 - abs(p); float e = min(q.x, q.y); float x = (p.x + s.x*.5 - 1.)/(s.x - 2.); vec3 k0 = e < 1. ? vec3(.07,.04,.14) : x < k ? c*(p.y > 1. ? 1.25 : 1.) : x < lag ? vec3(1.,.95,.8) : vec3(.24,.17,.33); gl_FragColor = vec4(k0, 1.); }`),
-    badge: kit.sprite(sheets.tiny, { z: 21 }).show(false),
-    // 目前選的兵打牠好不好：綠色向上箭頭是剋牠，紅叉是打不動或打不到
-    hint: quad(19, 17, 22, { good: 1 }, `void main(){ vec2 q = floor(p) + .5; float d = good > .5 ? max(abs(q.x) + q.y - 6., -q.y - (abs(q.x) < 3. ? 7. : 0.)) : max(min(abs(q.x - q.y), abs(q.x + q.y)) - 2.2, max(abs(q.x), abs(q.y)) - 6.);
-      if (d > 2.) discard; gl_FragColor = vec4(d > .2 ? vec3(.07,.04,.14) : good > .5 ? vec3(.35,1.,.45) : vec3(1.,.30,.32), 1.); }`),
+    badge: kit.sprite(sheets.mini, { z: 21, lit: false }).show(false),
+    // 目前選的兵打牠好不好：綠色向上箭頭是剋牠，紅叉是打不動或打不到；手機沒有選兵，改用黃色三角形指出最前面的敵人
+    hint: quad(19, 17, 22, { good: 1 }, `void main(){ vec2 q = floor(p) + .5; float d = good > 1.5 ? max(abs(q.x)*1.1 - q.y - 5., q.y - 5.) : good > .5 ? max(abs(q.x) + q.y - 6., -q.y - (abs(q.x) < 3. ? 7. : 0.)) : max(min(abs(q.x - q.y), abs(q.x + q.y)) - 2.2, max(abs(q.x), abs(q.y)) - 6.);
+      if (d > 2.) discard; gl_FragColor = vec4(d > .2 ? vec3(.07,.04,.14) : good > 1.5 ? vec3(1.,.83,.25) : good > .5 ? vec3(.35,1.,.45) : vec3(1.,.30,.32), 1.); }`),
     hide() { for (const m of [this.shadow, this.ring, this.bar, this.hint]) m.visible = false; this.body.show(false); this.badge.show(false) }
   }))
   const corpses = Array.from({ length: 14 }, () => ({ s: kit.sprite(sheets.troops, { z: 9 }).show(false), t: 9 }))
@@ -51,7 +44,7 @@ export function createTroops(kit, stage, fx, quad, sheets) {
     return u.act === 'walk' ? ['walk', floor(m.walk * 2)] : ['idle', floor(m.t * 6)]
   }
 
-  function draw(sim, dt, alpha, time, pickers) {
+  function draw(sim, dt, alpha, time, pickers, mark) {
     const bars = []
     const list = [...sim.units].sort((a, b) => lane(a) - lane(b) || a.id - b.id)
     slots.forEach((s, i) => {
@@ -63,6 +56,7 @@ export function createTroops(kit, stage, fx, quad, sheets) {
       const [name, k] = pose(u, m, dt, abs(x - m.x))
       m.x = x
       m.pop += dt
+      const hop = m.pop < 0.32 ? 4 * 0.9 * (m.pop / 0.32) * (1 - m.pop / 0.32) : 0
       const air = u.t.air ? FIELD.airY + sin(time * 3 + u.id) * 0.1 : 0
       const kb = u.kb > 0 ? sin((1 - u.kb / FIELD.kbTime) * PI) : 0
       const y = footY(u) + air
@@ -70,7 +64,7 @@ export function createTroops(kit, stage, fx, quad, sheets) {
       const z = 10 + lane(u) * 0.1 + i * 0.001
       const grow = m.pop < 0.25 ? 0.6 + 0.4 * sin(min(1, m.pop / 0.25) * PI * 0.62) / 0.93 : 1
       const swell = u.t.blast && u.wind > 0 ? 1 + (1 - u.wind / u.t.windup) * 0.35 : 1
-      s.body.frame(`${u.kind}${u.side + 1}-${name}`, k).at(x, y + kb * 0.55).show(true)
+      s.body.frame(`${u.kind}${u.side + 1}-${name}`, k).at(x, y + kb * 0.55 + hop).show(true)
       s.body.mesh.renderOrder = z
       s.body.u.flip.value = u.dir
       s.body.u.scale.value.set(grow * swell, grow * swell * (name === 'idle' ? 1 + sin(m.t * 6) * 0.015 : 1))
@@ -98,21 +92,21 @@ export function createTroops(kit, stage, fx, quad, sheets) {
       s.bar.u.k.value = rate
       s.bar.u.lag.value = m.lag
       s.bar.u.c.value.copy(u.side ? BLUE : RED)
-      s.badge.frame(`tiny-${u.t.group}`).show(true)
+      s.badge.frame(`mini-${u.t.group}`).show(true)
       const mine = pickers[1 - u.side]
-      const good = mine ? matchup(mine, u.t) : 0
+      const good = mark ? (mark === u ? 2 : 0) : mine ? matchup(mine, u.t) : 0
       s.hint.visible = good !== 0
-      if (good) s.hint.u.good.value = good > 0 ? 1 : 0
+      if (good) s.hint.u.good.value = max(0, good)
       m.last = { kind: u.kind, side: u.side, dir: u.dir, x, y }
     })
     // 擠在一起時把血條往上疊，才看得清楚是誰的；相剋符號跟在血條右邊
     bars.sort((a, b) => a.y - b.y)
     bars.forEach((b, i) => {
-      for (let k = 0; k < i; k += 1) if (abs(bars[k].x - b.x) < 1.5 && abs(bars[k].y - b.y) < 0.34) { b.y = bars[k].y + 0.36; k = -1 }
+      for (let k = 0; k < i; k += 1) if (abs(bars[k].x - b.x) < 1.5 && abs(bars[k].y - b.y) < 0.5) { b.y = bars[k].y + 0.52; k = -1 }
     })
     for (const { s, x, y } of bars) {
       s.bar.position.set(stage.snap(x + 0.02), stage.snap(y), 0)
-      s.badge.at(x - 0.6, y + 0.01)
+      s.badge.at(x - 0.74, y + 0.02)
       s.hint.position.set(stage.snap(x + 0.66), stage.snap(y + (s.hint.u.good.value ? abs(sin(time * 6)) * 0.08 : 0)), 0)
     }
     if ((swapped += dt) > 2) { swapped = 0; const live = new Set(sim.units.map((u) => u.id)); for (const k of seen.keys()) if (!live.has(k)) seen.delete(k) }

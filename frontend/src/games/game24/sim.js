@@ -12,6 +12,14 @@ const { abs, ceil, floor, max, min, round } = Math
 export const versus = (a, b) => (GROUPS[a].beats === b ? COUNTER.strong : GROUPS[b].beats === a ? COUNTER.weak : COUNTER.same)
 export const boosted = (sim, id) => SKY[sim.sky.id].boost.includes(id)
 export const hpRate = (p) => p.hp / p.hpMax
+// 打對方時的好壞：1 剋、-1 被剋或打不到、0 普通
+export const matchup = (mine, foe) => {
+  if (foe.air && !mine.hitsAir) return -1
+  const v = versus(mine.group, foe.group)
+  return v > 1 ? 1 : v < 1 ? -1 : 0
+}
+// 最靠近自己塔的敵人，也就是現在最該處理的那一隻
+export const frontFoe = (sim, side) => sim.units.reduce((best, u) => (u.side !== side && (!best || abs(u.x - FRONT[side]) < abs(best.x - FRONT[side])) ? u : best), null)
 export const troopsOf = (sim, side) => sim.units.filter((u) => u.side === side)
 
 // 下一級的升級資料；已經滿級就是 undefined
