@@ -197,7 +197,8 @@ const games = {
     title: '合成召喚大戰',
     subtitle: '已開放遊玩',
     description: '兩隻一樣的怪獸合成就會進化，最高四階。召喚到戰場上推倒對面的塔，階級越高，大招越華麗。',
-    route: '/game25'
+    route: '/game25',
+    touch: 'solo'
   }
 }
 

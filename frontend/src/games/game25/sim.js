@@ -9,6 +9,7 @@ export const FIELD = { tower: 8.7, gate: 7.7, wall: 0.75 }
 export const RULES = {
   seconds: 180, hp: 5600, start: 6, cap: 12,
   drop: 1.3, dropLate: 0.85, late: 60, // 最後 60 秒掉得更快
+  auto: [0.4, 0.2], // 按住合成鍵多久開始連續合成、每次間隔
   lock: 0.3, // 召喚後要隔多久才能再召喚
   towerRange: 4.6, towerDmg: 15, towerEvery: 0.8,
   rage: [2 / 3, 1 / 3] // 塔剩這麼多血時爆發：震退敵人，並送一隻二階怪獸
@@ -34,6 +35,44 @@ export function twinOf(p, i) {
   return best
 }
 
+// 往一個方向找最近的怪獸，空格直接跳過；那邊沒有了就從另一頭繞回來
+export function toward(p, dx, dy) {
+  const [x, y] = posOf(p.at)
+  let best = -1
+  let score = 1e9
+  p.board.forEach((b, i) => {
+    if (!b || i === p.at) return
+    const [a, c] = posOf(i)
+    const along = (a - x) * dx + (c - y) * dy
+    const side = Math.abs((a - x) * dy) + Math.abs((c - y) * dx)
+    if (along === 0) return
+    const v = (along > 0 ? along : along + (dx ? COLS : ROWS) + 20) + side * 2.1
+    if (v < score) { score = v; best = i }
+  })
+  return best
+}
+// 按下合成鍵會合的那一對 { i, k }：先看選到的那隻，牠沒有伴就挑階級最高、離得最近的一對
+export function nextPair(p) {
+  const k = twinOf(p, p.at)
+  if (k >= 0) return { i: p.at, k }
+  const list = p.board.map((_, c) => c).filter((c) => twinOf(p, c) >= 0)
+  if (!list.length) return null
+  const i = nearest(p, list)
+  return { i, k: twinOf(p, i) }
+}
+// 階級最高的優先，一樣高就選離游標近的
+function nearest(p, list) {
+  const [x, y] = posOf(p.at)
+  const far = (c) => { const [a, b] = posOf(c); return Math.abs(a - x) + Math.abs(b - y) - p.board[c].stage * 100 }
+  return list.reduce((a, b) => (far(b) < far(a) ? b : a))
+}
+// 選到的那隻被派走或合掉後，游標自動移到最強的一隻
+function settle(p) {
+  if (p.board[p.at]) return
+  const list = p.board.map((_, c) => c).filter((c) => p.board[c])
+  if (list.length) p.at = nearest(p, list)
+}
+
 export function createSim({ seed = 1 } = {}) {
   const sim = createCore({ seed, seconds: RULES.seconds })
   const bag = createRandom(seed * 31 + 7)
@@ -48,7 +87,7 @@ export function createSim({ seed = 1 } = {}) {
   }
 
   sim.players = [0, 1].map((id) => ({
-    id, hp: RULES.hp, board: Array(CELLS).fill(null), at: cellAt(2, 1), taken: 0, dropT: RULES.drop, lock: 0, hold: 0, shotT: 0, rage: 0, chain: 0, chainT: 0,
+    id, hp: RULES.hp, board: Array(CELLS).fill(null), at: cellAt(2, 1), taken: 0, dropT: RULES.drop, lock: 0, hold: 0, auto: 0, shotT: 0, rage: 0, chain: 0, chainT: 0,
     stats: { merges: 0, summons: 0, best: 1, kills: 0, dealt: 0, king: 0, full: 0 }
   }))
   sim.units = []
@@ -72,7 +111,7 @@ export function createSim({ seed = 1 } = {}) {
   // 掉落的位置也用各自的亂數，兩邊互不影響
   const spots = [createRandom(seed + 11), createRandom(seed + 11)]
   const bagOf = (p) => spots[p.id]
-  for (const p of sim.players) for (let k = 0; k < RULES.start; k += 1) put(p, kindAt(p.taken++))
+  for (const p of sim.players) { for (let k = 0; k < RULES.start; k += 1) put(p, kindAt(p.taken++)); settle(p) }
   sim.events.length = 0
 
   // ---- 傷害 ----
@@ -218,20 +257,11 @@ export function createSim({ seed = 1 } = {}) {
   }
 
   // ---- 棋盤 ----
-  function merge(p) {
-    let i = p.at
-    let k = twinOf(p, i)
-    if (k < 0) {
-      // 這隻沒有伴：游標自動跳到最近、可以合成的那一隻
-      const [x, y] = posOf(i)
-      const list = p.board.map((_, c) => c).filter((c) => twinOf(p, c) >= 0)
-      if (!list.length) { sim.emit('deny', { id: p.id, i, why: p.board[i]?.stage === STAGES ? 'top' : 'pair' }); return }
-      const far = (c) => { const [a, b] = posOf(c); return Math.abs(a - x) + Math.abs(b - y) - p.board[c].stage * 0.1 }
-      i = list.reduce((a, b) => (far(b) < far(a) ? b : a))
-      p.at = i
-      sim.emit('jump', { id: p.id, i })
-      return
-    }
+  function merge(p, to = -1, quiet = false) {
+    const pair = to >= 0 ? same(p.board[p.at], p.board[to]) && to !== p.at && p.board[to].stage < STAGES && { i: to, k: p.at } : nextPair(p)
+    if (!pair) { if (!quiet) sim.emit('deny', { id: p.id, i: p.at, why: p.board[p.at]?.stage === STAGES ? 'top' : 'pair' }); return }
+    const { i, k } = pair
+    p.at = i
     const a = p.board[i]
     p.board[k] = null
     p.board[i] = { kind: a.kind, stage: a.stage + 1, n: sim.nextId++, born: sim.time }
@@ -242,6 +272,7 @@ export function createSim({ seed = 1 } = {}) {
     sim.emit('merge', { id: p.id, i, from: k, kind: a.kind, stage: a.stage + 1, chain: p.chain })
   }
   function summon(p) {
+    settle(p)
     const b = p.board[p.at]
     if (!b) { sim.emit('deny', { id: p.id, i: p.at, why: 'empty' }); return }
     if (p.lock > 0) return
@@ -252,6 +283,7 @@ export function createSim({ seed = 1 } = {}) {
     if (b.stage === STAGES) p.stats.king += 1
     const u = spawn(p.id, b.kind, b.stage)
     sim.emit('summon', { id: p.id, i: p.at, kind: b.kind, stage: b.stage, u: u.n })
+    settle(p)
   }
   function spawn(id, kind, stage) {
     const b = BEASTS[kind]
@@ -279,8 +311,9 @@ export function createSim({ seed = 1 } = {}) {
       dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0)
     }
     if (!dx && !dy) return
-    const [x, y] = posOf(p.at)
-    p.at = cellAt((x + dx + COLS) % COLS, (y + dy + ROWS) % ROWS)
+    const to = toward(p, dx, dy)
+    if (to < 0) return
+    p.at = to
     sim.emit('move', { id: p.id })
   }
 
@@ -366,13 +399,16 @@ export function createSim({ seed = 1 } = {}) {
       const inp = inputs[id]
       p.lock = Math.max(0, p.lock - DT)
       p.chainT = Math.max(0, p.chainT - DT)
+      if (inp.aim && p.board[inp.aim.i]) p.at = inp.aim.i
       move(p, inp)
-      if (inp.attackPress) merge(p)
+      if (inp.drop && p.board[inp.drop.from]) { p.at = inp.drop.from; if (inp.drop.to >= 0 || twinOf(p, p.at) >= 0) merge(p, inp.drop.to) }
+      // 按住合成鍵會一直合下去
+      if (inp.attackPress) { merge(p); p.auto = RULES.auto[0] } else if (inp.attack) { p.auto -= DT; if (p.auto <= 0) { p.auto = RULES.auto[1]; merge(p, -1, true) } }
       if (inp.powerPress) summon(p)
       const full = p.board.every(Boolean)
       if (full) p.stats.full += DT
       p.dropT = full ? Math.max(p.dropT, 0.2) : p.dropT - DT
-      if (p.dropT <= 0) { p.dropT += sim.hot ? RULES.dropLate : RULES.drop; put(p, kindAt(p.taken++)) }
+      if (p.dropT <= 0) { p.dropT += sim.hot ? RULES.dropLate : RULES.drop; put(p, kindAt(p.taken++)); settle(p) }
       // 塔自己會打靠近的敵人
       p.shotT -= DT
       if (p.shotT <= 0) {
