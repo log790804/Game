@@ -47,3 +47,5 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 **找不同**：`g22_props.py`（69 種道具，每種有不同造型與顏色）、`g22_render.py`（平行算圖）、`g22_pack.py`（拼成圖集並輸出 `data/props.js`）、`g22_scenes.py`（6 個場景與擺放位置）、`g22_icons.py`（干擾卡圖示、放大鏡、頭像），輸出到 `frontend/public/assets/G22/pixel/`。新增道具只要在 `g22_props.py` 多寫一個 `@prop`，題目會自動用到。
 
 **偵探對決**：`g23_cast.py`（四種動物嫌疑人與大衣、帽子、眼鏡、圍巾、手持物，分層算圖後在遊戲裡疊起來）、`g23_faces.py`（兩位偵探頭像）、`g23_hall.py`（牆、格子、桌子、證詞紙、測謊機、大小兩種技能牌）、`g23_pack.py`（拼圖集），輸出到 `frontend/public/assets/G23/pixel/`。
+
+**成語接龍炸彈**：`g27_yard.py`（元宵夜的書院與戲台、卷軸、選項木牌、炸彈），用 `pack_env.py` 打包，輸出到 `frontend/public/assets/G27/pixel/`。引信與火花由程式畫。
