@@ -103,7 +103,7 @@ const RULES = {
     [!me.stats.throws, '電腦一直防禦時打不動牠，靠近改用摔投（F）。']
   ],
   game26: ({ fails, players: [me, foe] }) => [
-    [fails >= 3, '連不上 YouTube，歌放不出來。確認網路能看 YouTube，再戰一場。'],
+    [fails >= 6, '連不上 YouTube，歌放不出來。確認網路能看 YouTube，再戰一場。'],
     [me.stats.wrong >= 3, `你選錯 ${me.stats.wrong} 次，每次都扣自己的血。沒把握就先等，電腦選錯你就能慢慢想。`],
     [me.stats.bets >= 3 && me.stats.hits < me.stats.bets / 2, `加碼 ${me.stats.bets} 次只成功 ${me.stats.hits} 次。聽出是會唱的歌再加碼，沒選對會多扣血。`],
     [!me.stats.bets, '這場沒有加碼過。聽到會唱的歌，趁還在放時加碼，選對傷害加倍（↑）。'],

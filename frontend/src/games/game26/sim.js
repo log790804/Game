@@ -14,7 +14,8 @@ export const RULES = {
   stake: 10, // 加碼後沒選對，另外扣自己
   lock: 2.5, win: 35, hurt: 100, // 被干擾後幾秒不能選；選對、挨打各得多少能量，滿 100 可以干擾一次
   replay: 4.5, // 公布答案時，原唱放到下一句的第幾秒
-  load: 35, ad: 150, stall: 60, fails: 3 // 載入最多等幾秒；正在播廣告時等久一點；連續幾首放不出來就結束
+  load: 35, ad: 150, stall: 60, // 載入最多等幾秒；正在播廣告時等久一點
+  rest: 1.5, fails: 6 // YouTube 說放不出來時多半是暫時的，先等一下再換下一首；連續幾次就結束（等到逾時的算兩次）
 }
 
 // 結算時越少越好的項目，回傳哪一方比較好；一樣就都不標
@@ -74,11 +75,11 @@ export function createSim({ seed = 1, solo = false, tube = false, played = [] } 
     go('load')
     sim.emit('song', { n: sim.n, last: sim.n >= sim.rounds })
   }
-  function skip() {
+  function skip(cost = 1) {
     hold()
     for (const p of sim.players) if (p.jam) p.charge = 100 // 歌放不出來，用掉的能量還回去
     sim.n -= 1
-    sim.fails += 1
+    sim.fails += cost
     if (sim.fails >= RULES.fails) { sim.emit('offline'); end(); return }
     sim.emit('skip')
     next()
@@ -145,9 +146,8 @@ export function createSim({ seed = 1, solo = false, tube = false, played = [] } 
     const { mode } = sim
     if (mode === 'wait') next()
     else if (mode === 'load') {
-      if (broken()) skip()
-      else if (sim.media.playing && heard(sim.want.at - 1)) { sim.fails = 0; go('listen'); sim.emit('listen') }
-      else if (sim.modeT > (sim.media.ad ? RULES.ad : RULES.load)) skip()
+      if (broken()) { if (sim.modeT > RULES.rest) skip() } else if (sim.media.playing && heard(sim.want.at - 1)) { sim.fails = 0; go('listen'); sim.emit('listen') }
+      else if (sim.modeT > (sim.media.ad ? RULES.ad : RULES.load)) skip(2)
     } else if (mode === 'listen') {
       for (const p of sim.players) plan(p, inputs[p.id])
       if (heard(sim.ask.stop)) { hold(); sim.card = choices(sim.ask, rnd); go('pick', RULES.answer); sim.emit('stop', { key: keyOf(sim.song, sim.ask) }) }

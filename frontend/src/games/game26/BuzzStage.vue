@@ -74,7 +74,7 @@ function draw() {
   const out = players.findIndex((p) => p.bad >= 0)
   tone.value = mode === 'pick' ? 'hot' : mode === 'told' && best >= 0 ? `p${best + 1}` : ''
   ;[main.value, hint.value] = {
-    load: ad ? ['先播一段 YouTube 廣告', '可以點影片上的「略過」'] : blocked ? ['點一下影片開始播放', '瀏覽器擋住了自動播放'] : ['影片載入中', '如果有廣告，等它播完就會開始'],
+    load: sim.media.failed && sim.media.seq === sim.want.seq ? ['這首暫時放不出來', '馬上換下一首'] : ad ? ['先播一段 YouTube 廣告', '可以點影片上的「略過」'] : blocked ? ['點一下影片開始播放', '瀏覽器擋住了自動播放'] : ['影片載入中', '如果有廣告，等它播完就會開始'],
     listen: ['仔細聽', props.muted() ? '現在是靜音，先打開聲音才聽得到歌' : isTouch && foe.jam ? '電腦準備干擾你！' : isTouch && foe.bet ? '電腦加碼了！' : '音樂一停，馬上選下一句'],
     pick: [card?.tail ? '下一句的結尾是？' : '下一句是什麼？', shut.length === 2 ? '互相干擾，兩個人都要等一下' : shut.length ? `${who(shut[0])}被干擾，等一下才能選` : out < 0 ? (bets.length ? `${bets.join('和')}加碼了，選對傷害加倍` : '每人只能選一次') : solo && !out ? '你選錯了，看電腦會不會' : `${who(out)}選錯了，換${who(1 - out)}的機會`],
     told: [best >= 0 ? `${who(best)}選對了！` : players.every((p) => p.bad >= 0) ? '兩個人都選錯了' : '沒有人選對', isTouch && card ? `答案是「${card.list[card.right]}」` : '']
