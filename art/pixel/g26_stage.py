@@ -1,6 +1,6 @@
-"""python g26_stage.py <名稱> <out.exr>：接歌對決（game26）的月光歌廳：hall 布幕與舞台、juke 大點唱機、tile0～3 選字牌、disc 唱片、mic 立架麥克風、ball 鏡球。用 pack_env.py 打包"""
+"""python g26_stage.py <名稱> <out.exr>：接歌對決（game26）的月光歌廳：hall 布幕與舞台、juke 大點唱機、disc 唱片、mic 立架麥克風、ball 鏡球。用 pack_env.py 打包"""
 import sys; from env import *; import env
-SIZE=dict(hall=(1040,470,0,0),juke=(600,410,0,0),disc=(72,72,0,0),mic=(36,92,0,0),ball=(64,64,0,0),**{f'tile{i}':(96,44,0,0) for i in range(4)})
+SIZE=dict(hall=(1040,470,0,0),juke=(600,410,0,0),disc=(72,72,0,0),mic=(36,92,0,0),ball=(64,64,0,0))
 go=lambda:mat('gold','#f0a838',metal=.8,rough=.32)
 wd=lambda k=0:mat(f'wd{k}',['#5c2f56','#43204a','#7a4066'][k],rough=.4,bump=.3,scale=5,col2=['#46244a','#34193e','#5e3056'][k],edge='#b8809a')
 def B(x,y,z,w,d,h,m,bev=.04,jit=.003,sub=1): o=block((x,y,z),(w,d,h),m,bev=bev,jit=jit,sub=sub); o.rotation_euler=(0,0,0); return o
@@ -61,8 +61,6 @@ def juke():
     for z in(-.42,-4.72): B(0,-.45,z,11.6,.3,.18,g)
     M=Matrix.Translation((0,-.5,-2.4))@Matrix.Rotation(math.pi/2,4,'X'); lathe([(1.36,-.05),(1.42,.1),(1.24,.16),(1.2,.0)],g,M,n=48); lathe([(0,.02),(1.22,.02)],mat('pit','#120a26',rough=.8),M,n=48)
     light('POINT',(0,-2.5,-2.4),'#ff9ae0',60,.8); light('AREA',(0,-7,4),'#ffd9b0',260,4,target=(0,0,0))
-def tile(i):
-    c=['#ff5a8a','#ffb52e','#35b6f0','#58c85a'][i]; m=mat(f't{i}',c,rough=.35,coat=.4,emit=c,es=.15); B(0,.1,0,2.26,.3,.98,m,bev=.14,jit=0); B(0,-.1,.02,2.02,.16,.76,mat('face','#fff1da',rough=.7,emit='#ffe9c8',es=.35),bev=.08,jit=0)
 def disc():
     M=Matrix.Rotation(math.pi/2,4,'X'); v=mat('vn','#241a44',rough=.22,coat=.6); lathe([(0,.0),(.84,.0),(.86,.03),(.84,.05),(0,.05)],v,M,n=64)
     for r in(.76,.66,.56,.46): lathe([(r,.05),(r+.02,.065),(r-.02,.05)],mat('gr','#5a4a8a',rough=.3),M,n=64)
@@ -78,4 +76,4 @@ def ball_():
     r=random.Random(3)
     for p in me.polygons: p.material_index=r.choice((0,0,1,2,3)); p.use_smooth=False
 if __name__=='__main__':
-    n,o=sys.argv[1:3]; env.render(n,o,SIZE[n],{'hall':hall,'juke':juke,'disc':disc,'mic':mic,'ball':ball_}.get(n) or (lambda:tile(int(n[-1]))),key=.7 if n=='hall' else 1.1 if n=='juke' else 1.7)
+    n,o=sys.argv[1:3]; env.render(n,o,SIZE[n],{'hall':hall,'juke':juke,'disc':disc,'mic':mic,'ball':ball_}[n],key=.7 if n=='hall' else 1.1 if n=='juke' else 1.7)

@@ -1,4 +1,4 @@
-// 舞台兩側的歌手：放歌時伴奏，換自己接唱時對著麥克風，出手時衝到對手面前。
+// 舞台兩側的歌手：放歌時伴奏，選對時把歌聲轟向對手。
 import { assetUrl } from '@/utils/assetUrl'
 import { createSway } from '@/shared/pixel/swing'
 import { clip } from '../../game19/render/clips'
@@ -41,8 +41,8 @@ export function createSinger(kit, id) {
     play(name, o = {}) { if (act?.name !== 'down') act = { name, t: 0, gut: (hits += 1) % 2 === 0, ...o } },
     hop() { hop = 0; speed += 2.4 },
     hit(k) { flash = 1; speed -= 5; sway.push(side * (2 + k * 4)) },
-    // mood：play 伴奏｜sing 接唱中｜stun 唱錯｜idle 等待
-    update(p, mood, beat, clock, dt) {
+    // mood：play 伴奏｜stun 選錯｜idle 等待
+    update(mood, beat, clock, dt) {
       let pose = null
       if (act) {
         act.t += dt
@@ -72,7 +72,7 @@ export function createSinger(kit, id) {
       cur.at(x, Y + air)
       flash = Math.max(0, flash - dt * 7)
       cur.flash(flash > 0.55 ? '#ffffff' : '#ff3a3a', flash > 0.55 ? 0.8 : flash * 0.9)
-      cur.edge(TINT[id], p.gauge >= 100 ? 0.55 + 0.45 * Math.sin(clock * 12) : 0)
+      cur.edge(TINT[id], 0)
     }
   }
 }
