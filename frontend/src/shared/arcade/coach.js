@@ -50,12 +50,6 @@ const TIPS = {
     return foe.damage >= 80 ? ['smash', 'S', '電腦的傷害很高了，靠近後按住蓄力再放開'] : null
   },
   game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null),
-  game26: (s) => {
-    const [me, foe] = s.players
-    if (s.mode === 'race' && foe.done >= 0 && me.done < 0) return ['late', '', '電腦唱完了，快補幾個字少受傷', true]
-    if (s.mode === 'race' && me.done < 0) return me.gauge >= 100 ? ['jam', 'D', '能量滿了，讓電腦走音'] : ['pick', '', ['看方向按出下一個字', '依序點出下一句的字']]
-    return s.mode === 'name' && !me.out ? ['name', '', '猜出是哪一首就按，只能答一次'] : null
-  },
   game22: (s) => {
     const [me] = s.players
     if (s.mode !== 'hunt') return null

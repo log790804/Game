@@ -1,17 +1,25 @@
 <template>
   <div v-show="on" class="buzz" :class="{ mobile: isTouch }">
     <div ref="box" class="tube" :class="{ stuck }" />
-    <div class="say" :class="[tone]" aria-live="polite"><small>{{ top }}</small><b>{{ main }}</b><span>{{ hint }}</span></div>
+    <div class="say" :class="[tone]" aria-live="polite"><small>{{ top }}</small><b>{{ main }}</b><span v-if="hint">{{ hint }}</span></div>
+    <!-- 手機的選項直接寫在按鍵上 -->
+    <ol v-if="cards.length && !isTouch" class="cards">
+      <li v-for="c in cards" :key="c.text" :class="{ good: c.good, dim: c.dim }">
+        <span class="caps"><kbd v-for="(cap, i) in c.caps" :key="cap" :class="`k${i + 1}`">{{ cap }}</kbd></span>
+        <b>{{ c.text }}</b>
+        <i v-for="w in c.wrong" :key="w" :class="`k${w + 1}`">{{ NAME[w] }}✗</i>
+      </li>
+    </ol>
   </div>
 </template>
 
 <script setup>
-// 流行歌搶答：影片放在點唱機的螢幕上，提示寫在影片下面，不蓋住影片。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+// 影片放在點唱機的螢幕上，提示和四個選項寫在影片下面，不蓋住影片。
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { isTouch } from '@/shared/touch/device'
 import { createTube } from './youtube'
 
-const props = defineProps({ getSim: { type: Function, required: true }, muted: { type: Function, required: true }, titles: { type: Object, required: true } })
+const props = defineProps({ getSim: { type: Function, required: true }, muted: { type: Function, required: true } })
 const box = ref(null)
 const on = ref(false)
 const stuck = ref(false)
@@ -19,49 +27,54 @@ const top = ref('')
 const main = ref('')
 const hint = ref('')
 const tone = ref('')
+const quiz = ref('') // 選項的內容，字串沒變就不重畫
 let tube = null
 let timer = 0
 
-const NAME = ['紅方', '藍方']
+const KEYS = [['A', 'W', 'D', 'S'], ['←', '↑', '→', '↓']]
+const NAME = ref(['紅', '藍'])
+const ORDER = [0, 1, 3, 2] // 由左到右排成左、上、下、右，和鍵盤上的位置一樣
+const cards = computed(() => {
+  if (!quiz.value) return []
+  const { list, right, told, solo, bad } = JSON.parse(quiz.value)
+  return ORDER.map((k) => ({ text: list[k], good: told && k === right, dim: told ? k !== right : solo && bad[0] >= 0, caps: solo ? [KEYS[1][k]] : [KEYS[0][k], KEYS[1][k]], wrong: [0, 1].filter((i) => bad[i] === k) }))
+})
 function draw() {
   const sim = props.getSim()
-  on.value = !!sim?.buzz && sim.phase !== 'over'
+  on.value = !!sim?.tube && sim.phase !== 'over'
   if (!on.value) return
-  if (!sim.song) { top.value = ''; main.value = '準備開唱'; hint.value = ''; tone.value = ''; return }
-  const { mode, by, solo, song } = sim
-  const who = (i) => (solo ? ['你', '電腦'][i] : NAME[i])
-  const press = isTouch ? '點「搶答」' : solo ? '按空白鍵或任一方向鍵' : '紅方按 F、藍方按「.」，方向鍵也可以'
+  if (!sim.song) { top.value = ''; main.value = '準備開唱'; hint.value = ''; tone.value = ''; quiz.value = ''; return }
+  const { mode, best, solo, song, card, players } = sim
+  const who = (i) => (solo ? ['你', '電腦'] : ['紅方', '藍方'])[i]
+  NAME.value = solo ? ['你', '電腦'] : ['紅', '藍']
+  quiz.value = card ? JSON.stringify({ ...card, told: mode === 'told', solo, bad: players.map((p) => p.bad) }) : ''
   // 載入時讓玩家點得到影片：略過廣告，或在自動播放被擋住時自己按播放
   const { ad } = sim.media
   const blocked = mode === 'load' && !ad && sim.modeT > 5 && !sim.media.playing
   stuck.value = mode === 'load'
   // 點過影片後鍵盤會留在影片裡，開始聽歌時把鍵盤還給遊戲
   if (mode !== 'load' && box.value?.contains(document.activeElement)) { document.activeElement.blur(); window.focus() }
-  top.value = `第 ${sim.n} 首 / 共 ${sim.rounds} 首${sim.n >= sim.rounds ? '，傷害加倍' : ''}　${song.title || props.titles[song.id] || '自選歌曲'}${song.by ? `　${song.by}` : ''}`
-  tone.value = by >= 0 && mode !== 'told' ? `p${by + 1}` : mode === 'buzz' ? 'hot' : ''
-  const judge = solo ? '你' : by >= 0 ? NAME[1 - by] : ''
-  const keys = isTouch ? '' : solo || by === 1 ? (solo ? '← 唱錯　→ 唱對' : 'A 唱錯　D 唱對') : '← 唱錯　→ 唱對'
-  const T = {
+  top.value = `第 ${sim.n} 首 / 共 ${sim.rounds} 首${sim.n >= sim.rounds ? '，傷害加倍' : ''}　${song.title}　${song.by}`
+  const out = players.findIndex((p) => p.bad >= 0)
+  tone.value = mode === 'pick' ? 'hot' : mode === 'told' && best >= 0 ? `p${best + 1}` : ''
+  ;[main.value, hint.value] = {
     load: ad ? ['先播一段 YouTube 廣告', '可以點影片上的「略過」'] : blocked ? ['點一下影片開始播放', '瀏覽器擋住了自動播放'] : ['影片載入中', '如果有廣告，等它播完就會開始'],
-    listen: [sim.again ? (song.stop ? '再聽一次' : '再聽一段') : '仔細聽', '音樂一停就搶答'],
-    buzz: ['下一句是什麼？搶！', press],
-    sing: [`${who(by)}搶到了，開口唱！`, sim.auto() ? '電腦正在唱' : isTouch ? '唱完點「唱完了」' : '唱完再按一次搶答鍵'],
-    check: sim.auto() ? ['放原唱對答案', '電腦等結果'] : [`${judge}來判定，唱對了嗎？`, keys || '點「唱對」或「唱錯」'],
-    told: [sim.verdict === null ? '沒人得分，下一首' : sim.verdict ? `${who(by)}唱對了！` : `${who(by)}唱錯了！`, '']
+    listen: ['仔細聽', '音樂一停，馬上選下一句'],
+    pick: [card?.tail ? '下一句的結尾是？' : '下一句是什麼？', out < 0 ? '每人只能選一次' : solo && !out ? '你選錯了，看電腦會不會' : `${who(out)}選錯了，換${who(1 - out)}的機會`],
+    told: [best >= 0 ? `${who(best)}選對了！` : players.every((p) => p.bad >= 0) ? '兩個人都選錯了' : '沒有人選對', isTouch && card ? `答案是「${card.list[card.right]}」` : '']
   }[mode] ?? ['', '']
-  ;[main.value, hint.value] = T
 }
 onMounted(() => {
-  tube = createTube(box.value, props.getSim, { muted: props.muted, onTitle: (id, t) => { props.titles[id] ??= t } })
+  tube = createTube(box.value, props.getSim, { muted: props.muted })
   timer = setInterval(draw, 60)
 })
 onBeforeUnmount(() => { clearInterval(timer); tube?.dispose() })
 </script>
 
 <style scoped>
-.buzz { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 18.5cqh; gap: 1.6cqh; pointer-events: none; }
+.buzz { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 17.5cqh; gap: 1.4cqh; pointer-events: none; }
 /* YouTube 規定播放器至少要 200×200 */
-.tube { height: max(200px, 50cqh); aspect-ratio: 16 / 9; background: #0c0720; border: 4px solid #ffc83a; box-shadow: 0 0 0 4px #120a24; }
+.tube { height: max(200px, 46cqh); aspect-ratio: 16 / 9; background: #0c0720; border: 4px solid #ffc83a; box-shadow: 0 0 0 4px #120a24; }
 .tube :deep(iframe) { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .tube.stuck, .tube.stuck :deep(iframe) { pointer-events: auto; }
 .say { display: grid; justify-items: center; gap: 0.3cqh; min-width: 56cqh; padding: 1.2cqh 3cqh; background: #1d0f3c; border: 3px solid #120a24; box-shadow: inset 0 0 0 2px #7a56c8; color: #fff4e0; text-align: center; line-height: 1.25; }
@@ -72,6 +85,17 @@ onBeforeUnmount(() => { clearInterval(timer); tube?.dispose() })
 .say.hot :is(small, span) { color: #3a2050; }
 .say.p1 { background: #8a1f36; }
 .say.p2 { background: #1d4f96; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(24cqh, auto)); gap: 1.4cqh; margin: 0; padding: 0; list-style: none; }
+.cards li { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.2cqh; padding: 1.5cqh 1.8cqh; background: #fff4e0; border: 3px solid #120a24; box-shadow: inset 0 0 0 2px #ffc83a; color: #120a24; white-space: nowrap; }
+.cards b { font-size: max(18px, 4.2cqh); font-weight: 900; }
+.caps { display: grid; gap: 3px; }
+.cards kbd { min-width: 1.6em; padding: 0 0.3em; border: 2px solid #120a24; background: #1d4f96; color: #fff; font: 900 max(12px, 2.2cqh) / 1.35 inherit; font-family: inherit; text-align: center; }
+.cards .k1 { background: #b32a44; }
+.cards .k2 { background: #1d4f96; }
+.cards i { position: absolute; top: -1.4cqh; right: 0.6cqh; padding: 0 0.5em; border: 2px solid #120a24; color: #fff; font: 900 max(12px, 2.2cqh) / 1.35 inherit; font-family: inherit; font-style: normal; }
+.cards i + i { right: auto; left: 0.6cqh; }
+.cards .dim { filter: brightness(0.5); }
+.cards .good { background: #ffc83a; box-shadow: inset 0 0 0 3px #fff; }
 .mobile { padding-top: 64px; gap: 4px; }
 .mobile .tube { height: 200px; border-width: 2px; box-shadow: none; }
 .mobile .say { padding: 3px 16px; min-width: 0; gap: 0; }

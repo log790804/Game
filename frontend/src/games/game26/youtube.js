@@ -15,7 +15,7 @@ function loadApi() {
 }
 
 // getSim：目前這一場；muted：是否靜音
-export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
+export function createTube(box, getSim, { muted = () => false } = {}) {
   let player = null
   let opened = false
   let since = 0
@@ -58,7 +58,7 @@ export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
 
   const timer = setInterval(() => {
     const sim = getSim()
-    if (!sim?.buzz || sim.phase === 'over') { if (ready && player.getPlayerState() === 1) stop(); return }
+    if (!sim?.tube || sim.phase === 'over') { if (ready && player.getPlayerState() === 1) stop(); return }
     if (!opened) { opened = true; since = Date.now(); open() }
     if (owner !== sim) { owner = sim; seq = -1 }
     const { want } = sim
@@ -89,7 +89,6 @@ export function createTube(box, getSim, { muted = () => false, onTitle } = {}) {
     const ad = state === -1 && t > 0 && t < goal && Date.now() - adAt < 1500
     const data = player.getVideoData?.()
     if (data?.video_id === want.id) {
-      if (data.title) onTitle?.(want.id, data.title)
       // 倒帶需要一點時間，還沒跳到位之前不能用舊的播放位置
       if (!arrived && t < goal + 4) arrived = true
       if (state === 1 && seq !== quiet) { quiet = seq; noCaption() }
