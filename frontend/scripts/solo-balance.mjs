@@ -8,7 +8,7 @@ import { distract, soloBot } from '../src/shared/arcade/easy.js'
 
 const HUMANS = { 一般玩家: { level: 0.35, lapse: 0.25, lag: 12 }, 第一次玩: { level: 0.12, lapse: 0.4, lag: 18 } }
 // 這些遊戲的電腦靠當下畫面逐步修正動作，加上延遲會變成亂按，不像真人
-const NO_LAG = ['01', '05', '06', '07', '09', '10', '12', '13', '14', '16', '21', '22', '23', '24']
+const NO_LAG = ['01', '05', '06', '07', '09', '10', '12', '13', '14', '16', '21', '22', '23', '24', '26']
 const root = new URL('../src/games/', import.meta.url)
 const [count = 40, ...only] = process.argv.slice(2)
 const ids = only.length ? only : readdirSync(root).filter((d) => /^game\d+$/.test(d)).map((d) => d.slice(4))

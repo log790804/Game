@@ -151,6 +151,13 @@ const games = {
     route: '/game20',
     touch: 'solo'
   },
+  25: {
+    title: '接歌對決',
+    subtitle: '已開放遊玩',
+    description: '流行歌唱到一半停下來，搶先按搶答，開口把下一句唱出來！唱對用歌聲轟對手，唱錯扣自己。也有不用網路的老歌和唐詩選字版。',
+    route: '/game26',
+    touch: 'solo'
+  },
   20: {
     title: '雙人排球',
     subtitle: '已開放遊玩',
