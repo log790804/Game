@@ -102,6 +102,13 @@ const games = {
     route: '/game13',
     touch: 'duo'
   },
+  26: {
+    title: '成語接龍炸彈',
+    subtitle: '已開放遊玩',
+    description: '四選一接成語，接對就把炸彈丟給對手！引信越來越短，選項裡還混著錯字。沒拿炸彈的人也能搶答，燒掉對手的引信。',
+    route: '/game27',
+    touch: 'solo'
+  },
   13: {
     title: '泡泡龍對戰',
     subtitle: '已開放遊玩',
