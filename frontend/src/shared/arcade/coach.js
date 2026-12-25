@@ -55,6 +55,11 @@ const TIPS = {
     if (s.mode !== 'think' || s.grade !== 'easy') return null
     if (s.round === 0) return ['mark', '', ['移到嫌疑人身上，和他矛盾的證詞會打 ✗', '點一位嫌疑人，和他矛盾的證詞會打 ✗']]
     return s.case.clues.length === s.case.all.length ? ['count', '', '✗ 的句數剛好等於假話數，那位就是兇手', true] : null
+  },
+  game25: ({ players: [me], units }) => {
+    if (me.board.every(Boolean)) return ['full', 'S', '合成盤滿了，先召喚一隻出去', true]
+    if (units.some((u) => u.id === 1 && u.x < -5) && !units.some((u) => u.id === 0)) return ['defend', 'S', '敵人快到塔了，趕快召喚', true]
+    return me.stats.merges < 2 && me.board.some((b, i) => b && me.board.some((c, j) => c && j > i && c.kind === b.kind && c.stage === b.stage)) ? ['merge', '空白鍵', '有兩隻一樣的，按下去合成'] : null
   }
 }
 
