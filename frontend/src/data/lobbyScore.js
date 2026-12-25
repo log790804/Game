@@ -31,6 +31,7 @@ export const PLAYABLE_ROUTES = [
   '/game21',
   '/game22',
   '/game23',
+  '/game24',
   '/game25'
 ]
 

@@ -186,6 +186,13 @@ const games = {
     route: '/game23',
     touch: 'solo'
   },
+  23: {
+    title: '雙塔大戰',
+    subtitle: '已開放遊玩',
+    description: '派出七種夜市小吃兵，拆掉對面的塔！石頭、剪刀、布互相剋制，擊敗敵人有賞金，天色一變就換不同的兵變強。錢要出兵、升塔還是升生意，由你分配。',
+    route: '/game24',
+    touch: 'solo'
+  },
   24: {
     title: '合成召喚大戰',
     subtitle: '已開放遊玩',

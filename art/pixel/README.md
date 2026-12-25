@@ -48,6 +48,8 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 
 **偵探對決**：`g23_cast.py`（四種動物嫌疑人與大衣、帽子、眼鏡、圍巾、手持物，分層算圖後在遊戲裡疊起來）、`g23_faces.py`（兩位偵探頭像）、`g23_hall.py`（牆、格子、桌子、證詞紙、測謊機、大小兩種技能牌）、`g23_pack.py`（拼圖集），輸出到 `frontend/public/assets/G23/pixel/`。
 
+**雙塔大戰**：`g24_snacks.py`（七種小吃兵的造型與動作，紅藍各一套）、`g24_market.py`（攤車塔三個等級與四種表情、大鍋、夜市背景、三種大小的圖示）、`g24_pack.py`（拼圖集），背景再用 `pack_env.py` 分色，輸出到 `frontend/public/assets/G24/pixel/`。
+
 **合成召喚大戰**：`g25_beasts.py`（五種怪獸各四階的造型與動作、合成盤用的小圖）、`g25_land.py`（兩座塔各三種損壞程度、地面、樹林、合成盤，用 `pack_env.py` 拼圖）、`g25_pack.py`（怪獸圖集與兩張頭像），輸出到 `frontend/public/assets/G25/pixel/`，圖集座標放在 `frontend/src/games/game25/render/`。
 
 **成語接龍炸彈**：`g27_yard.py`（元宵夜的書院與戲台、卷軸、選項木牌、炸彈），用 `pack_env.py` 打包，輸出到 `frontend/public/assets/G27/pixel/`。引信與火花由程式畫。
