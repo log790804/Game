@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createRandom } from '../src/shared/arcade/core.js'
 import { createBot } from '../src/games/game26/bot.js'
 import { createSim, DIRS, RULES } from '../src/games/game26/sim.js'
+import { BUZZ, createBuzzSim } from '../src/games/game26/buzz.js'
+import { POP, videoIds } from '../src/games/game26/pop.js'
 import { inPack, lineText, PACKS, SONGS } from '../src/games/game26/songs.js'
 
 const none = () => ({})
@@ -137,4 +139,82 @@ test('電腦對電腦都打得完，兩邊勝率接近', () => {
     if (sim.winner >= 0) wins[sim.winner] += 1
   }
   assert.ok(Math.min(...wins) >= 10, String(wins))
+})
+
+// ---- 流行歌搶答 ----
+const songs = POP.slice(0, 10)
+// 假的播放器：照規則的要求播放，時間跟著模擬走
+function tube(sim, step) {
+  const { want } = sim
+  if (sim.media.seq !== want.seq) sim.media = { seq: want.seq, playing: false, t: want.at, failed: false }
+  sim.media.playing = want.play
+  if (want.play) sim.media.t += 1 / 120
+  step()
+}
+const untilBuzz = (sim, ok, inputs = [none(), none()], max = 120 * 90) => {
+  for (let k = 0; k < max; k += 1) { if (ok(sim)) return; tube(sim, () => sim.step(inputs)) }
+  assert.fail(`等不到指定的階段，停在 ${sim.mode}`)
+}
+const hitKey = (sim, id, d) => { const i = [none(), none()]; i[id] = press(d); tube(sim, () => sim.step(i)) }
+
+test('流行歌歌單：編號格式正確、不重複；能從各種連結找出編號', () => {
+  assert.ok(POP.length >= 20)
+  assert.equal(new Set(POP.map((s) => s.id)).size, POP.length)
+  for (const s of POP) assert.ok(/^[\w-]{11}$/.test(s.id) && s.title && s.by, s.title)
+  assert.deepEqual(videoIds('https://youtu.be/bu7nU9Mhpyo?t=3 https://www.youtube.com/watch?list=x&v=DYptgVvkVLQ https://example.com/a'), ['bu7nU9Mhpyo', 'DYptgVvkVLQ'])
+})
+
+test('流行歌搶答：搶到的人唱，對手判定；唱對打對手、唱錯扣自己', () => {
+  const sim = createBuzzSim({ seed: 2, songs })
+  untilBuzz(sim, (s) => s.mode === 'buzz')
+  assert.equal(sim.want.play, false, '停下來時影片要暫停')
+  hitKey(sim, 1, 'power')
+  assert.equal(sim.by, 1)
+  untilBuzz(sim, (s) => s.modeT > 1)
+  hitKey(sim, 0, 'power')
+  assert.equal(sim.mode, 'sing', '沒搶到的人不能替對手結束')
+  hitKey(sim, 1, 'power')
+  assert.equal(sim.mode, 'check')
+  assert.ok(sim.want.play)
+  untilBuzz(sim, (s) => s.modeT > 1.2)
+  hitKey(sim, 1, 'right')
+  assert.equal(sim.mode, 'check', '不能自己判自己')
+  hitKey(sim, 0, 'right')
+  assert.ok(sim.players[0].hp <= BUZZ.hp - BUZZ.right)
+  assert.equal(sim.players[1].hp, BUZZ.hp)
+  untilBuzz(sim, (s) => s.mode === 'buzz' && s.n === 2)
+  const hp = sim.players[0].hp
+  hitKey(sim, 0, 'left')
+  untilBuzz(sim, (s) => s.mode === 'check' && s.modeT > 1.2)
+  hitKey(sim, 1, 'left')
+  assert.equal(sim.players[0].hp, hp - BUZZ.wrong)
+})
+
+test('流行歌搶答：廣告與緩衝時不會倒數；沒人搶會再放一段，然後換下一首', () => {
+  const sim = createBuzzSim({ seed: 4, songs })
+  for (let k = 0; k < 120 * 6; k += 1) sim.step([none(), none()])
+  assert.equal(sim.mode, 'load')
+  untilBuzz(sim, (s) => s.mode === 'buzz')
+  untilBuzz(sim, (s) => s.mode === 'buzz' && s.again)
+  untilBuzz(sim, (s) => s.n === 2)
+  assert.deepEqual(sim.players.map((p) => p.hp), [BUZZ.hp, BUZZ.hp])
+})
+
+test('流行歌搶答：影片不能播就跳過，連續失敗會提早結束', () => {
+  const sim = createBuzzSim({ seed: 4, songs })
+  const types = []
+  for (let k = 0; sim.phase !== 'over' && k < 120 * 30; k += 1) { sim.media = { seq: sim.want.seq, playing: false, t: 0, failed: true }; sim.step([none(), none()]); types.push(...sim.events.splice(0).map((e) => e.type)) }
+  assert.equal(sim.phase, 'over')
+  assert.ok(types.includes('offline'))
+})
+
+test('流行歌搶答：單人對電腦打得完，不會卡住', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const rnd = createRandom(seed)
+    const sim = createBuzzSim({ seed, solo: true, songs })
+    const bots = [0, 1].map((i) => createBot(i, { level: 0.3, rnd }))
+    for (let k = 0; sim.phase !== 'over' && k < 120 * 700; k += 1) { tube(sim, () => sim.step(bots.map((b) => b(sim)))); sim.events.length = 0 }
+    assert.equal(sim.phase, 'over')
+    assert.ok(sim.n >= 3)
+  }
 })

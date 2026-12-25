@@ -9,7 +9,20 @@ export function createBot(id, { level = 0.5, rnd = Math.random } = {}) {
   let key = ''
   let wait = 0
   let jam = 0
+  // 流行歌搶答：聽到音樂停，想一下就按；單人時電腦唱的結果由規則決定
+  function buzzer(sim) {
+    const out = { x: 0, y: 0, left: false, right: false, up: false, down: false, power: false }
+    const now = `${sim.n}|${sim.mode}|${sim.again}`
+    if (now !== key) { key = now; wait = (sim.mode === 'buzz' ? mix(5.5, 1.6, k) * (0.6 + rnd() * 0.9) : 2.5 + rnd()) * (1 + slow) }
+    wait -= 1 / 120
+    if (wait > 0) return out
+    if (sim.mode === 'buzz' || (sim.mode === 'sing' && sim.by === id)) out.power = out.powerPress = true
+    else if (sim.mode === 'check' && sim.judge() === id) { const side = rnd() < 0.6 ? 'right' : 'left'; out[side] = out[`${side}Press`] = true }
+    wait = 1
+    return out
+  }
   return (sim) => {
+    if (sim.buzz) return buzzer(sim)
     const out = { x: 0, y: 0, left: false, right: false, up: false, down: false, power: false }
     const me = sim.players[id]
     if (!racing(sim) && !naming(sim)) { key = ''; return out }

@@ -77,7 +77,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const { song, mode, kind } = sim
     const { x, y } = SCREEN
     const clear = () => { head.hide(); foot.hide(); lines.forEach((l) => l.hide()) }
-    if (!song) { clear(); return }
+    if (!song || sim.buzz) { clear(); return }
     const last = sim.n >= RULES.rounds
     if (sim.phase === 'over') { clear(); return }
     if (mode === 'intro') {
@@ -142,7 +142,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     const p = sim.players[id]
     const card = sim.card(p)
     const live = !!card && sim.phase === 'fight'
-    const hide = isTouch
+    const hide = isTouch || sim.buzz
     const idle = !live || p.done >= 0 || p.out
     b.tiles.forEach((t, k) => {
       t.pop = Math.max(0, t.pop - dt * 6)
@@ -288,7 +288,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'spin': boards[id].tiles.forEach((t) => { t.pop = 1 }); break
         case 'noSkill': fx.text('能量不足', singers[id].x, singers[id].y + 1.4, { size: 13, life: 0.5, bottom: '#a8a0c8' }); break
         case 'gaugeFull': { const [x, y] = chest(id); fx.ring(x, y, 2, 'gold', { life: 0.5 }); fx.sparks(x, y, 18, 'gold', { speed: 8, life: 0.5, g: 4 }); break }
-        case 'draw': fx.text('誰都沒搶到', 0, m(ROW_Y), { size: 18, vy: 0.8, g: 0.5, life: 1.2, bottom: '#c8b8e8' }); break
+        case 'buzz': { const [x, y] = chest(id); fx.star(x, y, 2, RAMP[id], { n: 14, life: 0.3 }); fx.ring(x, y, 2.6, 'gold', { life: 0.45, thick: 6 }); fx.sparks(x, y, 26, RAMP[id], { speed: 10, life: 0.5 }); singers[id].hop(); stage.shake(0.25); break }
+        case 'draw': if (!sim.buzz) fx.text('誰都沒搶到', 0, m(ROW_Y), { size: 18, vy: 0.8, g: 0.5, life: 1.2, bottom: '#c8b8e8' }); break
         case 'hit': {
           const big = e.n >= 22 || e.last
           const self = e.why === 'self'
@@ -325,7 +326,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         if (waiting[i].t <= 0) waiting.splice(i, 1)[0].fn()
       }
       if (sung) sung.pop = Math.max(0, sung.pop - dt * 6)
-      const playing = !!sim.tune && sim.phase === 'fight'
+      const playing = (!!sim.tune || sim.mode === 'listen') && sim.phase === 'fight'
       spin += (playing ? 1 : 0.12) * dt * 3.4
       disc.u.rot.value = -spin
       const flow = beat + (playing ? clock % 1 : 0)
@@ -335,7 +336,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       hall.u.mul.value.set(0.86 + hot * 0.2 * pulse, 0.86, 0.92)
       ball.u.mul.value.set(1, 1, 1).multiplyScalar(0.85 + 0.3 * pulse)
       // 兩側燈光分別打在歌手身上，輪到接唱時更亮
-      const live = !!sim.card(sim.players[0])
+      const live = !!sim.card(sim.players[0]) || sim.mode === 'buzz'
       stage.light(singers[0].x, singers[0].y + 1.4, '#ff6a8a', 4.4, live ? 0.95 : 0.6)
       stage.light(singers[1].x, singers[1].y + 1.4, '#4fb0ff', 4.4, live ? 0.95 : 0.6)
       stage.light(0, m(SCREEN.y), '#d0a0ff', 7, 0.4 + (sung?.pop ?? 0) * 0.3)
@@ -343,7 +344,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
 
       singers.forEach((s, i) => {
         const p = sim.players[i]
-        const mood = p.stun > 0 || p.out ? 'stun' : playing && !live ? 'play' : live ? 'sing' : 'idle'
+        const mood = p.stun > 0 || p.out ? 'stun' : sim.buzz && sim.mode === 'sing' ? (sim.by === i ? 'play' : 'idle') : playing && !live ? 'play' : live ? 'sing' : 'idle'
         s.update(p, mood, flow, clock, dt)
       })
       boards.forEach((_, i) => board(sim, i, dt))
