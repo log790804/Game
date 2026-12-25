@@ -41,8 +41,8 @@ export function createSinger(kit, id) {
     play(name, o = {}) { if (act?.name !== 'down') act = { name, t: 0, gut: (hits += 1) % 2 === 0, ...o } },
     hop() { hop = 0; speed += 2.4 },
     hit(k) { flash = 1; speed -= 5; sway.push(side * (2 + k * 4)) },
-    // mood：play 伴奏｜stun 選錯｜idle 等待
-    update(mood, beat, clock, dt) {
+    // mood：play 伴奏｜stun 選錯或被干擾｜idle 等待
+    update(mood, beat, clock, dt, bet = false) {
       let pose = null
       if (act) {
         act.t += dt
@@ -72,7 +72,7 @@ export function createSinger(kit, id) {
       cur.at(x, Y + air)
       flash = Math.max(0, flash - dt * 7)
       cur.flash(flash > 0.55 ? '#ffffff' : '#ff3a3a', flash > 0.55 ? 0.8 : flash * 0.9)
-      cur.edge(TINT[id], 0)
+      cur.edge(bet ? '#ffd45a' : TINT[id], bet ? 0.7 + 0.3 * Math.cos(clock * 10) : 0) // 加碼時發金光
     }
   }
 }
