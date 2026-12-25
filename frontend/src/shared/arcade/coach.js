@@ -26,6 +26,12 @@ const TIPS = {
   game10: (s) => (s.sides[0].danger ? ['top', '', '快堆到頂了，先把橫排填滿消掉', true] : null),
   game11: ({ tanks: [me, foe] }) => (me.alive && !foe.alive ? ['siege', '', '電腦正在重生，趁現在去轟右邊的基地'] : null),
   game12: ({ tanks: [me] }) => (me.charging ? ['charge', '', '按越久飛越遠，差不多了就放開'] : null),
+  game27: (s) => {
+    const [me, foe] = s.players
+    if (s.mode !== 'hold') return null
+    if (s.holder === 0) return me.gauge >= 100 && me.ink > 0 ? ['back', 'D', '被潑墨了，現在放可以潑回去', true] : ['link', '', `選「${s.need}」開頭、沒有錯字的成語`]
+    return me.gauge >= 100 && foe.ink <= 0 ? ['ink', 'D', '能量滿了，潑墨遮住電腦的字'] : !me.sniped ? ['snipe', '', '先選對就能燒掉電腦的引信'] : null
+  },
   game13: (s) => {
     if (s.mode !== 'turn' || s.turn !== 0 || s.used < 0.5) return null
     if (s.danger[0].length) return ['win', '', '你已經連了四顆，補上第五顆就贏']

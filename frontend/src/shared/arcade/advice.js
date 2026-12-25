@@ -62,6 +62,12 @@ const RULES = {
     [!me.stats.parries, '這場沒有彈回砲彈。砲彈快打到你時開護盾（S），會直接飛回去。'],
     [!me.stats.evades, '電腦蓄力時換個位置。同方向連點兩下可以衝刺閃開。']
   ],
+  game27: ({ players: [me] }) => [
+    [me.stats.wrong >= 4, `接錯 ${me.stats.wrong} 次，每次引信都會燒掉一截。開頭對了先別急，再看一眼有沒有錯字。`],
+    [!me.stats.snipes, '這場沒有搶答成功過。炸彈在電腦手上時先選對，牠的引信會變短。'],
+    [!me.stats.inks, '這場沒有潑墨。能量滿了就放（D），電腦會看不清楚選項。'],
+    [me.stats.links > 0, '電腦在接的時候就先找出正確答案，它的最後一個字是你下一題的開頭。']
+  ],
   game13: ({ players: [me, foe] }) => [
     [me.stats.blocks < 2 && foe.stats.threes + foe.stats.fours >= 2, '你很少擋電腦的棋。牠連成三顆、兩邊都空著時，要馬上擋住一邊。'],
     [foe.stats.threes + foe.stats.fours > 1 && !me.stats.parries, '光彈都沒有彈開。圈圈縮到底時按落子（空白鍵），就不會少掉思考時間。'],
