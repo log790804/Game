@@ -14,7 +14,7 @@ import { createWords } from './words'
 const art = (n) => assetUrl(`/assets/G27/pixel/${n}.png`)
 const TINT = ['#ff4a5a', '#3f9dff']
 const RAMP = ['fire', 'ice']
-const KEYS = [['A', 'W', 'D', 'S'], ['←', '↑', '→', '↓']]
+const KEYS = [['A', 'W', 'D', 'S'], ['◀', '▲', '▶', '▼']] // 細箭頭縮成像素會斷，用實心三角形
 const INK = '#2a1640'
 const RED = '#d8203a'
 const m = (px) => px / 40
@@ -92,7 +92,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       } else t.text.hide()
       t.keys.forEach((l, i) => {
         const cap = live ? keyFor(i, KEYS, KEYS[1])[k] : ''
-        if (cap) l.set(cap, x + (i ? 63 : -63), py, { size: play.solo ? 20 : i ? 17 : 14, color: TINT[i] })
+        if (cap) l.set(cap, x + (i ? 63 : -63), py, { size: play.solo ? 15 : i ? 13 : 14, color: TINT[i] })
         else l.hide()
       })
     })
