@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { gameLobbyCards } from '@/data/gameLobby'
 import { addExtra, currentMatch, playerStats, scoreOf, statusOf, swapChoices, swapGame, TEAM_NAMES, TEAMS, winnerOf } from '@/data/tournament'
+import { createGift, giftDone, validGift } from '@/data/giftDraw'
+import GiftExchange from '@/components/home/GiftExchange.vue'
 import ScoreStrip from '@/components/home/ScoreStrip.vue'
 import VictoryCelebration from '@/components/home/VictoryCelebration.vue'
 import { assetUrl } from '@/utils/assetUrl'
@@ -68,9 +70,26 @@ function extra() {
   addExtra(run)
   focusMain()
 }
+// 交換禮物抽到一半時，離開會清掉名次與選好的位置，先問一次
+const giftGoing = computed(() => !!run.gift && run.gift.shown > 0 && !giftDone(run.gift))
+const keepGift = () => giftGoing.value && !window.confirm('交換禮物還沒開完，確定要離開嗎？抽到一半的結果會清除。')
+function again() {
+  if (!keepGift()) emit('again')
+}
 function leave() {
+  if (status.value === 'done' && keepGift()) return
   if (status.value !== 'done' && !window.confirm('確定要結束這場競賽嗎？目前的比分和賽程會清除，隊伍名單會保留。')) return
   emit('leave')
+}
+
+const giftOpen = ref(false)
+function openGift() {
+  if (!validGift(run.gift, run)) run.gift = createGift(run)
+  giftOpen.value = true
+}
+function closeGift() {
+  giftOpen.value = false
+  focusMain()
 }
 
 const celebrate = ref(status.value === 'done' && !run.seen)
@@ -129,7 +148,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       <template v-else>
         <h2 :class="winner === 'draw' ? '' : `win is-${winner}`">{{ winner === 'draw' ? '兩隊平手' : `${TEAM_NAMES[winner]}獲勝` }}</h2>
         <div class="actions">
-          <button type="button" class="px-btn primary big" @click="$emit('again')">同樣隊伍再比一次</button>
+          <button type="button" class="px-btn primary big present" @click="openGift">{{ giftGoing ? '繼續交換禮物' : run.gift && giftDone(run.gift) ? '看禮物名單' : '交換禮物' }}</button>
+          <button type="button" class="px-btn" @click="again">同樣隊伍再比一次</button>
           <button type="button" class="px-btn" @click="leave">修改隊伍</button>
         </div>
       </template>
@@ -159,6 +179,8 @@ onBeforeUnmount(() => clearTimeout(timer))
   </section>
 
   <button v-if="status !== 'done'" type="button" class="px-btn small quit" @click="leave">結束這場競賽</button>
+
+  <GiftExchange v-if="giftOpen" :gift="run.gift" :players="run.players" @close="closeGift" />
 
   <VictoryCelebration
     v-if="celebrate"
@@ -203,6 +225,9 @@ onBeforeUnmount(() => clearTimeout(timer))
 .final { display: grid; justify-items: center; gap: 24px; padding: 40px 20px; border-top: 3px solid var(--ink); }
 .final h2 { font: 900 40px/1.2 var(--display); text-align: center; }
 .final .win { color: var(--team); }
+.present { animation: wiggle 2.4s steps(1) infinite; }
+@keyframes wiggle { 0%, 24%, 100% { rotate: 0deg; } 4%, 12%, 20% { rotate: -3deg; } 8%, 16% { rotate: 3deg; } }
+@media (prefers-reduced-motion: reduce) { .present { animation: none; } }
 
 .detail { display: grid; grid-template: 'red history blue' / 1fr 1.6fr 1fr; gap: 28px; padding: 22px 26px 26px; border-top: 3px solid var(--ink); }
 .of-red { grid-area: red; }
