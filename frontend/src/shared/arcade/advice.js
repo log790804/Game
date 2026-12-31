@@ -114,7 +114,7 @@ const RULES = {
   game22: ({ players: [me] }) => [
     [me.stats.misses >= 3 && me.stats.misses >= me.stats.finds, `點錯 ${me.stats.misses} 次，每次都要暫停。確定兩張圖不一樣再點。`],
     [!me.stats.casts && me.stats.finds > 0, '干擾卡都沒有用掉。每找到一處會拿到一張，馬上丟出去拖慢電腦（D）。'],
-    [me.stats.finds < 4, '不要隨機亂看。把畫面分成左上、右上、左下、右下，一塊一塊比對。']
+    [me.stats.finds < 7, '不要隨機亂看。把畫面分成左上、右上、左下、右下，一塊一塊比對。']
   ],
   game23: ({ players: [me] }) => [
     [me.stats.wrong >= 2, `你答錯 ${me.stats.wrong} 次，每次都少一回合。先數每位嫌疑人和幾句證詞不合，剛好等於假話數才搶答。`],

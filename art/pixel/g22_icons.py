@@ -1,4 +1,5 @@
-"""python g22_icons.py <暫存資料夾> <repo/frontend>：干擾卡圖示、兩支放大鏡與頭像（紅變色龍、藍貓頭鷹）。"""
+"""python g22_icons.py <暫存資料夾> <repo/frontend> [名稱…]：干擾卡圖示、兩支放大鏡與頭像（紅變色龍、藍貓頭鷹）。"""
+import math
 import sys
 from g22_props import *
 from g22_render import shoot
@@ -41,6 +42,30 @@ def decoy():
     F([(-.3, -.1), (-.15, -.17), (0, -.1), (.15, -.17), (.3, -.1), (.16, -.32), (-.16, -.32)], -.24, '#ffffff', .04)
 
 
+def peek():
+    S((0, 0, .1), .3, glow('#ffe27a', 1.1)); ring((0, 0, .1), .3, .035, '#fff4e0', n=30); B((0, 0, -.27), (.26, .2, .12), '#8a90b8', .03); B((0, 0, -.38), (.2, .18, .08), '#5a6090', .03)
+    for a in range(5): k = math.pi * a / 4; P([(math.cos(k) * .4, 0, .1 + math.sin(k) * .4), (math.cos(k) * .48, 0, .1 + math.sin(k) * .48)], .035, glow('#ffffff', 1.3))
+
+
+def shift():
+    w = m('#f4f0ff', rough=.5, emit='#b8a8ff', es=.3); S((0, 0, .08), (.37, .25, .4), w); S((0, .02, -.12), (.4, .22, .34), w)
+    for x in (-.25, 0, .25): S((x, 0, -.33), (.13, .18, .13), w)
+    for s in (-1, 1): S((s * .14, -.26, .14), (.07, .05, .1), '#241848', seg=12); S((s * .24, -.24, .0), (.06, .03, .04), '#ff9ac0', seg=8)
+    S((0, -.27, -.03), (.07, .05, .06), '#ff5a7a', seg=10)
+
+
+def gold_():
+    g = gold(); S((0, 0, 0), (.44, .12, .44), g); ring((0, -.1, 0), .38, .04, m('#fff0a0', metal=.6, rough=.25), n=36); star(0, 0, .24, -.16, m('#fff6c8', metal=.3, rough=.2))
+
+
+def party():
+    for x, a, c in ((-.2, .32, '#ff5a6a'), (.2, -.32, '#4ab0ff'), (0, 0, '#ffc83a')):
+        pts = [(-.18, -.32), (.18, -.32), (.18, .3), (-.18, .3)]; y = 0 if x else -.12
+        r = [(x + px * math.cos(a) - pz * math.sin(a), -.02 + px * math.sin(a) + pz * math.cos(a)) for px, pz in pts]; F(r, y, '#fff4e0', .04)
+        i = [(x + px * .74 * math.cos(a) - pz * .8 * math.sin(a), -.02 + px * .74 * math.sin(a) + pz * .8 * math.cos(a)) for px, pz in pts]; F(i, y - .05, c, .03)
+    star(0, 0, .11, -.24, '#ffffff')
+
+
 def chameleon():
     b = m('#e8443a', rough=.4, coat=.3); d = m('#b02a44', rough=.45); S((-.12, .1, -.42), (.42, .3, .34), b); S((0, 0, 0), (.42, .32, .32), b); S((.26, -.04, -.08), (.28, .24, .19), b)
     for i, (x, z, r) in enumerate(((-.36, .1, .11), (-.3, .27, .13), (-.16, .4, .13), (0, .44, .1))): S((x, .05, z), r, d if i % 2 else m('#ffb040'))
@@ -55,10 +80,12 @@ def owl():
 
 
 JOBS = dict(glass1=(lambda: glass('#ff4a4a'), 56, 56, .2, -.2), glass2=(lambda: glass('#3a9aff'), 56, 56, .2, -.2),
-            card_fog=(fog, 44, 44, 0, -.08), card_dark=(dark, 44, 44, 0, 0), card_mirror=(mirror, 44, 44, 0, 0), card_mosaic=(mosaic, 44, 44, 0, 0), card_decoy=(decoy, 44, 44, 0, .06),
+            card_fog=(fog, 44, 44, 0, -.08), card_dark=(dark, 44, 44, 0, 0), card_mirror=(mirror, 44, 44, 0, 0), card_mosaic=(mosaic, 44, 44, 0, 0), card_decoy=(decoy, 44, 44, 0, .06), card_peek=(peek, 44, 44, 0, .06),
+            rule_shift=(shift, 44, 44, 0, 0), rule_gold=(gold_, 44, 44, 0, 0), rule_party=(party, 44, 44, 0, 0),
             face1=(chameleon, 34, 34, .04, -.02), face2=(owl, 34, 34, 0, .04))
 if __name__ == '__main__':
     tmp, root = sys.argv[1:3]
     for n, (f, w, h, cx, cz) in JOBS.items():
+        if sys.argv[3:] and n not in sys.argv[3:]: continue
         shoot(w, h, cx, cz, f'{tmp}/{n}.exr', f, spp=64); c, al = cut(f'{tmp}/{n}.exr'); wt = np.array([.6, .8, .5]); px = c[al]; pal, _ = kmeans2(np.tile(px, (4, 1)) * wt, 28, iter=20, minit='++', seed=3); pal = pal[np.isfinite(pal).all(1)]
         Image.fromarray((paint(c, al, pal, wt) * 255 + .5).astype('uint8')).save(f'{root}/public/assets/G22/pixel/{n}.png', optimize=True)

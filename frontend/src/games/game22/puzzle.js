@@ -83,7 +83,7 @@ function weigh(rnd, list, level, count) {
 }
 
 // 回傳 { key, title, items, diffs }；diffs 每一項的 side 是哪一張圖（0 上／左、1 下／右）被改過
-export function createPuzzle(rnd, key, round = 0, count = 5) {
+export function createPuzzle(rnd, key, round = 0, count = 9) {
   const scene = SCENES[key]
   const level = LEVELS[Math.min(round, LEVELS.length - 1)]
   for (;;) {
@@ -103,25 +103,41 @@ export function createPuzzle(rnd, key, round = 0, count = 5) {
       used[kind] = (used[kind] ?? 0) + 1
       diffs.push({ i, kind, t, side: rnd() < 0.5 ? 0 : 1, box, x, y, by: -1 })
     }
-    if (diffs.length === count && items.length >= 16) return { key, title: scene.title, items, diffs, level }
+    if (diffs.length === count && items.length >= 16) return { key, title: scene.title, items, diffs, level, version: 0 }
   }
 }
 
-// 假不同：在一張圖上多改一件原本相同的東西
-export function createDecoy(rnd, puzzle) {
-  const { items, diffs } = puzzle
-  const level = { color: 1, shape: 1, gone: 1, min: 110 }
-  for (const i of shuffle(rnd, items.map((_, k) => k))) {
-    const [x, y] = mid(items[i].box)
-    if (diffs.some((d) => d.i === i || Math.hypot(d.x - x, d.y - y) < 44)) continue
-    // 旁邊那一處不同改過之後會變大，假的也要避開
-    const list = changes(rnd, items, i, level, SCENES[puzzle.key].pool).filter(({ t }) => !t || !diffs.some((d) => hits(d.box, boxOf(items[i].slot, t))))
+// 在原本相同的道具裡挑一件來改，避開 others（其他不同與假的不同）。near 有給就先試離那裡最近的
+function alter(rnd, puzzle, level, others, apart, near) {
+  const { items } = puzzle
+  const far = (i) => { const [x, y] = mid(items[i].box); return Math.hypot(x - near.x, y - near.y) }
+  let order = shuffle(rnd, items.map((_, k) => k))
+  if (near) order = order.sort((a, b) => far(a) - far(b))
+  for (const i of order) {
+    const [ax, ay] = mid(items[i].box)
+    if (others.some((d) => d.i === i || Math.hypot(d.x - ax, d.y - ay) < apart)) continue
+    // 旁邊那一處不同改過之後會變大，也要避開
+    const list = changes(rnd, items, i, level, SCENES[puzzle.key].pool).filter(({ t }) => !t || !others.some((d) => hits(d.box, boxOf(items[i].slot, t), 2)))
     if (!list.length) continue
     const { kind, t } = pick(rnd, list)
     const box = t ? union(items[i].box, boxOf(items[i].slot, t)) : items[i].box
-    return { i, kind, t, side: 1, box, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 }
+    const [x, y] = mid(box)
+    return { i, kind, t, side: 1, box, x, y }
   }
   return null
+}
+
+// 假的不同：只有被干擾的人看得到；near 是出招的人放大鏡的位置
+export const createDecoy = (rnd, puzzle, near = null) => alter(rnd, puzzle, { color: 1, shape: 1, gone: 1, min: 110 }, puzzle.diffs, 44, near)
+
+// 讓第 k 處不同跑到別的道具上；extra 是目前場上假的不同。成功回傳 true
+export function moveDiff(rnd, puzzle, k, extra = []) {
+  // 自己原本那一件也不能再選，不然等於沒有動
+  const d = alter(rnd, puzzle, puzzle.level, [...puzzle.diffs, ...extra], 50, null)
+  if (!d) return false
+  puzzle.diffs[k] = { ...d, side: rnd() < 0.5 ? 0 : 1, by: -1, gold: puzzle.diffs[k].gold }
+  puzzle.version += 1
+  return true
 }
 
 // 某一張圖實際要畫的東西：[{ slot, s }]，s 為 null 代表不見了
