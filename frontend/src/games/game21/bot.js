@@ -50,7 +50,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
     const me = sim.players[id]
     const foe = sim.players[1 - id]
     const ball = sim.ball
-    const o = { x: 0, down: false, jump: false, attack: false, power: false }
+    const o = { x: 0, down: false, jump: false, attack: false }
     if (sim.mode === 'dead' || sim.phase !== 'fight') return finish(o)
 
     // 對手擊球後要過一段時間才反應過來
@@ -60,7 +60,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
       react = ball.kind === 'free' ? 0.05 : 0.3 - level * 0.2
       err = (rnd() + rnd() - 1) * (1.5 - level * 1.2)
       const r = rnd()
-      mind = r < 0.5 + level * 0.3 ? 'spike' : r < 0.9 ? 'tip' : 'lob'
+      mind = r < 0.8 + level * 0.12 ? 'spike' : 'lob'
       aim = null
     }
     react -= DT
@@ -85,9 +85,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
         const reach = near < 1.1 && ball.y > me.y + 0.9 && ball.y < me.y + 3.1
         go(ball.x - me.dir * 0.35, 0.1)
         if (reach && me.state === 'free') {
-          if (ball.by === 1 - id && ball.kind !== 'free') o.power = true
-          else if (mind === 'tip' && abs(ball.x) < 3.4) o.power = true
-          else o.attack = true
+          o.attack = true
         }
         if (reach || me.state === 'spike') {
           if (aim === null) aim = pickAim(sim, me, foe)
@@ -99,8 +97,6 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
       }
       return finish(o)
     }
-
-    if (me.gauge >= 100 && !me.armed && rnd() < 0.02) { o.attack = o.power = true; return finish(o) }
 
     if (!plan.mine) {
       // 對手準備在網前殺球時跳起來攔
@@ -121,7 +117,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
     }
     if (fast) {
       go(spot, 0.2)
-      if (near < 1.1 && ball.y < 2.9 && rnd() < 0.08 + level * 0.4) o.power = true
+      if (near < 1.1 && ball.y < 2.9 && rnd() < 0.08 + level * 0.4) { o.x = 0; o.attack = true }
       return finish(o)
     }
     const h = plan.hit
@@ -134,8 +130,8 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
     }
     go(max(-COURT + 0.5, min(COURT - 0.5, spot - me.dir * 0.25)), 0.14)
     if (near < 0.95 && ball.y < 2.7 && ball.vy < 0) {
-      o.power = rnd() < 0.3
-      if (sim.touches >= 3) o.x = me.dir
+      o.attack = rnd() < 0.3
+      if (o.attack) o.x = 0
     }
     return finish(o)
   }
@@ -144,7 +140,7 @@ export function createBot(id, { level = 0.5, seed = 7 } = {}) {
     const r = {
       x: o.x, y: o.down ? -1 : o.jump ? 1 : 0, down: o.down, downPress: false,
       jump: o.jump, jumpPress: o.jump && !prev.jump,
-      attack: o.attack, attackPress: o.attack, power: o.power, powerPress: o.power
+      attack: o.attack, attackPress: o.attack, power: false, powerPress: false
     }
     prev.jump = o.jump
     return r

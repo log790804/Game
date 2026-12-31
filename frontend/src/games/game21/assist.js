@@ -8,14 +8,13 @@ const RUN = 6.4
 const LOOK = 1 / 60
 const IDLE = { act: '', now: false, go: false, t: 9, x: 0 }
 
-// 每個動作的名稱與電腦版按鍵；空中的攔網與托球是同一個鍵
+// 每個動作的名稱與電腦版按鍵。除了跳，全部都是同一顆攻擊鍵
 export const ACTS = {
   jump: { text: '跳', key: 'jump' },
   spike: { text: '殺球', key: 'attack' },
-  set: { text: '托球', key: 'power' },
+  set: { text: '接球', key: 'attack' },
   dive: { text: '撲球', key: 'attack' },
-  block: { text: '攔網', key: 'power' },
-  arm: { text: '必殺', key: 'both' }
+  block: { text: '攔網', key: 'attack' }
 }
 
 // 球接下來的路線：每 1/60 秒一點，到落地為止
@@ -71,7 +70,6 @@ function judge(sim, id) {
     // 對手在網前跳起來要殺球：跟著跳起來攔
     const threat = !foe.ground && foe.vy > -3 && abs(ball.x) < 2.6 && abs(ball.x - foe.x) < 1.6 && ball.y > 3
     if (threat && abs(p.x) < 3.4) return { act: 'jump', go: true, t: 0, x: -p.dir * 1.2, why: 'block' }
-    if (p.gauge >= 100 && !p.armed && sim.mode === 'rally') return { act: 'arm', go: true, t: 0, x: -p.dir * 4 }
     return { ...IDLE, x: -p.dir * 3.8 }
   }
 
@@ -83,11 +81,12 @@ function judge(sim, id) {
     const wait = high.t - 0.36
     return { act: 'jump', go: wait <= 0 && abs(p.x - x) < 1.3, t: max(0, wait), x }
   }
-  // 低球：到得了就托，到不了就撲
+  // 低球：走得到就用身體頂，不用按鍵；快球才提示按攻擊接穩，到不了就撲
   const low = line.find((q) => own(q) && q.y < 2.5 && (q.vy < 0 || hot)) ?? end
   const spot = max(-COURT + 0.5, min(COURT - 0.5, low.x - p.dir * 0.2))
   const far = abs(end.x - p.x)
   if (need(end.x) > end.t + 0.04 && far > 1.3) return { act: 'dive', go: end.t < 0.5 && far < 1.4 + 9 * min(0.5, end.t + 0.05), t: max(0, end.t - 0.4), x: end.x }
+  if (!hot) return { ...IDLE, x: spot }
   return { act: 'set', go: low.t < 0.16 && abs(low.x - p.x) < 1.35, t: low.t, x: spot }
 }
 
@@ -194,7 +193,7 @@ export function createHelper(id) {
     const step = look(sim, p)
     const press = inp.smartPress || inp.jumpPress || inp.attackPress || inp.powerPress
     // 按鍵只代表「要打」，方向鍵與搖桿仍決定往哪裡打
-    const out = { x: inp.x, y: inp.jump ? 0 : inp.y, down: inp.down, jump: false, attack: false, power: false }
+    const out = { x: inp.x, y: inp.jump ? 0 : inp.y, down: inp.down, jump: false, attack: false }
     if (p.hitCd > 0 && !hitting) want = block = 0
     hitting = p.hitCd > 0
     if (press) { want = KEEP; early = h.t; if (step !== 'leap-block') block = 0 }
@@ -209,13 +208,12 @@ export function createHelper(id) {
         out.jumpPress = true
         // 圈快貼住球時才按，是準時：會打出更快的重砲
         p.sweet = early < 0.22
-        if (p.gauge >= 100 && !p.armed) out.attackPress = out.powerPress = true
       } else if (step === 'spike') out.attackPress = true
-      else if (step === 'set') out.powerPress = true
+      else if (step === 'set') { out.attackPress = true; out.x = 0 }
       else if (step === 'dive') { out.attackPress = true; out.x = sign(goal - p.x) || p.dir }
     }
-    if (block > 0 && !p.ground && free) out.powerPress = true
-    out.power = p.state === 'set' || p.state === 'block' || !!out.powerPress
+    if (block > 0 && !p.ground && free) out.attackPress = true
+    out.attack = p.state === 'set' || p.state === 'block' || !!out.attackPress
 
     // 沒推方向時自己跑位；越接近越慢，不會左右抖
     if (abs(inp.x) < 0.25 && sim.phase === 'fight' && sim.mode !== 'dead') {
@@ -246,11 +244,10 @@ export function createHelper(id) {
 // 第一次遇到每種時機時讓畫面停下來，教玩家按哪個鍵；按對了才繼續
 export const LESSONS = {
   jump: ['球飛高了！', '跳起來準備殺球'],
-  spike: ['就是現在！', '用力殺過去'],
-  set: ['球掉下來了！', '把球往上托高'],
+  spike: ['就是現在！', '殺球！加方向鍵改變角度'],
+  set: ['快球來了！', '把球穩穩接起來'],
   dive: ['來不及跑了！', '飛撲把球救起來'],
-  block: ['對手要殺球！', '伸手把球擋回去'],
-  arm: ['能量滿了！', '蓄勢，下一球變必殺']
+  block: ['對手要殺球！', '伸手把球擋回去']
 }
 // 輔助全開時按一下就做完整套動作
 export const EASY = {
@@ -269,7 +266,7 @@ export function createCoach(advice, learned, onLearn, any = false) {
       if (c.act) {
         c.time += DT
         const key = ACTS[c.act].key
-        const ok = inp.smartPress || (any && (inp.jumpPress || inp.attackPress || inp.powerPress)) || (key === 'both' ? inp.attackPress || inp.powerPress : inp[`${key}Press`])
+        const ok = inp.smartPress || (any && (inp.jumpPress || inp.attackPress || inp.powerPress)) || inp[`${key}Press`]
         // 停太久就放行，不會卡住
         if (!(ok && c.time > 0.25) && c.time < 8) return true
         if (ok) { learned[c.act] = true; onLearn?.(c.act) } else skip[c.act] = true
