@@ -3,14 +3,14 @@
 // 把 [from, to] 這段時間平均分給第 a 到第 b 格
 export const spread = (t, from, to, a, b) => Math.max(a, Math.min(b, a + Math.floor(((t - from) / Math.max(1e-6, to - from)) * (b - a + 1))))
 
-// 出招：起手 wind 格、命中、停住、收招 3 格。hit 是判定開始的時間，頓幀時手腳一定完全伸展。
+// 出招：起手 wind 格、命中、停住、收招 rest 格。hit 是判定開始的時間，頓幀時手腳一定完全伸展。
 // 4 個關鍵格的招式 wind = 3，5 個關鍵格的 wind = 4；skip 用在已經擺好架勢時跳過前幾格
-export function swingFrame(t, hit, off, end, wind, skip = 0) {
+export function swingFrame(t, hit, off, end, wind, skip = 0, rest = 3) {
   if (t < hit) return spread(t, 0, hit, skip, wind - 1)
   if (t < hit + Math.min(0.045, Math.max(0.02, (off - hit) * 0.6))) return wind
-  const rest = end - off
-  if (t < off + rest * 0.2) return wind + 1
-  return spread(t, off + rest * 0.2, end, wind + 2, wind + 4)
+  const slack = end - off
+  if (t < off + slack * 0.2) return wind + 1
+  return spread(t, off + slack * 0.2, end, wind + 2, wind + 1 + rest)
 }
 
 // 受擊：react 是中招後的真實秒數（頓幀時照樣前進），t / stun 是硬直進度。

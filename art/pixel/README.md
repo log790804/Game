@@ -2,9 +2,12 @@
 
 需要 Python 3.13、`bpy`、`OpenEXR`、`numpy`、`Pillow`（只有重做素材時才需要，遊戲本身不用）。
 
-1. 角色：`python render_sprites.py 0 out0`（0 騎士、1 死神）→ `python pack.py out0 p1 0` 產生圖集、法線圖與 JSON。
-   - 出招與受擊的中間格由 `tween.py` 自動補上：動作表只要寫關鍵姿勢，`render_sprites.py`、`g17_maze.py`、`g18_rig.py` 會插出蓄力、揮出、收招與受擊回復的連續格。改了格數要同步改遊戲裡挑格的程式（`shared/pixel/swing.js` 的 `swingFrame`、`reactFrame`），PNG 與 JSON 要一起換。
-2. 動作：`moves.py` 的動作表定義每一格的姿勢，`rig.py` 是角色造型。
+1. 角色（紅方赤焰劍士、藍方蒼魂死神）：`python isle_render.py 0 out0`（0 劍士、1 死神）→ `python pack.py out0 p1 0` 產生圖集、法線圖與 JSON。
+   - 造型在 `isle_rig.py`，每一格的姿勢在 `isle_moves.py`。格數或順序改了，要同步改 `frontend/src/games/game19/render/pose.js` 與 `clips.js`，PNG 與 JSON 要一起換。
+   - 節奏大師的演奏圖集：`python isle_render.py play-0 outp0` → `python pack.py outp0 p1-play 0`，圖片放 `assets/G06/pixel/`，JSON 放 `game06/render/`。
+   - 只重算部分動作：`python isle_render.py 0 out0 0/1 jab1,win`；`0/4` 到 `3/4` 可以分給四個程序同時算。
+   - 這兩張圖集由翻牌對決、節奏大師、空氣曲棍球、方塊對戰、接歌對決、成語炸彈與頒獎台共用，動作名稱不能刪。
+2. 骨架與打光：`rig.py`、`render_sprites.py` 是所有角色共用的底層；`moves.py`、`tween.py` 是第一版的動作表，仍供其他遊戲的角色使用。
 3. 場景：`python env.py island out/island.exr` → `python pack_env.py out 輸出資料夾`。
 4. 頭像：`python faces.py p1 p2 輸出資料夾`。
 5. 檢查：`python contact.py 總覽.png p1 3` 把所有動作排成一張圖。
