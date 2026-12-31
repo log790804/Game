@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createSim, DT, RULES } from '../src/games/game20/sim.js'
 import { createBot } from '../src/games/game20/bot.js'
 import { FIGHTER_IDS } from '../src/games/game20/moves.js'
+import { frameOf } from '../src/games/game20/render/fighter.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 import { createRandom } from '../src/shared/arcade/core.js'
 
@@ -311,4 +312,69 @@ test('炸彈沒人碰也會在引信燒完時爆炸，兩人站得一樣近就�
   assert.equal(sim.bomb, null)
   assert.ok(a.hp < 100)
   assert.equal(a.hp, b.hp)
+})
+
+test('抓人的一方被飛行道具打中時，被抓的人會放開，不會卡到時間結束', () => {
+  const { sim, a, b } = ready({ gap: 60 })
+  run(sim, 0.12, { 0: { attackPress: true, powerPress: true } })
+  assert.equal(a.state, 'hold')
+  assert.equal(b.state, 'grabbed')
+  sim.shots.push({ by: 1, kind: 'orb', x: a.x, y: 62, dir: -1, speed: 0, r: 24, life: 1, hits: 1, wait: 0, gone: false, t: 0 })
+  run(sim, 0.3)
+  assert.notEqual(a.state, 'hold')
+  assert.notEqual(b.state, 'grabbed')
+})
+
+test('百裂拳中途被打斷時，對手很快就能動', () => {
+  const { sim, a, b } = ready({ gap: 100, kinds: ['flame', 'wind'] })
+  a.gauge = RULES.gauge
+  run(sim, 1.4, { 0: { skillPress: true, down: true } })
+  assert.equal(a.stage, 1)
+  sim.shots.push({ by: 1, kind: 'orb', x: a.x, y: 62, dir: -1, speed: 0, r: 24, life: 1, hits: 1, wait: 0, gone: false, t: 0 })
+  run(sim, 0.7)
+  assert.notEqual(a.state, 'ultimate')
+  assert.equal(b.state, 'free')
+})
+
+test('分出勝負後，還沒收完的招式不再打人', () => {
+  const { sim, a, b } = ready({ gap: 200, kinds: ['volt', 'flame'] })
+  a.gauge = RULES.gauge
+  b.hp = 6
+  const ev = run(sim, 4, { 0: { skillPress: true, down: true } })
+  const at = ev.findIndex((e) => e.type === 'ko')
+  assert.ok(at > 0)
+  assert.equal(ev.slice(at).filter((e) => e.type === 'hit').length, 0)
+})
+
+test('百裂拳打到一半時間到，會打完再判勝負', () => {
+  const { sim, a, b } = ready({ gap: 100 })
+  a.gauge = RULES.gauge
+  a.hp = 50
+  b.hp = 55
+  run(sim, 1.3, { 0: { skillPress: true, down: true } })
+  assert.equal(a.stage, 1)
+  sim.left = 0.05
+  const ev = run(sim, 2)
+  assert.ok(types(ev).indexOf('ko') > ev.findIndex((e) => e.move === 'finish'))
+  assert.equal(sim.roundWinner, 0)
+})
+
+test('奧義特寫時會擺聚氣動作，不會停在同一格或跳躍姿勢', () => {
+  for (const kind of FIGHTER_IDS) {
+    const { sim, a } = ready({ gap: 200, kinds: [kind, 'flame'] })
+    a.gauge = RULES.gauge
+    const seen = new Set()
+    sim.step([{ skillPress: true, down: true }, {}])
+    while (sim.cine) { seen.add(frameOf(a, sim, sim.time).join()); sim.step([{}, {}]) }
+    assert.deepEqual([...seen].sort(), ['ultimate,0', 'ultimate,1', 'ultimate,2'], kind)
+  }
+})
+
+test('流星腳落地後改用蹲下緩衝的動作', () => {
+  const { sim, a } = ready({ gap: 500 })
+  run(sim, 0.2, { 0: { jumpPress: true } })
+  run(sim, 0.01, { 0: G })
+  while (!a.ground) sim.step([{}, {}])
+  assert.equal(a.state, 'attack')
+  assert.equal(frameOf(a, sim, sim.time)[0], 'land')
 })

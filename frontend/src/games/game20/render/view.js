@@ -497,9 +497,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     let ty = view / 80 - (pick ? 3.4 : view * 0.0047)
     // 手機：擂台抬高，下方留給搖桿與按鍵
     if (isTouch && !pick) { view = Math.min(Math.max(view, 290) * 1.08, 1000 / asp); ty = view * (1 / 80 - 0.36 / 40) }
+    // 崩山落岩跳得最高：鏡頭跟快一點並往上抬，人才不會跑出畫面或被血條蓋住
+    const leap = sim.fighters.some((f) => f.state === 'ultimate' && f.kind === 'rock' && !f.ground)
+    if (leap) ty = Math.max(ty, high + 2.4 - view * 0.0075)
     if (sim.phase === 'over' && sim.winner >= 0) { view = 262; tx = actors[sim.winner].x; ty = view / 80 - 1.1 }
     const lim = Math.max(0, 12.5 - (view * asp) / 80)
-    stage.look(Math.max(-lim, Math.min(lim, tx)), ty, view, 5.5)
+    stage.look(Math.max(-lim, Math.min(lim, tx)), ty, view, leap ? 11 : 5.5)
     fx.update(dt)
     hud.update(sim, real, clock)
     stage.render(dt, real)

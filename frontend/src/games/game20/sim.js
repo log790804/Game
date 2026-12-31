@@ -10,6 +10,7 @@ const BACK = 190
 const JUMP = 800
 const BUFFER = 0.16
 const PARRY = 0.12
+export const CINE = 0.95 // 奧義特寫停多久
 export const BOMB = { r: 24, fuse: 8, blast: 150 }
 const EPS = 1e-9
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -150,7 +151,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     f.invul = 0.35
     f.vx = 0
     sim.freeze = 0
-    sim.cine = { id: f.id, t: 0.95 }
+    sim.cine = { id: f.id, t: CINE }
     emit('ultimate', { id: f.id, kind: f.kind })
   }
 
@@ -220,6 +221,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
 
   // 回傳 'hit' | 'guard' | 'parry' | 'armor' | ''
   function strike(att, vic, h) {
+    if (sim.phase !== 'fight') return '' // 分出勝負後，還沒收完的招式不再打人
     if (vic.invul > 0 || ['down', 'rise', 'grabbed', 'ko', 'win'].includes(vic.state)) return ''
     const from = Math.sign(vic.x - (h.from ?? att.x)) || att.face
     const at = { x: clamp(h.at ?? vic.x - from * 18, vic.x - 40, vic.x + 40), y: vic.y + (h.h ?? 66) }
@@ -373,6 +375,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
         break
       case 'hit':
         friction = 7
+        // 百裂拳會鎖住對手；出拳的人中途被打斷時要放開
+        if (f.stun > 5 && foe.state !== 'ultimate') f.stun = f.t + 0.3
         if (f.t >= f.stun) { set(f, 'free'); foe.combo = 0 }
         break
       case 'dizzy':
@@ -438,7 +442,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
           f.vx = 0
         }
         break
-      case 'grabbed': break
+      case 'grabbed': if (foe.state !== 'hold') set(f, 'free'); break // 抓人的一方被飛行道具打中，要放開
       case 'special': updateSpecial(f, foe); friction = f.t < 0.42 && f.kind !== 'volt' && f.kind !== 'rock' ? 0 : 10; break
       case 'ultimate': updateUltimate(f, foe); friction = f.kind === 'flame' && f.stage === 0 ? 0 : 10; break
       case 'clash': friction = 12; break
@@ -492,6 +496,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
   }
 
   function shoot(f, o) {
+    if (sim.phase !== 'fight') return
     sim.shots.push({ by: f.id, x: f.x + f.face * 50, y: 62, dir: f.face, speed: 0, r: 24, life: 2, hits: 1, wait: 0, gone: false, t: 0, ...o })
   }
 
@@ -590,7 +595,8 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
       if (f.stage === 0) {
         f.vx = f.face * 900
         const r = overlap(boxOf(f, { reach: 78, lo: 0, hi: 130 }), bodyOf(foe)) && strike(f, foe, { key: 'ultimate', elem: 'flame', dmg: 4, push: 20, lift: 0, stun: 1.5, stop: 0.1, guard: 40, heavy: false })
-        if (r === 'hit') { f.stage = 1; f.t = 0; f.vx = 0; foe.stun = 9; if (!foe.ground) { foe.y = 0; foe.ground = true; set(foe, 'hit'); foe.stun = 9 } }
+        if (r === 'hit' && foe.hp <= 0) { f.stage = 2; f.t = 0; f.vx = 0 } // 第一拳就打倒，不用再連打
+        else if (r === 'hit') { f.stage = 1; f.t = 0; f.vx = 0; foe.stun = 9; if (!foe.ground) { foe.y = 0; foe.ground = true; set(foe, 'hit'); foe.stun = 9 } }
         else if (r === 'guard' || r === 'armor') { f.stage = 2; f.t = 0; f.vx = -f.face * 150 }
         else if (T > 0.5) { f.stage = 2; f.t = 0 }
       } else if (f.stage === 1) {
@@ -889,6 +895,9 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     if (got || it.t > 11) { sim.item = null; sim.itemIn = 9 + rnd() * 4 }
   }
 
+  // 摔投和百裂拳已經抓住人時，等這一招打完再判時間到
+  const locked = () => sim.fighters.some((f) => f.state === 'hold' || (f.state === 'ultimate' && f.kind === 'flame' && f.stage === 1))
+
   function checkEnd() {
     const [a, b] = sim.fighters
     const dead = [a.hp <= 0, b.hp <= 0]
@@ -896,7 +905,7 @@ export function createSim({ seed = 1, kinds = ['flame', 'volt'], seconds = RULES
     if (dead[0] && dead[1]) w = -1
     else if (dead[0]) w = 1
     else if (dead[1]) w = 0
-    else if (sim.left <= 0 && !sim.duel && !sim.cine) {
+    else if (sim.left <= 0 && !sim.duel && !sim.cine && !locked()) {
       const pa = Math.ceil(a.hp)
       const pb = Math.ceil(b.hp)
       if (pa === pb) { if (!sim.sudden) { sim.sudden = true; a.hp = b.hp = 1; emit('sudden') } } else w = pa > pb ? 0 : 1

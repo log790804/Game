@@ -1,6 +1,6 @@
 // 依模擬狀態挑選動作格，並處理閃白、殘影、壓縮回彈與受擊抖動。
 import { FIGHTERS, MOVES } from '../moves.js'
-import { RULES } from '../sim.js'
+import { CINE, RULES } from '../sim.js'
 import { createSway, reactFrame, spread, swingFrame } from '../../../shared/pixel/swing.js'
 import { TEAM, U } from './units.js'
 
@@ -8,6 +8,7 @@ const FAST = new Set(['rush', 'fly', 'dive', 'spin', 'hook'])
 // 踉蹌：沒有把人打飛的重擊，後仰幅度比一般受擊大
 export const STAGGER = new Set(['kick', 'rush', 'orb', 'beam', 'special'])
 
+const DIVE_END = MOVES.dive.wind + MOVES.dive.live
 const FIVE = new Set(['hook', 'upper', 'spin'])
 function attackFrame(f) {
   const m = MOVES[f.move]
@@ -27,16 +28,19 @@ function specialFrame(f) {
   const end = f.kind === 'volt' ? 0.52 : 0.72
   return t < end - 0.16 ? 5 : t < end - 0.08 ? 6 : 7
 }
-function ultimateFrame(f) {
+// 特寫停格時擺出聚氣動作，衣帶與光芒持續晃動；特寫結束後從聚氣接著出招
+const charge = (s) => 1 + (Math.floor(s * 10) % 2)
+function ultimateFrame(f, sim) {
   const { t } = f
+  if (sim.cine?.id === f.id) { const s = CINE - sim.cine.t; return s < 0.07 ? 0 : charge(s) }
   if (f.kind === 'flame') {
-    if (f.stage === 0) return t < 0.03 ? 0 : t < 0.06 ? 1 : 2
+    if (f.stage === 0) return 2
     if (f.stage === 1) return 3 + (Math.floor((t * 2) / 0.07) % 8) // 每拳兩格，跟著連打的節奏
     return t < 0.16 ? 9 : t < 0.32 ? 10 : 11
   }
-  if (f.kind === 'rock') return f.stage === 2 ? (t < 0.1 ? 7 : t < 0.45 ? 8 : 9) : f.vy > 700 ? 3 : f.vy > 150 ? 4 : f.vy > -250 ? 5 : 6
-  if (f.kind === 'wind') return t < 0.15 ? spread(t, 0, 0.15, 0, 2) : t < 0.66 ? 3 + (Math.floor((t - 0.15) * 40) % 8) : 11
-  return t < 0.17 ? spread(t, 0, 0.17, 0, 2) : t < 0.2 ? 3 : t < 1.3 ? 4 + (Math.floor((t - 0.2) * 16) % 4) : t < 1.4 ? 8 : 9
+  if (f.kind === 'rock') return f.stage === 0 ? 2 : f.stage === 2 ? (t < 0.1 ? 7 : t < 0.45 ? 8 : 9) : f.vy > 700 ? 3 : f.vy > 150 ? 4 : f.vy > -250 ? 5 : 6
+  if (f.kind === 'wind') return t < 0.15 ? 2 : t < 0.66 ? 3 + (Math.floor((t - 0.15) * 40) % 8) : 11
+  return t < 0.17 ? charge(t * 2) : t < 0.2 ? 3 : t < 1.3 ? 4 + (Math.floor((t - 0.2) * 16) % 4) : t < 1.4 ? 8 : 9
 }
 
 // 空中技能沿用現有動作格：火用俯衝、風用連轉、雷用聚氣放電、岩用奧義的落下與砸地
@@ -54,9 +58,12 @@ export function frameOf(f, sim, clock, land = 0, feel = {}) {
   const { t } = f
   const { react = 9, pick = 0, big = false } = feel
   switch (f.state) {
-    case 'attack': return [f.move, attackFrame(f)]
+    case 'attack':
+      // 流星腳踢完：踩到地就蹲下緩衝，踢中彈起就收腿，不維持俯衝姿勢
+      if (f.move === 'dive' && t >= DIVE_END) return f.ground ? ['land', spread(t, DIVE_END, DIVE_END + MOVES.dive.rest, 0, 3)] : ['jump', 2]
+      return [f.move, attackFrame(f)]
     case 'special': return ['special', specialFrame(f)]
-    case 'ultimate': return ['ultimate', ultimateFrame(f)]
+    case 'ultimate': return ['ultimate', ultimateFrame(f, sim)]
     case 'airSkill': return airFrame(f)
     case 'burst': return ['win', 2]
     case 'guard': return t < 0.05 && !feel.blocked ? ['guardIn', t < 0.025 ? 0 : 1] : ['guard', Math.floor(clock * 5) % 2]

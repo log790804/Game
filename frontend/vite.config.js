@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import { assetVersions } from './scripts/asset-versions.mjs'
 
 function animalVillagePrototypeIndex() {
   return {
@@ -20,6 +21,7 @@ function animalVillagePrototypeIndex() {
 }
 
 export default defineConfig({
+  define: { __ASSET_VERSIONS__: JSON.stringify(assetVersions(fileURLToPath(new URL('./public/assets', import.meta.url)))) },
   base: process.env.VITE_BASE_PATH ?? '/',
   plugins: [animalVillagePrototypeIndex(), vue()],
   server: {
