@@ -6,7 +6,6 @@
 </template>
 
 <script setup>
-import { withKey } from '@/shared/arcade/solo'
 import ArcadeGame from '@/shared/arcade/ArcadeGame.vue'
 import { isTouch } from '@/shared/touch/device'
 import { onBeforeUnmount, onMounted } from 'vue'
@@ -19,22 +18,19 @@ import { createBot } from './bot'
 import { createScene } from './render/scene'
 import { assetUrl } from '@/utils/assetUrl'
 
-const READY = (i) => (isTouch ? '必殺可用' : withKey('必殺', i, ['F+G', '.+/'], 'D'))
-const KEYS = [{ jump: 'W', attack: 'F', power: 'G', both: 'F+G' }, { jump: '↑', attack: '.', power: '/', both: '. /' }]
-const SOLO_KEYS = { jump: '空白鍵', attack: 'A', power: 'S', both: 'D' }
+const KEYS = [{ jump: 'W', attack: 'F' }, { jump: '↑', attack: '.' }]
+const SOLO_KEYS = { jump: '↑', attack: 'A' }
 const SUPER = ['赤焰流星殺', '怒濤鯊牙擊']
 
 const settings = useSettings()
 let easy = false // 這一場是不是單人而且輔助全開
 const told = (sim) => sim.guide?.tips()[0] ?? { act: '', now: false }
-// 只提示時，三顆按鈕各自在該按的時候亮起來
+// 只提示時，兩顆按鈕各自在該按的時候亮起來
 const lit = (...acts) => (sim) => { const a = told(sim); return a.now && acts.includes(a.act) }
 const ONE = [{ keys: ['smart'], text: (sim) => (told(sim).got ? '好！' : ACTS[told(sim).act]?.text ?? '等球'), lit: (sim) => told(sim).now }]
 const ALL = [
-  { keys: ['attack'], text: (sim, i) => (sim.players[i].ground ? '撲球' : '殺球'), lit: lit('spike', 'dive') },
-  { keys: ['jump'], text: '跳', lit: lit('jump') },
-  { keys: ['power'], text: (sim, i) => (sim.players[i].ground ? '托球' : '攔網'), lit: lit('set', 'block') },
-  { keys: ['attack', 'power'], text: '必殺', super: true }
+  { keys: ['attack'], text: (sim, i) => (sim.players[i].ground ? '救球' : '殺球'), lit: lit('spike', 'dive', 'set', 'block') },
+  { keys: ['jump'], text: '跳', lit: lit('jump') }
 ]
 
 // 輔助全開時不用找鍵：空白鍵、滑鼠點畫面任何地方、手機點右半邊都算「打」
@@ -61,7 +57,7 @@ const cheer = (audio, k) => {
 const pointNow = (sim) => sim.phase === 'fight' && sim.players.some((p) => sim.matchPoint(p))
 
 function note(sim, p) {
-  if (p.armed) return '必殺蓄勢中'
+  if (p.armed) return '下球必殺！'
   if (sim.phase === 'fight' && sim.matchPoint(p)) return '賽末點'
   if (sim.side === p.id && sim.touches >= 3) return `碰球 ${Math.min(sim.touches, RULES.touches)}/${RULES.touches}`
   return p.streak > 1 ? `連得 ${p.streak} 分` : ''
@@ -79,36 +75,33 @@ const game = {
   controls: [
     ['left right', '移動，身體碰到球就會頂起來'],
     ['up', '跳躍'],
-    ['attack', '空中：殺球，搭配方向鍵改變角度'],
-    ['attack', '地面：撲球，救遠處的球'],
-    ['power', '地面：托球，可以按住等球；加朝網方向會高吊過網'],
-    ['power', '空中：攔網，可以按住；球不快時是輕吊'],
-    ['attack power', '能量滿時同時按：蓄勢，下一球變必殺']
+    ['attack', '殺球／救球：空中按是殺球，加方向鍵改變角度'],
+    ['attack', '地面按是撲球救球，加左右選方向']
   ],
   solo: {
-    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a', power: 's', super: 'd' },
-    chord: ['attack', 'power'],
+    keys: { left: 'left', right: 'right', jump: 'space up', down: 'down', attack: 'a' },
     get controls() {
       return settings.level === 'full'
-        ? [['space', '打球：每顆球按一下，會自動殺球、托球、撲球、攔網（也可以點滑鼠）'], ['left right up down', '調整殺球角度；平常會自動跑位，可以不碰']]
+        ? [['space', '打球：每顆球按一下，會自動殺球、救球、攔網（也可以點滑鼠）'], ['left right up down', '調整殺球角度；平常會自動跑位，可以不碰']]
         : [
-            ['left right', '移動，身體碰到球就會頂起來'], ['up down', '殺球時按住，改變角度'], ['space', '跳躍'],
-            ['a', '空中：殺球。地面：撲球'], ['s', '地面：托球，可以按住等球。空中：攔網'], ['d', '能量滿時：蓄勢，下一球變必殺']
+            ['left right', '移動，身體碰到球就會頂起來'], ['up', '跳躍（空白鍵也可以）'],
+            ['a', '殺球／救球：空中按是殺球，加方向鍵改變角度'], ['a', '地面按是撲球救球，加左右選方向']
           ]
     }
   },
   tips: [
-    '空中殺球時按住方向：朝網是平射、下是重扣、朝網加下是斜殺、放開再按上是高吊。打到球之前還能改方向。',
+    '殺球角度：按下是重扣、左右是平射、左右加下是斜殺，放開再按上是高吊。打到球之前還能改方向。',
+    '能量滿了會自動蓄勢，下一次殺球就是必殺。',
     '球在頭頂前方、手伸到最高時才按殺球，會打出更快的「重砲」。',
     '地上的虛線圈是球的落點，先跑到那裡再出手。',
     '離網越近、跳得越高，球才能打得越陡。離網遠時會自動抬高到剛好過網。',
-    '對手殺球過來時，在球碰到你的瞬間按托球就是完美接球，會多拿能量。',
-    '看到對手在網前起跳，跟著跳起來攔網，可以把殺球直接打回去。',
-    '對手退到後場等殺球時，用輕吊讓球掉在網子後面。',
+    '對手殺球過來時站在球的路線上，球快到時按攻擊就是完美接球，會多拿能量。',
+    '看到對手在網前起跳，跟著跳起來按攻擊，可以把殺球直接打回去。',
+    '攻擊鍵可以按住，會伸著手等球來。',
     '兩邊的竹牆會反彈，可以打牆讓球轉彎。',
-    `同一邊最多連續碰 ${RULES.touches} 次，再碰就算對手得分。`,
+    `同一邊最多連續碰 ${RULES.touches} 次，快到上限時會自動把球送過網。`,
     '來回越多拍，球速越快。',
-    '必殺球碰到身體會把人轟飛，要用完美接球或攔網才擋得住。'
+    '必殺球碰到身體會把人轟飛，按攻擊去救或跳起來攔網才擋得住。'
   ],
   createSim: (o) => {
     easy = !!o.solo && settings.level === 'full'
@@ -120,22 +113,22 @@ const game = {
     stick: true,
     get help() {
       return settings.level === 'full'
-        ? [['打球', '點右半邊畫面任何地方，每顆球按一下，會自動殺球、托球、撲球、攔網'], ['搖桿', '可以不碰，會自動跑到球下面；殺球時推上下左右能改變角度']]
-        : [['搖桿', '左右移動，殺球時推上下改變角度'], ['跳', '跳起來，再按殺球'], ['殺球', '地面變成撲球，救遠處的球'], ['托球', '把球托高；空中變成攔網'], ['必殺', '能量滿時出現，下一球變必殺']]
+        ? [['打球', '點右半邊畫面任何地方，每顆球按一下，會自動殺球、救球、攔網'], ['搖桿', '可以不碰，會自動跑到球下面；殺球時推上下左右能改變角度']]
+        : [['搖桿', '左右移動，殺球時推方向改變角度'], ['跳', '跳起來，再按殺球'], ['殺球', '在地面會變成救球，飛撲把球救起來']]
     },
     get buttons() { return settings.level === 'full' ? ONE : ALL }
   },
   hud: (sim) => ({
     clock: sim.rally > 5 ? `${sim.rally} 拍` : pointNow(sim) ? '賽末點' : '',
     hurry: pointNow(sim),
-    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 40), gauge: p.armed ? 100 : Math.floor(p.gauge), ready: p.armed ? '蓄勢！' : READY(i), note: note(sim, p) }))
+    plates: sim.players.map((p, i) => ({ value: p.score, heat: Math.min(140, p.streak * 40), gauge: p.armed ? 100 : Math.floor(p.gauge), ready: '必殺！', note: note(sim, p) }))
   }),
   result: (sim) => {
     const [a, b] = sim.players
     const row = (label, key) => ({ label, a: a.stats[key], b: b.stats[key] })
     return {
       scores: [a.score, b.score],
-      rows: [{ label: '得分', a: a.score, b: b.score }, row('殺球', 'spikes'), row('重砲', 'crisp'), row('殺球得分', 'aces'), row('攔網', 'blocks'), row('完美接球', 'perfect'), row('撲救', 'dives'), row('輕吊', 'tips'), row('必殺球', 'supers'), { label: '最長來回', a: `${sim.best} 拍`, b: `${sim.best} 拍` }]
+      rows: [{ label: '得分', a: a.score, b: b.score }, row('殺球', 'spikes'), row('重砲', 'crisp'), row('殺球得分', 'aces'), row('攔網', 'blocks'), row('完美接球', 'perfect'), row('撲救', 'dives'), row('必殺球', 'supers'), { label: '最長來回', a: `${sim.best} 拍`, b: `${sim.best} 拍` }]
     }
   },
   onEvent(e, { say, sfx: s, slowMo, rumble, cutin, combo, audio, sim }) {
@@ -157,7 +150,6 @@ const game = {
         pop(340, 0.35)
         if (e.perfect) { s.parry(); rumble(e.id, 0.5, 120); if (e.big) { slowMo(0.35, 0.35); cheer(audio, 0.8) } }
         break
-      case 'tip': tone({ f: 620, to: 420, t: 0.07, type: 'triangle', v: 0.25 }); break
       case 'spike':
         if (e.big) { s.superStart(); s.boom(); cutin(e.id, SUPER[e.id]); rumble(e.id, 1, 300); cheer(audio, 0.8) } else if (e.soft) pop(300, 0.35)
         else { s.hit(e.crisp ? 0.85 : 0.55); if (e.crisp) tone({ f: 1400, to: 500, t: 0.16, type: 'square', v: 0.1 }); pop(200, 0.5); hiss({ t: 0.22, v: 0.22, f: 3200, to: 700, q: 1.2, at: 0.05 }); rumble(e.id, 0.5, 110) }

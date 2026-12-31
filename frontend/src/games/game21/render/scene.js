@@ -176,7 +176,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         fx.ring(p.x, p.y + 1, 3.2, c, { life: 0.5, thick: 6 })
         fx.sparks(p.x, p.y + 0.4, 40, c, { angle: PI / 2, spread: 1, speed: 13, life: 0.8, g: 2 })
         fx.glow(p.x, p.y + 1, 4, c, { life: 0.6, light: 1.2 })
-        say('蓄勢待發！', p.x, p.y + 3, 22, TINT[e.id])
+        say('下一球必殺！', p.x, p.y + 3, 22, TINT[e.id])
         stage.shake(0.25)
         break
       case 'spike': {
@@ -222,13 +222,6 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         stage.shake(0.28)
         break
       }
-      case 'tip':
-        m.act('tip')
-        fx.ring(e.x, e.y, 1.2, c, { life: 0.3, thick: 3 })
-        fx.star(e.x, e.y, 0.8, 'white', { n: 6, life: 0.2 })
-        for (let i = 0; i < 12; i += 1) fx.dot({ x: e.x, y: e.y, vx: p.dir * fx.R(0, 4), vy: fx.R(1, 6), g: 7, sway: 6, life: fx.R(0.4, 0.8), size: 3, ramp: c, glow: 0.6 })
-        say('輕吊', p.x, p.y + 3, 15, TINT[e.id], { life: 0.6 })
-        break
       case 'block':
         m.act('block')
         shields[e.id].a = 1.3
