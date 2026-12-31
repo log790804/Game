@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ARENAS, createSim, DT, RULES, kosOf } from '../src/games/game19/sim.js'
 import { createBot } from '../src/games/game19/bot.js'
+import { clip, SWING } from '../src/games/game19/render/clips.js'
+import { createFeel, frameOf } from '../src/games/game19/render/pose.js'
 import { createStepper, STEP } from '../src/shared/arcade/loop.js'
 
 const none = () => ({ x: 0, down: false, downPress: false, jump: false, jumpPress: false, attackPress: false, power: false, powerPress: false })
@@ -398,4 +401,71 @@ test('搖桿在臨界值附近抖動不會變成連點衝刺', () => {
   const ev = []
   for (let i = 0; i < 60; i += 1) ev.push(...run(sim, DT * 3, press({ x: i % 2 ? 0.45 : 0.55 })))
   assert.ok(!ev.some((e) => e.type === 'dash'))
+})
+
+const atlas = [1, 2].map((n) => JSON.parse(readFileSync(new URL(`../src/games/game19/render/p${n}.json`, import.meta.url))).anims)
+
+test('電腦對戰的每一刻都對得到圖集裡的格子', () => {
+  const seen = [new Set(), new Set()]
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    let s = seed
+    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
+    const sim = createSim({ seed })
+    const bots = [createBot(0, { rnd, level: 0.8 }), createBot(1, { rnd, level: 0.8 })]
+    const feels = [createFeel(), createFeel()]
+    for (let i = 0; i < 90 / DT && sim.phase !== 'over'; i += 1) {
+      if (i % 1200 === 0) for (const f of sim.fighters) f.gauge = 100
+      sim.step(bots.map((b) => b(sim)))
+      for (const e of sim.events.splice(0)) if (['land', 'flip', 'parry'].includes(e.type)) feels[e.id][e.type] = 0; else if (e.type === 'jump' && e.air) feels[e.id].flip = 0; else if (e.type === 'guard') feels[e.id].block = 0
+      for (const f of sim.fighters) {
+        if (f.out || f.respawn > 0) continue
+        feels[f.id].step(f, DT)
+        const [name, k] = frameOf(f, sim.time, feels[f.id], { cine: sim.cine > 0 && sim.cineId === f.id })
+        assert.ok(atlas[f.id][name], `沒有動作 ${name}（${f.state} ${f.move}）`)
+        assert.ok(Number.isInteger(k), `${name} 第 ${k} 格`)
+        // 一次性動作不可以超出格數而繞回開頭
+        if (!LOOPS.has(name)) assert.ok(k >= 0 && k < atlas[f.id][name].length, `${name} 第 ${k} 格`)
+        seen[f.id].add(name)
+      }
+    }
+  }
+  // 兩位合起來要播過大部分動作，免得對格寫好了卻永遠走不到
+  for (const n of ['idle', 'run', 'runIn', 'turn', 'jump', 'apex', 'fall', 'flip', 'land', 'jab1', 'jab2', 'smash', 'dashHit', 'hurt', 'fly', 'down', 'dash', 'cast', 'beam', 'rush', 'lift', 'toss']) assert.ok(seen[0].has(n) || seen[1].has(n), `沒有播到 ${n}`)
+})
+const LOOPS = new Set(['idle', 'run', 'fall', 'roll', 'teeter', 'charge', 'guard', 'fly', 'caught', 'hang', 'dizzy', 'dash', 'cast', 'beam', 'win'])
+
+test('三段連擊直接接招，每招都播到伸到最長的那一格', () => {
+  const sim = ready()
+  const [a] = faceOff(sim, 6)
+  const feel = createFeel()
+  const shown = []
+  for (let i = 0; i < 130; i += 1) {
+    sim.step([press({ attackPress: i % 8 === 0 }), none()])
+    feel.step(a, DT)
+    const f = frameOf(a, sim.time, feel).join()
+    if (f !== shown.at(-1)) shown.push(f)
+  }
+  const at = (f) => { assert.ok(shown.includes(f), `缺 ${f}：${shown.join(' ')}`); return shown.indexOf(f) }
+  assert.ok(at('jab1,3') < at('link,0') && at('link,1') < at('jab2,3') && at('jab2,3') < at('link,2') && at('link,3') < at('jab3,4'))
+  assert.ok(!shown.slice(at('jab1,0'), at('jab3,4')).some((f) => f.startsWith('idle')))
+})
+
+test('跑步放開會煞車，反方向推會先轉身', () => {
+  const sim = ready()
+  const a = sim.fighters[0]
+  const feel = createFeel()
+  const show = (seconds, x) => { const o = new Set(); for (let i = 0; i < seconds / DT; i += 1) { sim.step([press({ x }), none()]); feel.step(a, DT); o.add(frameOf(a, sim.time, feel)[0]) } return [...o] }
+  a.x = a.px = -6
+  assert.deepEqual(show(0.4, 1), ['idle', 'runIn', 'run'])
+  assert.deepEqual(show(0.4, -1), ['turn', 'runIn', 'run'])
+  assert.deepEqual(show(0.5, 0), ['skid', 'idle'])
+})
+
+test('共用圖集的其他遊戲要用的動作與格數都在', () => {
+  for (const id of [0, 1]) {
+    for (const n of Object.keys(SWING)) assert.equal(atlas[id][n].length, SWING[n][0] + 2 + SWING[n][1], n)
+    for (const n of ['jab1', 'jab3', 'upper', 'smash', 'hurt', 'gut', 'guard', 'fly', 'down', 'flip', 'land', 'stand', 'win', 'dizzy', 'caught', 'charge', 'run', id ? 'cast' : 'rush', id ? 'beam' : 'dash']) {
+      for (let t = 0; t < 0.6; t += 0.01) { const [name, k] = clip(n, t, 0.6, 0.1); assert.ok(atlas[id][name] && Number.isInteger(k), n); if (!LOOPS.has(name)) assert.ok(k < Math.max(atlas[id][name].length, name === 'rush' ? 99 : 0), `${name} ${k}`) }
+    }
+  }
 })

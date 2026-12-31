@@ -4,6 +4,7 @@ import { createPixelStage, GLSL } from '@/shared/pixel/stage'
 import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelFx } from '@/shared/pixel/fx'
 import { assetUrl } from '@/utils/assetUrl'
+import { createFlair } from '../../game20/render/flair'
 import { createFighter } from './fighter'
 import { createWorld } from './world'
 import { MOVES, SUPER } from '../sim'
@@ -24,6 +25,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
   const stage = createPixelStage(THREE, canvas, { calm, minView: 240 })
   const kit = createSpriteKit(stage)
   const fx = createPixelFx(stage)
+  const flair = createFlair(THREE, stage, fx)
   const world = createWorld(kit, stage, fx)
   const fighters = [0, 1].map((i) => createFighter(kit, stage, i))
 
@@ -180,6 +182,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           fx.glow(e.x, e.y + 0.9, 7, c, { life: 0.8, power: 1, light: 1.1 })
           for (let i = 0; i < 7; i += 1) fx.bolt(e.x + fx.R(-0.3, 0.3), e.y + 0.9, e.x + Math.cos(i) * fx.R(2, 4), e.y + 0.9 + Math.sin(i * 1.7) * 2.6, e.id ? '#c8f4ff' : '#ffd45a', { w: 3, life: 0.4 })
           fx.sparks(e.x, e.y + 0.3, 50, c, { angle: PI / 2, spread: 1.2, speed: 15, life: 0.8, g: -4 })
+          // 聚氣時光帶繞身：劍士是火龍，死神是兩道魂火
+          for (const k of e.id ? [0, 1] : [0]) flair.coil(() => [f.x, f.y], { ramp: c, dragon: !e.id, life: 0.85, width: e.id ? 0.3 : 0.5, r: 1.3, y: 0.2, rise: 1.9, turns: 1.1, spin: 10, phase: k * PI, dir: f.facing })
           stage.focus(e.x, e.y + 1, 0.8, 0.6)
           stage.flash(0.55, LIGHT[e.id])
           stage.shake(0.5)
@@ -188,6 +192,8 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
         case 'beam':
           stage.shake(0.75)
           stage.flash(0.5, '#e8fbff')
+          // 兩道魂火沿著光束盤旋前進
+          for (const k of [0, 1]) flair.ribbon({ ramp: 'ice', life: SUPER.beam.active, width: 0.26, grow: 0.2, alive: () => f.state === 'super', path: (s, t) => { const d = (1 - s) * SUPER.beam.length; return [f.x + f.facing * (0.9 + d), f.y + 1 + Math.sin(d * 1.1 - t * 26 + k * PI) * (0.35 + d * 0.07)] } })
           fx.ring(f.x + f.facing * 0.9, f.y + 0.95, 4, 'ice', { thick: 8, life: 0.45 })
           fx.star(f.x + f.facing * 0.9, f.y + 0.95, 2.6, 'ice', { n: 16, life: 0.35 })
           break
@@ -232,6 +238,10 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
             const k = smash ? 1 + f.charge * 0.35 : 1
             const delay = MOVES[e.move].start * 0.75
             fx.slash(e.x + e.facing * (0.25 + MOVES[e.move].lunge * 0.035), e.y + s[4], { from: s[0], to: s[1], r: s[2] * k, width: s[3] * k, ramp: smash && f.charge > 0.9 ? 'gold' : c, life: smash ? 0.32 : e.move === 'jab3' || e.move === 'upper' ? 0.28 : 0.2, facing: e.facing, squash: s[5], delay })
+            // 收尾與上挑多一道細刀光，並拖出光帶
+            if (e.move === 'jab3' || e.move === 'dashHit' || smash) fx.slash(e.x + e.facing * 0.5, e.y + s[4], { from: s[0] + 20, to: s[1] - 14, r: s[2] * k * 1.18, width: 0.16, ramp: 'white', life: 0.24, facing: e.facing, squash: s[5], delay: delay + 0.03 })
+            if (e.move === 'upper') flair.coil(() => [f.x + f.facing * 0.3, f.y], { ramp: c, life: 0.36, width: 0.24, r: 0.85, y: 0.3, rise: 5, turns: 0.6, spin: 16, phase: -PI / 2, dir: e.facing })
+            if (smash && f.charge > 0.6) for (const j of [0, 1]) flair.coil(() => [f.x + f.facing * 0.9, f.y], { ramp: f.charge > 0.9 ? 'gold' : c, life: 0.34, width: 0.26, r: 1.1 + j * 0.35, y: 1, turns: 0.7, spin: 20, phase: j * PI, dir: -e.facing, flat: 0.8 })
             if (smash) { fx.dust(e.x - e.facing * 0.5, e.y, 9, 1.3); fx.glow(e.x + e.facing * 1.4, e.y + 1, 2.4, c, { delay, life: 0.25 }) }
           }
           if (e.move === 'spin') sprung = 0
@@ -250,6 +260,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
             fx.ring(e.x, e.y, 7, hue(e.by), { life: 0.55, thick: 10 })
             fx.ring(e.x, e.y, 4.6, 'white', { life: 0.4, thick: 6 })
             fx.sparks(e.x, e.y, 60, hue(e.by), { speed: 20, life: 0.8, size: 3 })
+            if (e.by === 0) flair.ribbon({ ramp: 'fire', dragon: true, life: 0.75, width: 0.6, grow: 0.3, path: (s, t) => { const u = t * 7 - s * 3.4; return [e.x - e.dir * 0.9 + e.dir * u * 0.55 + Math.sin(u * 1.5) * 0.7, Math.max(0.1, e.y - 0.8 + u * 0.95)] } })
             stage.flash(0.8, '#ffffff')
             stage.shake(0.8)
           }
@@ -260,8 +271,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           if (e.k > 0.6) world.cheer(e.k * 0.8)
           break
         }
-        case 'guard': guardHit[e.id] = 1; m.react({ dir: -f.facing, k: -0.1 }); m.impulse(-2); fx.sparks(e.x, e.y, 12, c, { speed: 9, life: 0.25 }); fx.ring(e.x, e.y, 0.9, c, { life: 0.2 }); fx.glow(e.x, e.y, 1.6, c, { life: 0.18 }); break
+        case 'guard': guardHit[e.id] = 1; m.block(); m.react({ dir: -f.facing, k: -0.1 }); m.impulse(-2); fx.sparks(e.x, e.y, 12, c, { speed: 9, life: 0.25 }); fx.ring(e.x, e.y, 0.9, c, { life: 0.2 }); fx.glow(e.x, e.y, 1.6, c, { life: 0.18 }); break
         case 'parry':
+          m.parry()
           fx.star(e.x, e.y, 2.2, 'ice', { n: 16, life: 0.32 })
           fx.ring(e.x, e.y, 3.6, 'white', { life: 0.45, thick: 6 })
           fx.sparks(e.x, e.y, 34, 'ice', { speed: 17, life: 0.45 })
@@ -345,7 +357,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       const over = sim.phase === 'over'
       world.update(sim, dt, clock, a)
       sim.fighters.forEach((f, i) => {
-        fighters[i].update(f, frozen ? dt * 0.35 : dt, clock, a, { frozen, win: over && sim.winner === i && !!f.ground })
+        fighters[i].update(f, frozen ? dt * 0.35 : dt, clock, a, { frozen, win: over && sim.winner === i && !!f.ground, cine: sim.cine > 0 && sim.cineId === i })
         const x = f.px + (f.x - f.px) * a
         const y = f.py + (f.y - f.py) * a
         let gy = null
@@ -516,6 +528,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       })
       api.shown = sim.fighters.map((f) => f.damage)
       fx.update(dt)
+      flair.update(dt)
       stage.render(dt, real)
     },
     dispose: stage.dispose

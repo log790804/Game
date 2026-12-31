@@ -61,7 +61,7 @@ export function createHero(kit, id) {
         ;[name, i] = k < 1 ? clip('fly', koT, 0.7) : clip('down', koT - 0.7, 1)
       } else if (sim.phase === 'over' && sim.winner === id && !moving) [name, i] = ['win', Math.floor(time * 9)]
       else if (p.rush > 0) {
-        if (id === 0) [name, i] = !dash ? ['charge', Math.floor(time * 18)] : p.rush > 6 ? ['dash', Math.floor(time * 16)] : ['rush', 1 + ((6 - p.rush) * 2 + (p.rushT < 0.06 ? 1 : 0)) % 10]
+        if (id === 0) [name, i] = !dash ? ['charge', Math.floor(time * 18)] : p.rush > 6 ? ['dash', Math.floor(time * 16)] : ['rush', ((6 - p.rush) * 2 + (p.rushT < 0.06 ? 1 : 0)) % 16]
         else [name, i] = p.rush > 6 ? ['cast', Math.floor(time * 14)] : ['beam', Math.floor(time * 16)]
       } else if (moving) { name = 'run'; i = Math.floor(time * 32); flip = -face } else if (p.freeze > 0) [name, i] = ['caught', 0]
       else if (act) {
