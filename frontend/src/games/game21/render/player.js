@@ -10,7 +10,7 @@ const LIGHT = ['#ffb070', '#8fe9ff']
 const { abs, floor, max, min, sin, sqrt } = Math
 const pickAt = (t, cuts) => { let i = 0; while (i < cuts.length && t >= cuts[i]) i += 1; return i }
 // 打中後的動作：[動作, 起始格, 結束格, 秒數, 第一格停留]
-const AFTER = { spike: ['spike', 3, 7, 0.34, 0.07], tip: ['tip', 1, 4, 0.3, 0.09], block: ['block', 1, 3, 0.3, 0.12], set: ['set', 2, 5, 0.32, 0.03], bump: ['set', 2, 5, 0.26, 0.02] }
+const AFTER = { spike: ['spike', 3, 7, 0.34, 0.07], block: ['block', 1, 3, 0.3, 0.12], set: ['set', 2, 5, 0.32, 0.03], bump: ['set', 2, 5, 0.26, 0.02] }
 
 export function createPlayer(kit, id) {
   const sheet = kit.sheet(art(`p${id + 1}`), SHEETS[id])

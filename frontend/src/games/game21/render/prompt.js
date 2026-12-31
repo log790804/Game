@@ -99,7 +99,7 @@ export function createPrompts(stage, quad) {
         const y = max(models[i].y + 2.95, 3) + (now ? abs(sin(clock * 9)) * 0.14 : 0)
         show(tags[i], label(cap, now ? `${text}！` : text, now, !!coach), models[i].x, y)
         // 圈縮到貼住球的時候，就是該按的時候
-        if (a.act === 'arm' || a.why === 'block') continue
+        if (a.why === 'block') continue
         ring[i].visible = true
         ring[i].u.r.value = 24 + min(1, a.t) * 58
         ring[i].u.hot.value = now ? 1 : 0

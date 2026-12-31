@@ -19,12 +19,12 @@ const advice = (...a) => advise(setup(...a), 0)
 
 test('依球況提示該做的動作', () => {
   assert.equal(advice({ x: -3, y: 7 }).act, 'jump')
-  assert.equal(advice({ x: -4, y: 2.4 }).act, 'set')
+  assert.equal(advice({ x: -4, y: 2.4 }).act, '')
+  assert.equal(advice({ x: -1, y: 3.2, vx: -13, vy: -5, kind: 'smash', by: 1 }, { x: -4 }).act, 'set')
   assert.equal(advice({ x: -1, y: 2.2, vy: -3 }, { x: -5 }).act, 'dive')
   assert.equal(advice({ x: -1.4, y: 4.4 }, { x: -1.8, y: 1.6, vy: 2, ground: false }).act, 'spike')
   assert.equal(advice({ x: 0.8, y: 4, vx: -14, vy: -3, kind: 'smash', by: 1 }, { x: -1, y: 1.6, vy: 1, ground: false }).act, 'block')
   assert.equal(advice({ x: 4, y: 7 }).act, '')
-  assert.equal(advice({ x: 4, y: 7 }, { gauge: 100 }).act, 'arm')
 })
 
 test('雙人對戰只有提示：結果與沒開輔助完全相同', () => {
@@ -97,7 +97,7 @@ test('球還在對手那邊就先按，球過來時照樣打得到', () => {
 })
 
 test('教學會停下來等玩家按對的鍵，按過就不再停', () => {
-  const learned = { set: true, dive: true, spike: true, block: true, arm: true }
+  const learned = { set: true, dive: true, spike: true, block: true }
   const sim = setup({ x: -4.4, y: 7 }, {}, { learned, level: 'hint' })
   const step = (o = {}) => sim.step([{ ...noInput(), ...o }, noInput()])
   for (let i = 0; i < 240 && !sim.guide.coach.act; i += 1) step()

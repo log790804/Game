@@ -119,37 +119,48 @@ test('空中按攻擊會殺球，落地算殺球得分', () => {
 test('攔網把殺球直接打回去', () => {
   const sim = setup({ foe: 1, ball: { x: -0.4, y: 3.9, vx: 16, vy: -2, kind: 'smash', by: 0 } })
   air(sim.players[1], 1.7, 1)
-  const events = run(sim, 0.4, {}, { powerPress: true }, 'block')
+  const events = run(sim, 0.4, {}, { attackPress: true }, 'block')
   assert.ok(has(events, 'block'))
   assert.ok(sim.ball.vx < 0)
   assert.equal(sim.ball.by, 1)
 })
 
-test('空中托球碰到慢球是輕吊，會落在對手網前', () => {
-  const sim = setup({ x: -1.4, foe: 7, ball: { x: -1.1, y: 3.6 } })
-  air(sim.players[0], 1.2, 2)
-  const events = run(sim, 2, { powerPress: true }, {}, 'point')
-  assert.ok(has(events, 'tip'))
-  const e = find(events, 'point')
-  assert.equal(e.id, 0)
-  assert.ok(e.x > 0 && e.x < 3.5)
-})
-
-test('托球抓準時機是完美接球，太早按就不是', () => {
+test('接球抓準時機是完美接球，太早按就不是', () => {
   const receive = (wait) => {
     const sim = setup({ foe: 5, ball: { x: 5 - 16 * wait, y: 1.6 + 2 * wait + BALL_R, vx: 16, vy: -2, kind: 'smash', by: 0 } })
-    return find(run(sim, 0.4, {}, { powerPress: true }, 'set'), 'set')
+    return find(run(sim, 0.4, {}, { attackPress: true }, 'set'), 'set')
   }
   assert.equal(receive(0.08).perfect, true)
   assert.equal(receive(0.28).perfect, false)
 })
 
-test('朝網托球會高吊過網', () => {
-  for (const x of [-6.5, -4, -1.5]) {
-    const sim = setup({ x, foe: 7.3, ball: { x, y: 2.8, vy: -2 } })
-    const events = run(sim, 3, (i) => ({ x: i < 20 ? 1 : 0, powerPress: i === 0 }), {}, 'point')
-    assert.equal(find(events, 'set').over, true)
-    assert.equal(find(events, 'point').id, 0)
+test('快到碰球上限時，頂球、接球、救球都會自動過網', () => {
+  for (const x of [-6.5, -4, -1.5]) for (const input of [{}, { attackPress: true }, { x: 1, attackPress: true }]) {
+    const sim = setup({ x: input.x ? x - 1 : x, foe: 7.3, ball: { x, y: 2.4, vy: -3 } })
+    sim.side = 0
+    sim.touches = RULES.touches - 2
+    const events = run(sim, 3, (i) => ({ ...input, x: i < 20 ? input.x ?? 0 : 0, attackPress: i === 0 && !!input.attackPress }), {}, 'point')
+    assert.equal(find(events, 'point').id, 0, `${x} ${JSON.stringify(input)}`)
+  }
+})
+
+test('只有一顆攻擊鍵：第二顆鍵按了效果一樣', () => {
+  const go = (k) => {
+    const sim = setup({ x: -1.6, foe: 7, ball: { x: -1.2, y: 4 } })
+    air(sim.players[0], 1.6, 2)
+    run(sim, 0.5, { [k]: true })
+    return [sim.ball.x, sim.ball.y, sim.players[0].stats.spikes]
+  }
+  assert.deepEqual(go('powerPress'), go('attackPress'))
+  assert.equal(go('attackPress')[2], 1)
+})
+
+test('按左右加攻擊就往那邊撲', () => {
+  for (const x of [-1, 1]) {
+    const sim = setup({ x: -4, ball: { y: 9 } })
+    run(sim, 0.4, { x, attackPress: true })
+    assert.equal(sim.players[0].state, 'dive')
+    assert.ok((sim.players[0].x + 4) * x > 2)
   }
 })
 
@@ -170,26 +181,28 @@ test('同一邊碰球超過上限就失分', () => {
   assert.equal(find(events, 'point').id, 1)
 })
 
-test('能量滿時攻擊加托球會蓄勢，下一次殺球是必殺；沒擋好會被轟飛', () => {
-  const sim = setup({ x: -1.6, foe: 4.5, ball: { x: -1.2, y: 9, vy: 4 } })
-  const [p, o] = sim.players
-  p.gauge = 100
-  assert.ok(has(run(sim, 0.05, { attack: true, power: true, attackPress: true, powerPress: true }), 'arm'))
-  assert.equal(p.gauge, 0)
-  Object.assign(p, { state: 'free', x: -1.6 })
-  air(p, 1.6, 2)
-  Object.assign(sim.ball, { x: -1.2, y: 4, vx: 0, vy: 0 })
-  assert.equal(find(run(sim, 0.4, { attackPress: true }, {}, 'spike'), 'spike').big, true)
-  assert.equal(p.armed, false)
-  Object.assign(sim.ball, { x: o.x - 1.5, y: 1.4 })
-  assert.ok(has(run(sim, 1.2, {}, {}, 'blast'), 'blast'))
-  assert.equal(o.state, 'stun')
+test('能量滿了自動蓄勢，下一次殺球是必殺；用身體硬接會被轟飛，按攻擊救得起來', () => {
+  const go = (input) => {
+    const sim = setup({ x: -1.6, foe: 4.5, ball: { x: -1.2, y: 4 } })
+    const [p, o] = sim.players
+    p.gauge = 100
+    air(p, 1.6, 2)
+    const events = run(sim, 0.4, { attackPress: true }, {}, 'spike')
+    assert.ok(has(events, 'arm'))
+    assert.equal(find(events, 'spike').big, true)
+    assert.equal(p.armed, false)
+    Object.assign(sim.ball, { x: o.x - 1.5, y: 1.4 })
+    return run(sim, 1.2, {}, input)
+  }
+  assert.ok(has(go({}), 'blast'))
+  const saved = go({ attackPress: true })
+  assert.ok(!has(saved, 'blast') && (has(saved, 'set') || has(saved, 'save')))
 })
 
-test('能量不足時不能蓄勢', () => {
+test('能量不足時不會蓄勢', () => {
   const sim = setup()
   sim.players[0].gauge = 99
-  assert.ok(!has(run(sim, 0.05, { attack: true, power: true, attackPress: true, powerPress: true }), 'arm'))
+  assert.ok(!has(run(sim, 0.05, { attack: true, attackPress: true }), 'arm'))
 })
 
 test('平分後要領先兩分，最多打到上限', () => {
@@ -234,10 +247,10 @@ test('按著跳躍起跳後直接按攻擊是殺球；放開再按上才是高�
   assert.equal(spike((i) => ({ jump: i < 10 || i > 20, jumpPress: i === 0 })).soft, true)
 })
 
-test('按住托球會等球來；放開就收手', () => {
+test('按住攻擊會等球來；放開就收手', () => {
   const go = (hold) => {
     const sim = setup({ x: -4, ball: { x: -3.6, y: 6 } })
-    return run(sim, 0.7, (i) => ({ power: hold || i < 5, powerPress: i === 0 }), {}, 'set')
+    return run(sim, 0.7, (i) => ({ attack: hold || i < 5, attackPress: i === 0 }), {}, 'set')
   }
   assert.ok(has(go(true), 'set'))
   assert.ok(!has(go(false), 'set'))

@@ -1,7 +1,7 @@
 // 雙人排球的規則：左右各一人、中間一張網，球落在哪一邊，另一邊就得分。
 // 純 JavaScript，不碰畫面，固定每步 1/120 秒。單位約等於公尺，x 向右、y 向上，沙地 y = 0。
-// 身體碰到球就會把球頂起來；想贏要靠跳起來殺球、攔網、托球與撲球。
-import { approach, BUFFER, chord, clamp, createCore, DT, gain } from '../../shared/arcade/core.js'
+// 操作只有方向鍵加一顆攻擊鍵：身體碰到球會自動頂起來，空中按攻擊是殺球，地面按攻擊是撲球救球。
+import { approach, BUFFER, clamp, createCore, DT, gain } from '../../shared/arcade/core.js'
 
 export { DT }
 
@@ -24,22 +24,22 @@ const GRAVITY = 24
 const FALL_MORE = 16 // 按住下會快速落地
 const CEIL = 11
 // again：揮空後多久可以再揮一次。hold：按住不放時，姿勢最多維持多久等球來
-const SPIKE = { from: 0.03, to: 0.3, end: 0.4, again: 0.32 }
+const SPIKE = { from: 0.03, to: 0.34, end: 0.42, hold: 0.8, again: 0.32 }
 const BLOCK = { from: 0.03, to: 0.36, end: 0.46, hold: 1 }
-const SET = { from: 0, to: 0.24, end: 0.32, hold: 0.8, perfect: 0.13 }
+const SET = { from: 0, to: 0.24, end: 0.32, hold: 0.8, perfect: 0.18 }
 const DIVE = { to: 0.46, end: 0.74, cancel: 0.58, v: 10.5 }
 const CRISP = 1.12 // 打在甜蜜點的球速倍率
 const SERVE_WAIT = 0.9
 const { abs, hypot, max, min, sign, sqrt } = Math
 
-const newStats = () => ({ spikes: 0, aces: 0, blocks: 0, perfect: 0, dives: 0, supers: 0, tips: 0, crisp: 0 })
+const newStats = () => ({ spikes: 0, aces: 0, blocks: 0, perfect: 0, dives: 0, supers: 0, crisp: 0 })
 
 function newPlayer(id) {
   const dir = id === 0 ? 1 : -1
   return {
     id, dir, x: -dir * SERVE_X, y: 0, px: -dir * SERVE_X, py: 0, vx: 0, vy: 0, face: dir, ground: true,
     state: 'free', t: 0, // free | spike | block | set | dive | stun
-    aim: '', lifted: false, holding: false, easy: false, sweet: false, lean: 0, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0, power: 0 },
+    aim: '', lifted: false, holding: false, easy: false, sweet: false, dodge: 0, stunFor: 0, cool: 0, hitCd: 0, buf: { jump: 0, attack: 0 },
     gauge: 0, armed: false, score: 0, streak: 0, stats: newStats()
   }
 }
@@ -68,7 +68,7 @@ export function spikeVelocity(b, dir, aim, big = false, crisp = false) {
 }
 
 const aimOf = (p, inp) => {
-  const f = inp.x * p.dir > 0.3
+  const f = abs(inp.x) > 0.3 // 左右都算平射，不用分前後
   if (inp.down || inp.y < -0.3) return f ? 'downForward' : 'down'
   // 起跳時按著的「上」不算方向，放開再按才是高吊
   if (p.lifted && (inp.jump || inp.y > 0.3)) return f ? 'upForward' : 'up'
@@ -113,6 +113,16 @@ export function landing(ball) {
   const b = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy }
   for (let i = 0; i < 300 && b.y > BALL_R; i += 1) moveBall(b, 1 / 60)
   return b.x
+}
+
+// 球落地前會不會經過這個人身邊：會的話站著接就好，不用撲
+function comesTo(p, ball) {
+  const b = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy }
+  for (let i = 0; i < 200 && b.y > BALL_R; i += 1) {
+    if (abs(b.x - p.x) < 1.1 && b.y < 2.9) return true
+    moveBall(b, 1 / 60)
+  }
+  return abs(b.x - p.x) < 1.1
 }
 
 export function createSim({ seed = 1, target = RULES.target } = {}) {
@@ -183,6 +193,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     sim.server = p.id
   }
 
+  // 這一下是不是該過網了：不用另外學怎麼把球送過去
+  const last = () => sim.touches >= RULES.touches - 1
   const live = () => sim.mode === 'rally' || (sim.mode === 'serve' && sim.wait <= 0)
 
   // ───── 主動擊球 ─────
@@ -190,6 +202,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
   const inReach = (p, rx, lo, hi) => abs(ball.x - p.x - p.dir * 0.2) < rx && ball.y > p.y + lo && ball.y < p.y + hi
 
   function doSpike(p) {
+    // 打到對手殺過來的球就是攔網，直接打回去
+    if (ball.by === 1 - p.id && ball.kind !== 'free') { doBlock(p); return }
     if (!touch(p)) return
     const big = p.armed
     // 甜蜜點：剛按下就在頭頂前方的最高處打到，球速更快
@@ -212,46 +226,30 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
   }
 
   function doBlock(p) {
-    const hot = ball.by === 1 - p.id && (ball.kind === 'smash' || ball.kind === 'super')
-    if (hot) {
-      if (!touch(p)) return
-      const was = ball.kind
-      ball.vx = p.dir * clamp(abs(ball.vx) * 0.85, 9, 17)
-      ball.vy = -7
-      ball.kind = 'smash'
-      ball.by = p.id
-      p.stats.blocks += 1
-      gain(sim, p, was === 'super' ? 30 : 16)
-      sim.hitstop(was === 'super' ? 0.16 : 0.09)
-      p.hitCd = 0.3
-      emit('block', { id: p.id, big: was === 'super', x: ball.x, y: ball.y })
-      return
-    }
-    // 沒有殺球可攔就輕輕吊過網
     if (!touch(p)) return
-    const land = p.dir * 1.9
-    const vy = max(4.2, sqrt(2 * BALL_G * max(0.3, NET + 1.15 - ball.y)))
-    const fly = (vy + sqrt(vy * vy + 2 * BALL_G * max(0.2, ball.y - BALL_R))) / BALL_G
-    ball.vx = (land - ball.x) / fly
-    ball.vy = vy
-    ball.kind = 'free'
+    const was = ball.kind
+    ball.vx = p.dir * clamp(abs(ball.vx) * 0.85, 9, 17)
+    ball.vy = -7
+    ball.kind = 'smash'
     ball.by = p.id
+    p.stats.blocks += 1
+    gain(sim, p, was === 'super' ? 30 : 16)
+    sim.hitstop(was === 'super' ? 0.16 : 0.09)
     p.hitCd = 0.3
-    p.stats.tips += 1
-    gain(sim, p, 4)
-    emit('tip', { id: p.id, x: ball.x, y: ball.y })
+    emit('block', { id: p.id, big: was === 'super', x: ball.x, y: ball.y })
   }
 
-  // 托球：沒按方向是給自己做球；朝網按是高吊過網；往後按是往後拉開
+  // 球就在身邊時按攻擊：把球穩穩托高，下一拍接著殺
   function doSet(p) {
     const hot = ball.by === 1 - p.id && (ball.kind === 'smash' || ball.kind === 'super')
     const perfect = hot && p.t <= (p.easy ? 0.24 : SET.perfect)
     const big = ball.kind === 'super'
     if (!touch(p)) return
+    const over = last()
     const vy = 14.4
     const fly = (vy + sqrt(max(0, vy * vy + 2 * BALL_G * (ball.y - 3.4)))) / BALL_G
-    const land = p.lean > 0 ? p.dir * 4.6 : p.lean < 0 ? p.x - p.dir * 2.2 : p.x + p.dir * min(1.3, max(0, abs(p.x) - 1.1))
-    ball.vx = (land - ball.x) / (p.lean > 0 ? fly + 0.2 : fly)
+    const land = over ? p.dir * 4.6 : p.x + p.dir * min(1.3, max(0, abs(p.x) - 1.1))
+    ball.vx = (land - ball.x) / (over ? fly + 0.2 : fly)
     ball.vy = vy
     ball.kind = 'free'
     ball.by = p.id
@@ -261,11 +259,10 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       gain(sim, p, big ? 30 : 16)
       sim.hitstop(big ? 0.14 : 0.07)
     } else gain(sim, p, 2)
-    emit('set', { id: p.id, perfect, big, over: p.lean > 0, x: ball.x, y: ball.y })
-    if (big && !perfect) blast(p)
+    emit('set', { id: p.id, perfect, big, over, x: ball.x, y: ball.y })
   }
 
-  // 沒抓準時機就碰到必殺球：人被轟飛，球往後彈
+  // 用身體硬接必殺球：人被轟飛，球往後彈
   function blast(p) {
     ball.vx = -p.dir * (3 + sim.rnd() * 3)
     ball.vy = 11
@@ -276,10 +273,10 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
   }
 
   function doDive(p) {
-    const big = ball.kind === 'super'
     if (!touch(p)) return
-    ball.vx = clamp((p.dir * -SERVE_X * 0.62 - ball.x) * 0.75, -4.5, 4.5)
-    ball.vy = 13.6
+    const over = last()
+    ball.vx = over ? (p.dir * 4 - ball.x) / 1.65 : clamp((p.dir * -SERVE_X * 0.62 - ball.x) * 0.75, -4.5, 4.5)
+    ball.vy = over ? 16 : 13.6
     ball.kind = 'free'
     ball.by = p.id
     p.hitCd = 0.4
@@ -287,7 +284,6 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     gain(sim, p, 9)
     sim.hitstop(0.04)
     emit('save', { id: p.id, x: ball.x, y: ball.y })
-    if (big) blast(p)
   }
 
   // 身體碰到球：依碰到的位置把球頂起來
@@ -302,8 +298,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     if (kind === 'super' && p.state !== 'stun') { blast(p); return }
     ball.vx = clamp((dx / 0.94) * (hot ? 8.5 : 6.5) + p.vx * 0.3 + (abs(dx) < 0.12 ? p.dir * 1.2 : 0), -9, 9)
     ball.vy = hot ? 11.6 : 13.2
-    // 開輔助時，快碰到上限就自動把球頂過網
-    if (p.easy && sim.touches >= RULES.touches - 1) {
+    // 快碰到上限就自動把球頂過網
+    if (last()) {
       ball.vy = 15.5
       ball.vx = (p.dir * 4 - ball.x) / 1.6
     }
@@ -319,18 +315,17 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     p.t += DT
     p.cool = max(0, p.cool - DT)
     p.hitCd = max(0, p.hitCd - DT)
-    for (const k of ['jump', 'attack', 'power']) p.buf[k] = inp[`${k}Press`] ? BUFFER : max(0, p.buf[k] - DT)
-    const both = chord(p, inp)
-    if (both && p.gauge >= 100 && !p.armed && p.state !== 'stun' && sim.mode !== 'dead') {
+    for (const k of ['jump', 'attack']) p.buf[k] = inp[`${k}Press`] ? BUFFER : max(0, p.buf[k] - DT)
+    // 能量滿了自動蓄勢，下一次殺球就是必殺
+    if (p.gauge >= 100 && !p.armed && p.state !== 'stun' && sim.mode !== 'dead') {
       p.gauge = 0
       p.armed = true
-      p.buf.attack = p.buf.power = 0 // 蓄勢的同時不要又撲出去
       emit('arm', { id: p.id, x: p.x, y: p.y })
     }
     const dead = sim.mode === 'dead'
     const move = abs(inp.x) > 0.25 ? sign(inp.x) : 0
     if (!p.ground && !inp.jump && inp.y <= 0.3) p.lifted = true
-    p.holding = !!inp.power
+    p.holding = !!inp.attack
 
     if (p.state === 'stun') {
       p.vx = approach(p.vx, 0, (p.ground ? 16 : 3) * DT)
@@ -348,7 +343,7 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
       if (p.state === 'spike' && p.t >= SPIKE.again && p.buf.attack > 0) setState(p, 'free')
       const hold = p.holding && p.hitCd <= 0
       // 開輔助時，殺球按早了會一直等到球進來
-      const end = { spike: p.easy && p.hitCd <= 0 ? 9 : SPIKE.end, block: hold ? BLOCK.hold : BLOCK.end, set: hold ? SET.hold : SET.end }[p.state]
+      const end = { spike: p.easy && p.hitCd <= 0 ? 9 : hold ? SPIKE.hold : SPIKE.end, block: hold ? BLOCK.hold : BLOCK.end, set: hold ? SET.hold : SET.end }[p.state]
       if (end && p.t >= end) setState(p, 'free')
       if (p.ground && p.state === 'spike') setState(p, 'free')
       if (p.ground && p.state === 'block') setState(p, 'free')
@@ -366,32 +361,24 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
           if (!p.ground) {
             p.buf.attack = 0
             p.aim = aimOf(p, inp)
-            setState(p, 'spike')
-            emit('swing', { id: p.id, x: p.x, y: p.y })
+            // 球還在對手那邊時，在網前伸手等著攔；球在自己這邊就揮下去
+            const wall = abs(p.x) < 3 && ball.x * p.dir > 0
+            setState(p, wall ? 'block' : 'spike')
+            emit(wall ? 'reach' : 'swing', { id: p.id, x: p.x, y: p.y })
           } else {
-            // 沒按方向時自動朝球撲；球就在身邊則改成托球
+            // 按左右就往那邊撲；沒按方向時，球會到身邊就站著接，否則朝球撲
             const dx = ball.x - p.x
             p.buf.attack = 0
-            if (!move && abs(dx) < 1.1) { p.lean = 0; setState(p, 'set'); emit('ready', { id: p.id }) } else {
+            if (!move && comesTo(p, ball)) { setState(p, 'set'); emit('ready', { id: p.id }) } else {
               p.dodge = move || sign(dx) || p.dir
               setState(p, 'dive')
               emit('dive', { id: p.id, x: p.x, dir: p.dodge })
             }
           }
-        } else if (p.buf.power > 0) {
-          p.buf.power = 0
-          if (p.ground) {
-            p.lean = move * p.dir
-            setState(p, 'set')
-            emit('ready', { id: p.id })
-          } else {
-            setState(p, 'block')
-            emit('reach', { id: p.id, x: p.x, y: p.y })
-          }
         }
       }
       // 殺球前還可以改方向
-      if (p.state === 'spike' && (p.t < SPIKE.to || p.easy)) p.aim = aimOf(p, inp)
+      if (p.state === 'spike' || p.state === 'block') p.aim = aimOf(p, inp)
     }
 
     if (!p.ground) {
@@ -413,8 +400,8 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
 
     if (!live()) return
     if (p.hitCd <= 0) {
-      if (p.state === 'spike' && p.t >= SPIKE.from && (p.t <= SPIKE.to || p.easy) && inReach(p, 1.25, 0.7, 3.35)) { doSpike(p); return }
-      if (p.state === 'block' && p.t >= BLOCK.from && (p.t <= BLOCK.to || p.holding) && inReach(p, 1.05, 0.9, 3.4)) { doBlock(p); return }
+      if (p.state === 'spike' && p.t >= SPIKE.from && (p.t <= SPIKE.to || p.holding || p.easy) && inReach(p, 1.25, 0.7, 3.35)) { doSpike(p); return }
+      if (p.state === 'block' && p.t >= BLOCK.from && (p.t <= BLOCK.to || p.holding) && inReach(p, 1.05, 0.9, 3.4)) { doSpike(p); return }
       if (p.state === 'set' && p.t >= SET.from && (p.t <= SET.to || p.holding) && inReach(p, 1.2, -0.2, 2.9)) { doSet(p); return }
       if (p.state === 'dive' && p.t <= DIVE.to + 0.08 && abs(ball.x - p.x - p.dodge * 0.55) < 1.45 && ball.y < p.y + 1.5) { doDive(p); return }
     }
@@ -454,8 +441,10 @@ export function createSim({ seed = 1, target = RULES.target } = {}) {
     ball.kind = 'free'
   }
 
+  // 只有一顆攻擊鍵；手把或舊習慣按到第二顆也算攻擊
+  const one = (o) => (o.power || o.powerPress ? { ...o, attack: o.attack || o.power, attackPress: o.attackPress || o.powerPress } : o)
   sim.update = (inputs) => {
-    players.forEach((p, i) => stepPlayer(p, inputs[i]))
+    players.forEach((p, i) => stepPlayer(p, one(inputs[i])))
     stepBall()
     if (sim.mode !== 'dead') return
     sim.wait -= DT
