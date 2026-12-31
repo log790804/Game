@@ -8,6 +8,7 @@ import { RULES } from '../sim.js'
 import { createArena } from './arena.js'
 import { art, loadCast } from './art.js'
 import { createFighter } from './fighter.js'
+import { createFlair } from './flair.js'
 import { createHud } from './hud.js'
 import { ELEM, HUE, LIGHT, TEAM, U } from './units.js'
 
@@ -23,11 +24,12 @@ const number = (v) => String(Math.max(1, Math.round(v * 10)))
 export function createView(THREE, canvas, { calm = false } = {}) {
   const stage = createPixelStage(THREE, canvas, { calm, minView: 262, maxView: 540 })
   const kit = createSpriteKit(stage)
-  const fx = createPixelFx(stage)
+  const fx = createPixelFx(stage, { slashes: 18 })
+  const flair = createFlair(THREE, stage, fx)
   const arena = createArena(kit, stage, fx)
   const pic = (n, w, h, z) => kit.image(art(n), w, h, { z, normal: true }).show(false)
   const props = { bun: pic('bun', 32, 28, 15), chi: pic('chi', 28, 34, 15), chili: pic('chili', 28, 32, 15) }
-  const chunks = Array.from({ length: 9 }, (_, i) => ({ s: pic(`rock${(i % 3) + 1}`, 48, 44, 16), life: 0, x: 0, y: 0, vx: 0, vy: 0, spin: 0 }))
+  const chunks = Array.from({ length: 14 }, (_, i) => ({ s: pic(`rock${(i % 3) + 1}`, 48, 44, 16), life: 0, x: 0, y: 0, vx: 0, vy: 0, spin: 0 }))
   let chunkAt = 0
   // 噴飛的碎岩
   function chunk(x, vx, vy) {
@@ -102,7 +104,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
   colour(shade, '#ff8a2a')
   let roll = 0
   // 裂地與落岩：從地面竄起的尖岩
-  const spikes = Array.from({ length: 16 }, () => ({ life: 0, max: 1, m: quad(1, 1, 14, `void main(){ vec2 q = floor(p); float u = q.y/s.y + .5; float j = (vnoise(vec2(q.y*.16, t)) - .5)*.35; float w = (1. - u)*(.86 + j) + .03; float x = q.x/(s.x*.5); if (abs(x) > w || u > a) discard;
+  const spikes = Array.from({ length: 22 }, () => ({ life: 0, max: 1, m: quad(1, 1, 14, `void main(){ vec2 q = floor(p); float u = q.y/s.y + .5; float j = (vnoise(vec2(q.y*.16, t)) - .5)*.35; float w = (1. - u)*(.86 + j) + .03; float x = q.x/(s.x*.5); if (abs(x) > w || u > a) discard;
     float e = abs(x)/w; float f = x/w + (vnoise(q*.12 + t) - .5)*.8; vec3 k = f < -.25 ? vec3(1.,.86,.55) : f < .2 ? vec3(.80,.52,.24) : vec3(.42,.24,.26); if (vnoise(vec2(q.x*.3 + t, q.y*.1)) > .74) k = vec3(1.,.82,.30);
     if ((1. - e)*w*s.x*.5 < 1.3) k = vec3(.10,.05,.12); gl_FragColor = vec4(k, 1.); }`) }))
   let spikeAt = 0
@@ -141,6 +143,37 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     if (e.heavy) { fx.ring(X, Y, 1.7 + k * 2.2, c, { life: 0.26, thick: 2.5 }); stage.split(1 + k * 1.6) }
   }
 
+  // 技能與奧義的光帶。body 跟著角色走，招式結束或被打斷就淡出
+  const body = (f) => () => [f.x / U, f.y / U]
+  const during = (f, state, fn = () => true) => () => f.state === state && fn()
+  function specialFlair(f) {
+    const { face } = f
+    const c = ELEM[f.kind]
+    if (f.kind === 'flame') {
+      // 火龍繞身半圈後跟著拳頭往前竄
+      flair.ribbon({ ramp: c, dragon: true, width: 0.42, life: 0.8, grow: 0.16, z: 22, path: (s, t) => { const q = Math.min(1, t / 0.14); const g = s * 8 - t * 20; const out = Math.max(0, t - 0.3 - s * 0.2); return [f.x / U + face * (lerp(-0.4, 1.35, q) - s * 2.9 + out * 11), f.y / U + 1.3 + Math.sin(g) * 0.5 * (0.25 + s) + out * out * 9] } })
+      flair.ribbon({ ramp: c, width: 0.2, life: 0.5, z: 17, path: (s, t) => { const g = s * 9 - t * 24 + PI; return [f.x / U + face * (0.7 - s * 2.4), f.y / U + 1.1 + Math.sin(g) * 0.7 * (0.3 + s)] }, alive: during(f, 'special') })
+    } else if (f.kind === 'wind') {
+      for (let i = 0; i < 3; i += 1) flair.coil(body(f), { ramp: c, width: 0.26 - i * 0.04, life: 0.66, r: 1.5 - i * 0.2, y: 0.5 + i * 0.55, turns: 0.72, spin: 26, dir: face, phase: i * 2.1, flat: 0.2, z: i ? 17 : 34, alive: during(f, 'special') })
+    } else if (f.kind === 'volt') {
+      for (const i of [0, 1]) flair.coil(() => [f.x / U + face * 0.9, f.y / U + 1.3], { ramp: c, width: 0.14, life: 0.24, r: 1.1, y: 0, turns: 0.7, spin: 28, phase: i * PI, flat: i ? 0.9 : 0.35, alive: during(f, 'special') })
+    } else for (let i = 0; i < 4; i += 1) chunk(f.x / U + fx.R(-1, 1), fx.R(-1, 1), fx.R(8, 12))
+  }
+  function skyFlair(f) {
+    const { face } = f
+    const c = ELEM[f.kind]
+    const alive = during(f, 'airSkill', () => !f.stage)
+    if (f.kind === 'flame') for (const i of [0, 1]) flair.ribbon({ ramp: c, dragon: !i, width: i ? 0.22 : 0.4, life: 1, z: i ? 17 : 34, grow: 0.12, alive, path: (s, t) => { const w = Math.sin(s * 9 - t * 26 + i * PI) * 0.5 * (0.15 + s); return [f.x / U + face * (0.75 - s * 1.9) + w * 0.7, f.y / U + 0.35 + s * 2.1 + w * face * 0.6] } })
+    else if (f.kind === 'wind') for (let i = 0; i < 3; i += 1) flair.coil(body(f), { ramp: c, width: 0.26, life: 0.5, r: 1.2 + i * 0.2, y: 0.2 + i * 0.75, turns: 0.75, spin: 27, dir: face, phase: i * 2, flat: 0.22, z: i % 2 ? 17 : 34, alive })
+    else if (f.kind === 'volt') flair.coil(body(f), { ramp: c, width: 0.14, life: 0.34, r: 0.7, y: 2.3, turns: 0.8, spin: 30, flat: 0.4, alive })
+    else for (const i of [-1, 1]) flair.ribbon({ ramp: c, width: 0.24, life: 0.9, z: i < 0 ? 17 : 34, grow: 0.2, alive, path: (s, t) => [f.x / U + i * (0.25 + s * 0.5) + Math.sin(s * 6 - t * 18) * 0.12, f.y / U + 0.3 + s * 2.6] })
+  }
+  function chargeFlair(f) {
+    // 特寫聚氣：光帶由腳邊盤旋而上
+    const c = ELEM[f.kind]
+    for (const i of [0, 1]) flair.coil(body(f), { ramp: c, dragon: f.kind === 'flame' && !i, width: f.kind === 'flame' ? 0.44 : 0.26, life: 0.95, r: 1.45, y: 0.4, rise: 2, turns: 1.15, spin: 10, phase: i * PI, flat: 0.26, z: i ? 17 : 34, grow: 0.3 })
+  }
+
   function event(e, sim) {
     if (!actors) return
     const X = (e.x ?? 0) / U
@@ -152,7 +185,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const kind = f ? ELEM[f.kind] : 'fire'
     const team = HUE[e.id]
     switch (e.type) {
-      case 'round': hud.reset(); break
+      case 'round': hud.reset(); flair.stop(); break
       case 'pick': m.glow(1, '#ffffff'); fx.ring(fxX, 1, 1.8, team, { life: 0.3 }); fx.sparks(fxX, 1, 14, kind, { speed: 8 }); fx.dust(fxX, 0, 5); break
       case 'picked': fx.ring(fxX, 0.05, 2.6, kind, { squash: 0.3, life: 0.5, thick: 6 }); fx.pillar(fxX, 0, 6, 1.6, PI / 2, kind, 0.5); fx.glow(fxX, 1, 3, kind, { life: 0.5, light: 1.4 }); arena.cheer(0.6); break
       case 'jump': fx.dust(fxX, 0, 7, 0.9); m.impulse(4); break
@@ -163,6 +196,11 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         const heavy = !['jab1', 'jab2', 'airJab'].includes(e.move)
         const delay = { hook: 0.08, spin: 0.1, upper: 0.055, sweep: 0.09, kick: 0.08 }[e.move] ?? 0.04
         fx.slash(fxX + f.face * 0.3, fxY + s[4], { from: s[0], to: s[1], r: s[2], width: s[3], ramp: f.chili > 0 ? 'fire' : team, life: heavy ? 0.26 : 0.17, facing: f.face, squash: s[5], delay })
+        // 屬性色的第二道刀光；連段越後面越大
+        const grow = 1 + Math.min(4, f.combo) * 0.07
+        if (heavy || f.combo) fx.slash(fxX + f.face * 0.2, fxY + s[4], { from: s[0] - 14 * Math.sign(s[1] - s[0]), to: s[1], r: s[2] * grow * 1.16, width: s[3] * 0.5, ramp: kind, life: heavy ? 0.32 : 0.2, facing: f.face, squash: s[5], delay: delay + 0.025 })
+        if (e.move === 'spin' || e.move === 'hook') flair.coil(body(f), { ramp: kind, width: 0.2, life: 0.32, r: 1.35 * grow, y: s[4] - 0.1, turns: 0.6, spin: 21, dir: -f.face, phase: f.face > 0 ? PI : 0, flat: 0.3, alive: during(f, 'attack') })
+        if (e.move === 'upper') flair.coil(body(f), { ramp: kind, width: 0.24, life: 0.38, r: 0.95, y: 0.2, rise: 6, turns: 0.9, spin: 19, dir: f.face, flat: 0.26, alive: during(f, 'attack') })
         if (e.move === 'upper') fx.dust(fxX, 0, 7, 1)
         break
       }
@@ -171,6 +209,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         m.react({ dir: e.dir, k: e.k, high: e.y - f.y > 58, move: e.move, heavy: e.heavy })
         if (e.move === 'throw') actors[e.by].slam()
         impact(e, X, Y)
+        flair.accent(sim.fighters[e.by].kind, X, Y, e.dir, e.k)
         const last = e.move === 'finish' || e.move === 'duel'
         fx.text(number(e.dmg), f.x / U + e.dir * 0.3, f.y / U + 2.3, { size: 15 + Math.round(e.k * 12), vx: e.dir * (0.8 + e.k * 1.6), vy: 3.6 + e.k * 2, g: 9, life: 0.75, top: '#fffbe0', bottom: e.counter || e.dmg >= 10 ? '#ff5a3a' : '#ffb02a' })
         if (e.counter) callout('反擊！', X, Y + 1.8, '#ffb02a')
@@ -180,6 +219,12 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         if (e.elem === 'volt') for (let i = 0; i < 4; i += 1) fx.bolt(X, Y, X + fx.R(-2, 2), Y + fx.R(-1.2, 1.8), '#fff27a')
         if (e.elem === 'wind') fx.slash(X, Y, { from: 0, to: 300, r: 1.6, width: 0.5, ramp: ELEM.wind, life: 0.24, facing: e.dir, squash: 0.45 })
         if (e.elem === 'rock') { fx.crack(X, 0.02, 3, 'gold'); fx.dust(X, 0, 12, 1.5) }
+        if (e.move === 'finish') {
+          // 炎龍昇天：火龍繞著對手盤旋衝上天
+          const s = e.dir
+          flair.ribbon({ ramp: 'fire', dragon: true, width: 0.62, life: 1.15, grow: 0.5, path: (q, t) => { const w = t * 1.25 - q * 0.62; const g = w * 8.5 - 1.2; return [X + Math.sin(g) * (0.7 + Math.max(0, w) * 0.7) * s + w * 0.8 * s, Math.max(-0.4, 0.2 + w * 6)] } })
+          fx.pillar(X, 0, 7, 1.8, PI / 2, 'fire', 0.45); fx.crack(X, 0.02, 6, 'fire')
+        }
         if (last || e.dead) {
           fx.ring(X, Y, 6, rampOf(e), { life: 0.55, thick: 5 })
           fx.ring(X, Y, 4, 'white', { life: 0.4, thick: 3 })
@@ -245,8 +290,8 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         if (e.dmg) fx.text(number(e.dmg), X - e.dir * 0.8, Y + 0.9, { size: 16 })
         stage.shake(0.45); arena.cheer(0.4)
         break
-      case 'special': fx.ring(fxX, 0.05, 2.2, kind, { squash: 0.3, life: 0.35, thick: 5 }); fx.glow(fxX, fxY + 1, 2.2, kind, { life: 0.3, light: 1.2 }); break
-      case 'airSkill': fx.ring(fxX, fxY + 1, 1.8, kind, { life: 0.25, thick: 4 }); fx.glow(fxX, fxY + 1, 2, kind, { life: 0.25, light: 1.1 }); if (e.kind !== 'volt') fx.puff(fxX, fxY, 0.3, 'dust', { life: 0.3 }); break
+      case 'special': specialFlair(f); fx.ring(fxX, 0.05, 2.2, kind, { squash: 0.3, life: 0.35, thick: 5 }); fx.glow(fxX, fxY + 1, 2.2, kind, { life: 0.3, light: 1.2 }); break
+      case 'airSkill': skyFlair(f); fx.ring(fxX, fxY + 1, 1.8, kind, { life: 0.25, thick: 4 }); fx.glow(fxX, fxY + 1, 2, kind, { life: 0.25, light: 1.1 }); if (e.kind !== 'volt') fx.puff(fxX, fxY, 0.3, 'dust', { life: 0.3 }); break
       case 'blast':
         if (e.kind === 'flame') {
           fx.star(X, 0.4, 1.6, 'fire', { n: 13, life: 0.24 }); fx.ring(X, 0.1, 3, 'fire', { squash: 0.3, life: 0.35, thick: 5 }); fx.crack(X, 0.02, 2.6, 'fire')
@@ -283,6 +328,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         break
       case 'noGauge': fx.puff(fxX + f.face * 0.5, fxY + 1.5, 0.14, 'dust'); break
       case 'ultimate':
+        chargeFlair(f)
         fx.star(fxX, fxY + 1.1, 2.6, kind, { n: 18, life: 0.45 })
         fx.ring(fxX, fxY + 1.1, 5, kind, { life: 0.6, thick: 8 })
         fx.ring(fxX, 0.05, 3.6, kind, { squash: 0.25, life: 0.6, thick: 6 })
@@ -291,19 +337,21 @@ export function createView(THREE, canvas, { calm = false } = {}) {
         stage.focus(fxX + f.face * 0.6, fxY + 1.5, 0.8, 0.62); stage.flash(0.45, FIGHTERS[e.kind].glow); stage.shake(0.4); arena.cheer(1.3)
         break
       case 'shoot':
-        if (e.kind === 'orb') { fx.ring(fxX + f.face * 1.1, 1.3, 1.5, ELEM.volt, { life: 0.25 }); fx.star(fxX + f.face * 1.1, 1.3, 1, ELEM.volt) }
+        if (e.kind === 'orb') { const s = sim.shots.at(-1); if (s) for (const i of [0, 1]) flair.coil(() => [s.x / U, s.y / U], { ramp: ELEM.volt, width: 0.13, life: 2.2, r: 0.85, y: 0, turns: 0.42, spin: 20, phase: i * PI, dir: i ? 1 : -1, flat: 0.5, z: i ? 17 : 34, alive: () => !s.gone }); fx.ring(fxX + f.face * 1.1, 1.3, 1.5, ELEM.volt, { life: 0.25 }); fx.star(fxX + f.face * 1.1, 1.3, 1, ELEM.volt) }
         if (e.kind === 'quake') { stage.shake(0.4); fx.crack(X, 0.02, 4, 'gold'); fx.dust(X, 0, 14, 1.5); fx.star(X, 0.2, 1.3, 'gold') }
-        if (e.kind === 'tornado') { fx.ring(fxX + f.face, 1.3, 3.2, ELEM.wind, { life: 0.4 }); fx.dust(fxX + f.face, 0, 14, 1.4); stage.shake(0.3) }
+        if (e.kind === 'tornado') { const s = sim.shots.at(-1); if (s) for (let i = 0; i < 3; i += 1) flair.coil(() => [s.x / U, 0], { ramp: ELEM.wind, width: 0.3, life: 2.6, r: 1.1 + i * 0.5, y: 0.5 + i * 1.25, turns: 0.7, spin: 17 - i * 2, phase: i * 2.2, flat: 0.2, z: i === 1 ? 17 : 34, alive: () => !s.gone }); fx.ring(fxX + f.face, 1.3, 3.2, ELEM.wind, { life: 0.4 }); fx.dust(fxX + f.face, 0, 14, 1.4); stage.shake(0.3) }
         break
       case 'shotEnd': case 'shotClash': if (e.kind !== 'quake') { const c = e.kind === 'tornado' ? ELEM.wind : ELEM.volt; fx.star(X, Y, 1.2, c); fx.ring(X, Y, 2, c, { life: 0.3 }); fx.sparks(X, Y, 18, c, { speed: 11 }) } break
-      case 'beam': beamOf = e.id; stage.shake(0.6); stage.flash(0.4, '#fff8c0'); fx.ring(fxX + f.face, 1.35, 3.6, ELEM.volt, { thick: 8, life: 0.45 }); break
+      case 'beam': beamOf = e.id; for (const i of [0, 1]) flair.ribbon({ ramp: ELEM.volt, width: 0.2, life: 1, grow: 0.1, z: i ? 31 : 34, alive: during(f, 'ultimate', () => f.t < 1.15), path: (s, t) => [f.x / U + f.face * (1.1 + (1 - s) * 9), f.y / U + 1.35 + Math.sin(s * 15 + t * 30 + i * PI) * 0.85] }); stage.shake(0.6); stage.flash(0.4, '#fff8c0'); fx.ring(fxX + f.face, 1.35, 3.6, ELEM.volt, { thick: 8, life: 0.45 }); break
       case 'quake':
         stage.shake(1); stage.flash(0.4, '#ffe0a0'); stage.split(3.5)
         fx.star(X, 0.3, 3, 'gold', { n: 18, life: 0.4 }); fx.glow(X, 0.6, 5, 'gold', { life: 0.6, power: 1, light: 2.2 })
         fx.crack(X, 0.02, 11, 'gold', 0.9); fx.ring(X, 0.1, 8, 'gold', { squash: 0.22, life: 0.6, thick: 9 }); fx.dust(X, 0, 18, 2)
         callout('崩！', X, 3.6, '#ff8a2a', 32)
         for (let i = 1; i <= 5; i += 1) for (const s of [-1, 1]) spike(X + s * i * 0.95, 2.1 - i * 0.24, -s * (0.1 + i * 0.05))
-        for (let i = 0; i < 6; i += 1) chunk(X + fx.R(-1, 1), (i % 2 ? 1 : -1) * fx.R(2, 7), fx.R(9, 15))
+        for (let i = 0; i < 12; i += 1) chunk(X + fx.R(-1, 1), (i % 2 ? 1 : -1) * fx.R(1, 8), fx.R(8, 17))
+        for (const s of [-1, 1]) flair.ribbon({ ramp: 'gold', width: 0.4, life: 0.5, grow: 0.2, path: (q, t) => { const w = Math.min(1, t * 3) - q * 0.4; return [X + s * w * 5.4, Math.max(-0.3, 0.2 + Math.sin(Math.max(0, w) * PI) * 1.7)] } })
+        fx.ring(X, 0.1, 5, 'white', { squash: 0.22, life: 0.45, thick: 5, delay: 0.12 })
         break
       case 'gaugeFull': fx.ring(fxX, fxY + 1, 2.4, 'gold', { life: 0.5 }); fx.glow(fxX, fxY + 1, 2.6, 'gold', { life: 0.5, light: 1.4 }); fx.sparks(fxX, fxY + 1, 26, 'gold', { speed: 9, life: 0.6, g: 4 }); break
       case 'item': {
@@ -504,6 +552,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     const lim = Math.max(0, 12.5 - (view * asp) / 80)
     stage.look(Math.max(-lim, Math.min(lim, tx)), ty, view, leap ? 11 : 5.5)
     fx.update(dt)
+    flair.update(dt)
     hud.update(sim, real, clock)
     stage.render(dt, real)
   }
@@ -514,7 +563,7 @@ export function createView(THREE, canvas, { calm = false } = {}) {
     // 手機：點選角卡，回傳角色代號
     cardAt: (clientX, clientY) => hud?.cardAt(clientX, clientY) ?? '',
     resize(w, h, ratio) { size = [w, h, ratio]; stage.resize(w, h, ratio); hud?.resize(w, h, ratio) },
-    reset() { hud?.reset(); beamOf = -1 },
+    reset() { hud?.reset(); flair.stop(); beamOf = -1 },
     dispose() { dead = true; hud?.dispose(); stage.dispose() }
   }
 }

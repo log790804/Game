@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { createSim, DT, RULES } from '../src/games/game20/sim.js'
 import { createBot } from '../src/games/game20/bot.js'
@@ -377,4 +378,35 @@ test('流星腳落地後改用蹲下緩衝的動作', () => {
   while (!a.ground) sim.step([{}, {}])
   assert.equal(a.state, 'attack')
   assert.equal(frameOf(a, sim, sim.time)[0], 'land')
+})
+
+test('技能、空中技能與奧義每一格都對得到圖，打中時也播完整', () => {
+  for (const kind of FIGHTER_IDS) for (const team of [1, 2]) {
+    const { anims } = JSON.parse(readFileSync(new URL(`../src/games/game20/render/${kind}-${team}.json`, import.meta.url)))
+    for (const [state, name] of [['special', 'special'], ['airSkill', 'skyArt'], ['ultimate', 'ultimate']]) for (const gap of [70, 700]) {
+      const { sim, a } = ready({ gap, kinds: [kind, 'flame'] })
+      a.gauge = RULES.gauge
+      if (state === 'airSkill') run(sim, 0.25, { 0: { jumpPress: true } })
+      sim.step([{ skillPress: true, down: state === 'ultimate' }, {}])
+      assert.equal(a.state, state, kind)
+      const seen = new Set()
+      while (a.state === state) {
+        const [n, i] = frameOf(a, sim, sim.time)
+        assert.equal(n, name)
+        assert.ok(Number.isInteger(i) && i >= 0 && i < anims[name].length, `${kind} ${name} 第 ${i} 格`)
+        seen.add(i)
+        sim.step([{}, {}])
+      }
+      if (gap === 70 && state !== 'airSkill') assert.ok(seen.size >= anims[name].length * 0.8, `${kind} ${name} 只播了 ${seen.size} 格`)
+    }
+  }
+})
+
+test('連段由上一招的姿勢直接接到下一招', () => {
+  const { sim, a } = ready({ gap: 70 })
+  run(sim, 0.02, { 0: F })
+  const f = { ...a, state: 'attack', move: 'jab2', t: 0 }
+  assert.deepEqual(frameOf(f, sim, 0), ['jab2', 0])
+  assert.deepEqual(frameOf(f, sim, 0, 0, { from: 'jab1' }), ['link', 0])
+  assert.equal(frameOf({ ...f, t: 0.045 }, sim, 0, 0, { from: 'jab1' })[0], 'jab2')
 })

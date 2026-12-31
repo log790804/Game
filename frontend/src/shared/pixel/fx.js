@@ -16,7 +16,7 @@ export const RAMPS = {
   leaf: ['#d8f08a', '#8fc24e', '#4f9f45', '#25644e']
 }
 
-export function createPixelFx(stage, { z = 40 } = {}) {
+export function createPixelFx(stage, { z = 40, slashes = 10 } = {}) {
   const { THREE, scene, ppm } = stage
   const col = (c) => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace)
   const cache = new Map()
@@ -120,7 +120,7 @@ export function createPixelFx(stage, { z = 40 } = {}) {
   }
 
   // 刀光：四階色帶的新月，尾端碎裂消散。dir 1 = 逆時針
-  const slashPool = pool(10, `
+  const slashPool = pool(slashes, `
     void main(){ vec2 q = vec2(p.x, p.y/sq); float r = length(q), a = atan(q.y, q.x)*dir;
       float k = mod(a - a0, TAU)/span; float head = min(1., t*2.6), tail = max(0., t*1.5 - .5);
       if (k > head || k < 0.) discard; float u = (k - tail)/max(head - tail, .001); if (u < 0.) discard;

@@ -63,15 +63,8 @@ def brawl(d,who):
     a,b=d['rise']; lie=d['down'][-1]; up={**a,'rot':-40,'lift':-.34}; d['rise']=[mix(lie,up,.55),up,a,b,mix(b,I,.55)]
     a,b,c=d['airJab']; d['airJab']=[mix(F0,a,.6),a,mix(a,b,.45),b,mix(b,c,.5),c,mix(c,F0,.55)]
     a,b,c=d['dive']; d['dive']=[mix(F0,a,.6),a,mix(a,b,.6),b,c]
-    s=d['special']; u=d['ultimate']
-    if n=='wind':
-        d['special']=[mix(I,s[0],.55),s[0],s[1],mix(s[1],{**s[2],'yaw':-90},.5)]+loop(s[2:],('yaw',-360))+[mix(s[2],I,.4),mix(s[2],I,.75)]
-        d['ultimate']=[mix(I,u[0],.55),u[0],u[1]]+loop(u[2:],('yaw',-360))+[mix(u[2],I,.5)]
-    else:
-        d['special']=[mix(I,s[0],.55),s[0],s[1],mix(s[1],s[2],.5),s[2],s[3],mix(s[3],I,.35),mix(s[3],I,.7)]
-        if n=='flame': d['ultimate']=[mix(I,u[0],.55),u[0],u[1]]+loop(u[2:])+[mix(u[5],I,.5)]
-        elif n=='volt': d['ultimate']=[mix(I,u[0],.55),u[0],u[1],mix(u[1],u[2],.5)]+u[2:]+[mix(u[2],I,.4),mix(u[2],I,.75)]
-        else: d['ultimate']=[mix(I,u[0],.55),u[0],u[1],mix(u[1],u[2],.5),u[2],mix(u[2],u[3],.5),u[3],u[4],u[5],mix(u[5],I,.5)]
+    from brawl_skills import skills
+    d.update(skills(n))
     return d
 def island(d,who):
     I=d['idle'][0]; common(d,I)
