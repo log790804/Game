@@ -16,7 +16,7 @@ export const NAME_LENGTH = 8
 
 const clampInt = (v, a, b, fallback) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(a, Math.min(b, Math.round(Number(v)))) : fallback)
 
-function shuffle(list, rnd) {
+export function shuffle(list, rnd) {
   const a = [...list]
   for (let i = a.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rnd() * (i + 1))
