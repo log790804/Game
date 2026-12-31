@@ -18,6 +18,9 @@ def swing(I,p):
     """出招：待機 → 起手 → 揮出 → 收招 → 待機"""
     if len(p)==4: a,b,c,d=p; return [mix(I,a,.55),a,mix(a,b,.45),b,c,mix(c,d,.5),d,mix(d,I,.55)]
     a,m,b,c,d=p; return [mix(I,a,.55),a,mix(a,m,.5),m,b,c,mix(c,d,.5),d,mix(d,I,.55)]
+def strike(I,p):
+    """brawl_strikes 的招式：起手 2 格 → 8 格，起手 3 格 → 9 格；揮出前沒有中間格"""
+    w,b,c,r=p; return [mix(I,w[0],.6),*w,b,c,mix(c,r,.55),r,mix(r,I,.6)]
 def loop(p,turn=None):
     """循環動作加倍格數；turn 是走完一圈的旋轉角（欄位, 度）"""
     o=[]
@@ -41,6 +44,8 @@ def common(d,I):
     return d
 def brawl(d,who):
     I=d['idle'][0]; F0=d['fall'][0]; common(d,I); n=who.split('-')[0]
+    from brawl_strikes import strikes
+    d.update({m:strike(I,p) for m,p in strikes(n).items()})
     # 重擊踉蹌：整個人往後仰、單腳離地再踏穩
     k=1.1 if n=='rock' else 1
     big={**I,'eye':.3,'pz':I['pz']+.04,'lean':-44,'head':-40,'tw':-34,'fF':(.62*k,.34),'fB':(-.24*k,.1),'tF':-34,'hF':(.62,1.5),'hB':(-.62,1.52),'ca':318,'cw':14,'yaw':-22}
