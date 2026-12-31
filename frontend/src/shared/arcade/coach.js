@@ -29,7 +29,7 @@ const TIPS = {
   game27: (s) => {
     const [me, foe] = s.players
     if (s.mode !== 'hold') return null
-    if (s.holder === 0) return me.gauge >= 100 && me.ink > 0 ? ['back', 'D', '被潑墨了，現在放可以潑回去', true] : ['link', '', `選「${s.need}」開頭、沒有錯字的成語`]
+    if (s.holder === 0) return me.gauge >= 100 && s.fuse < 4 ? ['kick', 'D', '接不出來就把炸彈踢回去', true] : ['link', '', `選「${s.need}」開頭、沒有錯字的成語`]
     return me.gauge >= 100 && foe.ink <= 0 ? ['ink', 'D', '能量滿了，潑墨遮住電腦的字'] : !me.sniped ? ['snipe', '', '先選對就能燒掉電腦的引信'] : null
   },
   game13: (s) => {
