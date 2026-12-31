@@ -29,7 +29,7 @@
     <div v-else-if="stage === 'ladder'" class="scroll">
       <div class="ladder" :class="{ wide: n > 8 }" :style="{ '--n': n, minWidth: `${n * 24}px` }">
         <div class="tops">
-          <div v-for="c in n" :key="c" class="top" :class="{ open: winnerAt[c - 1], hit: hitGift === c }" :style="{ '--c': winnerAt[c - 1]?.color }">
+          <div v-for="c in n" :key="c" class="top" :class="{ open: winnerAt[c - 1], hit: hitGift === c, out: chance && !chance.has(c - 1) }" :style="{ '--c': winnerAt[c - 1]?.color }">
             <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path class="k" d="M3 1h4v1h2V1h4v3h2v4h-1v7H2V8H1V4h2z" /><path class="b" d="M2 5h12v2H2zM3 8h10v6H3z" /><path class="r" d="M7 5h2v9H7zM4 2h2v2H4zM10 2h2v2h-2zM6 3h4v2H6z" /></svg>
             <b>{{ c }}</b>
             <span v-if="n <= 8">{{ winnerAt[c - 1]?.name ?? '' }}</span>
@@ -41,8 +41,10 @@
             <path v-for="t in trails" :key="t.rank" class="trail" :d="t.d" :style="{ stroke: t.color, opacity: focus === -1 || focus === t.rank ? 1 : 0.25 }" />
             <template v-if="live"><path class="trail glow" :d="live.d" /><path class="trail now" :d="live.d" :style="{ stroke: live.color }" /></template>
           </svg>
+          <template v-if="box.w && !done">
+            <div v-for="t in tiles" :key="t.key" class="tile" :class="{ alt: t.alt, open: cells.has(t.key), next: nextKey === t.key }" :style="t.style" @click="nextKey === t.key && openTile()"><span>？</span></div>
+          </template>
           <img v-if="live" class="climber" :src="faces[live.team]" alt="" :style="{ transform: `translate(${live.x}px, ${live.y}px)` }">
-          <p v-if="!gift.opened" class="hint">橫線先藏起來，爬到了才會出現</p>
           <div v-if="banner" :key="banner.rank" class="banner" :class="`is-${banner.team}`" aria-live="polite"><b>{{ banner.name }}</b><span>拿到</span><strong>{{ banner.gift }}</strong><span>號禮物</span></div>
         </div>
         <div class="bottoms">
@@ -70,9 +72,12 @@
           <button ref="mainRef" type="button" class="px-btn primary big" @click="random" @keydown="noRepeat">隨機選一條</button>
           <button type="button" class="px-btn" @click="randomAll">剩下的全部隨機</button>
         </template>
-        <button v-else-if="!done || climbing" ref="mainRef" type="button" class="px-btn primary big" @click="nextOpen" @keydown="noRepeat">{{ climbing ? '直接看結果' : `開獎：${nameOf(gift.order[n - 1 - gift.opened])}` }}</button>
+        <template v-else-if="!done">
+          <button ref="mainRef" type="button" class="px-btn primary big" @click="climbing ? openTile() : nextUp()" @keydown="noRepeat">{{ climbing ? '打開下一格' : `${nameOf(gift.order[current])} 上場` }}</button>
+          <button v-if="climbing" type="button" class="px-btn" @click="skip">直接看結果</button>
+        </template>
         <button v-else ref="mainRef" type="button" class="px-btn primary big" @click="stage = 'list'" @keydown="noRepeat">看領獎名單</button>
-        <button v-if="gift.picks.length && !gift.opened" type="button" class="px-btn" @click="undo">上一位重選</button>
+        <button v-if="gift.picks.length && !gift.opened && !climbing" type="button" class="px-btn" @click="undo">上一位重選</button>
       </template>
       <button v-else ref="mainRef" type="button" class="px-btn" @click="stage = 'ladder'">看格子圖</button>
       <button v-if="canAuto" type="button" class="px-btn" :aria-pressed="auto" @click="toggleAuto">{{ auto ? '停止自動' : '自動播放' }}</button>
@@ -116,7 +121,7 @@ const heading = computed(() => {
   if (stage.value === 'rank') return '個人得分排名'
   if (stage.value === 'list') return '拿著號碼領禮物'
   if (!picked.value) return `第 ${gift.picks.length + 1} 名 ${nameOf(gift.order[gift.picks.length])}，請選一條線`
-  if (climbing.value) return `${nameOf(gift.order[n - gift.opened])} 往上爬`
+  if (climbing.value) return `${nameOf(gift.order[current.value])} 往上爬，打開格子找路`
   return done.value ? '全部開獎完畢' : '爬格子抽禮物'
 })
 const focusMain = () => nextTick(() => mainRef.value?.focus({ preventScroll: true }))
@@ -179,12 +184,12 @@ function undo() { undoPick(gift); focusMain() }
 // ---- 開獎 ----
 const climbing = ref(false)
 const progress = ref(0)
+const current = computed(() => n - 1 - gift.opened) // 正在爬或下一位上場的名次
 const banner = ref(null)
 const hitGift = ref(0)
 const focus = ref(-1)
 let raf = 0
-// 正在爬的那一位已經算在 gift.opened 裡，畫面要等爬完才公布
-const isOpen = (rank) => rank >= n - gift.opened + (climbing.value ? 1 : 0)
+const isOpen = (rank) => rank >= n - gift.opened
 const winnerAt = computed(() => {
   const a = Array(n)
   if (picked.value) gift.order.forEach((p, k) => { if (isOpen(k)) a[giftOf(gift, k) - 1] = { name: nameOf(p), color: colorOf(k) } })
@@ -192,7 +197,7 @@ const winnerAt = computed(() => {
 })
 const slotClass = (c) => {
   const k = rankAt.value[c]
-  return k === undefined ? 'free' : [`is-${gift.order[k].team}`, { now: climbing.value && k === n - gift.opened, open: isOpen(k) }]
+  return k === undefined ? 'free' : [`is-${gift.order[k].team}`, { now: climbing.value && k === current.value, open: isOpen(k) }]
 }
 const slotLabel = (c) => {
   const k = rankAt.value[c]
@@ -201,43 +206,69 @@ const slotLabel = (c) => {
 }
 function hover(c) {
   const k = rankAt.value[c]
-  focus.value = k !== undefined && isOpen(k) && !climbing.value ? k : -1
+  focus.value = k !== undefined && done.value ? k : -1
 }
 
-function nextOpen() {
+// 整張圖用格子蓋住，每位上場時重新蓋好。按一次開一格，走到下一個還蓋著的格子就停下來。
+// 路線在選完位置時就決定了，這裡只是逐格揭曉；爬到頂才寫入 gift，中途重新整理會讓同一位重爬一次。
+const cells = ref(new Set())
+const stopAt = ref(0) // 正停在哪一格前面
+const moving = ref(false)
+const BANDS = n > 20 ? 3 : 4
+const nextKey = computed(() => (climbing.value && !moving.value ? route.value?.stops[stopAt.value]?.key : null))
+
+function nextUp() {
   audio.unlock()
   clearTimeout(timer)
-  if (climbing.value) { arrive(); return }
-  const rank = openNext(gift)
-  if (rank < 0) return
+  if (climbing.value || done.value || !box.value.w) return
   banner.value = null
   hitGift.value = 0
   focus.value = -1
+  cells.value = new Set()
+  stopAt.value = 0
   climbing.value = true
-  progress.value = 0
-  if (calm) { arrive(); return }
-  const total = (n > 20 ? 3.4 : n > 10 ? 4.6 : 6) * (rank === 0 ? 1.35 : 1)
-  const turns = routeOf(rank).turns
-  let start = 0
-  let passed = 0
+  progress.value = route.value.stops[0].at
+  audio.sfx.jump()
+  queueAuto(900)
+}
+function openTile() {
+  if (!climbing.value || moving.value) return
+  audio.unlock()
+  clearTimeout(timer)
+  const { stops } = route.value
+  const uncover = (i) => { cells.value.add(stops[i].key); audio.sfx.grab() }
+  uncover(stopAt.value)
+  // 人多時同一層的格子連著開，只在每一層停下來
+  let next = stopAt.value + 1
+  const passes = (i) => cells.value.has(stops[i].key) || (n > 8 && stops[i].band === stops[i - 1].band)
+  const goal = () => stops[next]?.at ?? 1
+  if (stops[stopAt.value].band === BANDS - 1) audio.tone({ f: 180, to: 520, t: 0.5, type: 'sawtooth', v: 0.08 })
+  moving.value = true
+  let last = 0
   const step = (now) => {
-    start ||= now
-    const t = Math.min(1, (now - start) / 1000 / total)
-    // 最後一段放慢，留懸念
-    progress.value = 1 - (1 - t) ** 1.35
-    while (passed < turns.length && turns[passed] <= progress.value) {
-      audio.tone({ f: 330 * 2 ** (Math.min(passed, 18) / 12), t: 0.12, type: 'square', v: 0.1 })
-      passed += 1
-    }
-    if (t >= 1) arrive()
-    else raf = requestAnimationFrame(step)
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0
+    last = now
+    progress.value = calm ? goal() : Math.min(goal(), progress.value + dt / (n > 20 ? 2.6 : 4))
+    while (progress.value >= goal() && next < stops.length && passes(next)) { if (!cells.value.has(stops[next].key)) uncover(next); next += 1 }
+    if (progress.value < goal()) { raf = requestAnimationFrame(step); return }
+    moving.value = false
+    if (next >= stops.length) { arrive(); return }
+    stopAt.value = next
+    audio.tone({ f: 330 * 2 ** (Math.min(next, 18) / 12), t: 0.14, type: 'square', v: 0.1 })
+    queueAuto(650)
   }
   raf = requestAnimationFrame(step)
 }
+function skip() {
+  route.value.stops.forEach((s) => cells.value.add(s.key))
+  arrive()
+}
 function arrive() {
   cancelAnimationFrame(raf)
-  const rank = n - gift.opened
+  clearTimeout(timer)
+  moving.value = false
   climbing.value = false
+  const rank = openNext(gift)
   const p = gift.order[rank]
   hitGift.value = giftOf(gift, rank)
   banner.value = { rank, team: p.team, name: nameOf(p), gift: hitGift.value }
@@ -254,7 +285,19 @@ const observer = new ResizeObserver(([e]) => { box.value = { w: Math.round(e.con
 watch(fieldRef, (el, old) => { if (old) observer.unobserve(old); if (el) observer.observe(el) })
 const px = (c) => Math.round((c + 0.5) * box.value.w / n)
 // 橫線高度稍微錯開，看起來像手畫的；錯開幅度小於半列，不會改變順序
-const py = (r, left) => Math.round(box.value.h * (1 - (r + 1 + (((left * 7 + r * 13) % 5) - 2) * 0.12) / (gift.rows.length + 1)))
+const EDGE = 24 // 上下各留一小段不蓋，看得到線頭
+const yAt = (row) => Math.round(EDGE + (box.value.h - EDGE * 2) * (1 - row / (gift.rows.length + 1)))
+const py = (r, left) => yAt(r + 1 + (((left * 7 + r * 13) % 5) - 2) * 0.12)
+// 第 b 層的下緣，落在兩列橫線之間，橫線不會壓在格子邊上
+const floorY = (b) => yAt(b <= 0 ? 0 : b >= BANDS ? gift.rows.length + 1 : Math.round((b * gift.rows.length) / BANDS) + 0.5)
+const tiles = computed(() => {
+  const list = []
+  const edge = (c) => Math.round((c * box.value.w) / n)
+  for (let b = 0; b < BANDS; b += 1) for (let c = 0; c < n; c += 1) {
+    list.push({ key: `${b}-${c}`, alt: (b + c) % 2 === 1, style: { left: `${edge(c)}px`, width: `${edge(c + 1) - edge(c)}px`, top: `${floorY(b + 1)}px`, height: `${floorY(b) - floorY(b + 1)}px` } })
+  }
+  return list
+})
 
 // 完整路線：折線頂點、每個頂點的累計長度比例
 function routeOf(rank) {
@@ -267,49 +310,69 @@ function routeOf(rank) {
   for (let i = 1; i < pts.length; i += 1) len.push(len[i - 1] + Math.abs(pts[i][0] - pts[i - 1][0]) + Math.abs(pts[i][1] - pts[i - 1][1]))
   const all = len.at(-1) || 1
   const at = len.map((v) => v / all)
-  return { pts, at, steps, turns: steps.map((_, i) => at[i * 2 + 1]) }
+  // stops：依序進入的格子，以及走到格子邊緣時的長度比例
+  const stops = []
+  let band = -1
+  let col = from
+  for (let i = 1; i < pts.length; i += 1) {
+    const [x0, y0] = pts[i - 1]
+    const [x1, y1] = pts[i]
+    if (y0 === y1) {
+      col = steps[(i - 2) / 2].to
+      stops.push({ key: `${band}-${col}`, band, at: (len[i - 1] + Math.abs(x1 - x0) / 2) / all })
+    }
+    while (y0 !== y1 && band + 1 < BANDS && y1 < floorY(band + 1)) {
+      band += 1
+      stops.push({ key: `${band}-${col}`, band, at: (len[i - 1] + y0 - floorY(band)) / all })
+    }
+  }
+  return { pts, at, stops }
 }
 const toPath = (pts) => `M${pts.map((p) => p.join(' ')).join('L')}`
 const trails = computed(() => {
   if (!picked.value || !box.value.w) return []
-  return gift.order.map((_, rank) => rank).filter(isOpen).map((rank) => ({ rank, color: colorOf(rank), d: toPath(routeOf(rank).pts) }))
+  return gift.order.map((_, rank) => rank).filter((rank) => (done.value ? true : banner.value?.rank === rank)).map((rank) => ({ rank, color: colorOf(rank), d: toPath(routeOf(rank).pts) }))
 })
-const route = computed(() => (climbing.value && box.value.w ? routeOf(n - gift.opened) : null))
+const route = computed(() => (climbing.value && box.value.w ? routeOf(current.value) : null))
 const live = computed(() => {
   if (!route.value) return null
   const { pts, at } = route.value
   const i = Math.max(1, at.findIndex((v) => v >= progress.value))
   const k = (progress.value - at[i - 1]) / (at[i] - at[i - 1] || 1)
   const head = [0, 1].map((j) => Math.round(pts[i - 1][j] + (pts[i][j] - pts[i - 1][j]) * k))
-  const rank = n - gift.opened
+  const rank = current.value
   return { d: toPath([...pts.slice(0, i), head]), x: head[0], y: head[1], color: colorOf(rank), team: gift.order[rank].team }
 })
-// 只畫已經有人走過的橫線；全部開完才整張公開
+// 以目前位置和上面剩下的列數推算還搆得到的禮物，搆不到的變暗
+const chance = computed(() => {
+  if (!live.value) return null
+  const { x, y } = live.value
+  const left = gift.rows.filter((_, r) => yAt(r + 1.24) <= y).length
+  const col = (x * n) / box.value.w - 0.5
+  return new Set(gift.order.map((_, g) => g).filter((g) => !winnerAt.value[g] && Math.abs(g - col) <= left + 0.51))
+})
 const grid = computed(() => {
   const { w, h } = box.value
   if (!w) return ''
   let d = ''
   for (let c = 0; c < n; c += 1) d += `M${px(c)} 0V${h}`
-  const seen = new Set()
-  if (picked.value) gift.order.forEach((_, rank) => { if (isOpen(rank)) climb(gift.rows, gift.picks[rank]).steps.forEach((s) => seen.add(`${s.r}-${s.left}`)) })
-  route.value?.steps.forEach((s, i) => { if (route.value.turns[i] <= progress.value + 0.015) seen.add(`${s.r}-${s.left}`) })
-  gift.rows.forEach((row, r) => row.forEach((c) => { if ((done.value && !climbing.value) || seen.has(`${r}-${c}`)) d += `M${px(c)} ${py(r, c)}H${px(c + 1)}` }))
+  gift.rows.forEach((row, r) => row.forEach((c) => { d += `M${px(c)} ${py(r, c)}H${px(c + 1)}` }))
   return d
 })
 
 // ---- 自動播放與慶祝 ----
 const auto = ref(false)
-const canAuto = computed(() => (stage.value === 'rank' ? gift.shown < n || drum.value : stage.value === 'ladder' && picked.value && (!done.value || climbing.value)))
+const canAuto = computed(() => (stage.value === 'rank' ? gift.shown < n || drum.value : stage.value === 'ladder' && picked.value && !done.value))
 function advance() {
-  if (stage.value === 'rank') { if (gift.shown < n) nextRank(); else auto.value = false } else if (stage.value === 'ladder' && !done.value) nextOpen(); else auto.value = false
+  if (stage.value === 'rank') { if (gift.shown < n) nextRank(); else auto.value = false } else if (climbing.value) openTile(); else if (stage.value === 'ladder' && !done.value) nextUp(); else auto.value = false
 }
-function queueAuto() {
+function queueAuto(wait = 2200) {
   clearTimeout(timer)
-  if (auto.value) timer = setTimeout(advance, 2200)
+  if (auto.value) timer = setTimeout(advance, wait)
 }
 function toggleAuto() {
   auto.value = !auto.value
-  if (drum.value || climbing.value) return
+  if (drum.value || moving.value) return
   clearTimeout(timer)
   if (auto.value) advance()
 }
@@ -408,9 +471,17 @@ path { fill: none; }
 .wide .edge { stroke-width: 8; }
 .wide :is(.line, .trail) { stroke-width: 4; }
 .wide .trail.glow { stroke-width: 10; }
-.climber { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
-.hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 22px; font: 900 18px/1.4 var(--display); white-space: nowrap; color: var(--dim); background: var(--well); border: 3px solid var(--ink); }
-.banner { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 0.5em; padding: 0.3em 0.9em; font: 900 clamp(20px, 3.4vh, 34px)/1.3 var(--display); white-space: nowrap; background: var(--deep); border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--gold); pointer-events: none; animation: slam 0.3s steps(6); }
+.climber { z-index: 2; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
+.tile { position: absolute; display: grid; place-items: center; background: #3a2870; border: 3px solid var(--ink); box-shadow: inset 0 4px 0 #6a4ab0, inset 0 -4px 0 #251848; transition: transform 0.22s steps(5), opacity 0.22s steps(5); }
+.tile.alt { background: #46318a; }
+.tile span { font: 900 clamp(12px, min(5vh, calc(40vw / var(--n))), 40px)/1 var(--display); color: #7a5cc4; }
+.tile.next { z-index: 1; cursor: pointer; background: var(--gold); box-shadow: inset 0 4px 0 #fff0b8, inset 0 -4px 0 #b8641c; animation: beckon 0.7s steps(1) infinite; }
+.tile.next span { color: var(--ink); }
+.tile.open { transform: scale(1.25) rotate(8deg); opacity: 0; pointer-events: none; }
+.wide .tile { border-width: 2px; }
+.top.out { opacity: 0.3; }
+.top.open.out { opacity: 0.45; }
+.banner { z-index: 3; position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 0.5em; padding: 0.3em 0.9em; font: 900 clamp(20px, 3.4vh, 34px)/1.3 var(--display); white-space: nowrap; background: var(--deep); border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--gold); pointer-events: none; animation: slam 0.3s steps(6); }
 .banner strong { font-size: 2em; line-height: 1; color: var(--gold); }
 
 .slot { min-width: 0; margin: 0 3px; min-height: 46px; padding: 6px 2px; font: 900 clamp(14px, 2.4vh, 20px)/1.25 var(--display); color: var(--paper); background: var(--deep); border: 3px solid var(--ink); overflow: hidden; overflow-wrap: anywhere; }
@@ -434,6 +505,7 @@ path { fill: none; }
 }
 @keyframes slam { from { scale: 2.6; opacity: 0; } 70% { scale: 0.9; } }
 @keyframes rise { from { transform: translateY(60%); } }
+@keyframes beckon { 50% { filter: brightness(1.25); } }
 @keyframes bump { 20% { transform: translateY(-14px) scale(1.25); } 45% { transform: none; } 65% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .gift * { animation: none !important; } }
 </style>
