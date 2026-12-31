@@ -59,8 +59,9 @@ test('接對就把炸彈丟給對手，引信一次比一次短', () => {
   const sim = ready()
   const first = sim.holder
   let before = sim.fuseMax
-  assert.equal(before, RULES.fuse)
+  assert.equal(before, RULES.fuse + RULES.open)
   for (let i = 1; i <= 6; i += 1) {
+    until(sim, (s) => s.modeT > s.fuseMax * RULES.fast)
     tap(sim, sim.holder, slot(sim))
     assert.equal(sim.holder, (first + i) % 2)
     until(sim, (s) => s.mode === 'hold')
@@ -99,37 +100,78 @@ test('搶答：答對燒掉對手的引信，答錯自己下一手變短，每�
   const other = ready(8)
   const id = 1 - other.holder
   tap(other, id, slot(other, false))
+  until(other, (s) => s.modeT > s.fuseMax * RULES.fast)
   tap(other, other.holder, slot(other))
   until(other, (s) => s.mode === 'hold')
   assert.equal(other.holder, id)
   assert.ok(Math.abs(other.fuseMax - other.fuse - RULES.snipe) < 0.05)
 })
 
-test('潑墨：遮住一個字但開頭一定看得到；被潑時放會潑回去', () => {
+test('絕招：炸彈在對手手上是潑墨，遮住一個字但開頭一定看得到', () => {
   const sim = ready()
   const me = sim.players[sim.holder]
   const foe = sim.players[1 - sim.holder]
-  me.gauge = foe.gauge = 100
+  tap(sim, foe.id, 'power')
+  assert.equal(me.ink, 0, '能量不夠不能放')
+  foe.gauge = 100
   tap(sim, foe.id, 'power')
   assert.ok(me.ink > 0)
   assert.equal(foe.gauge, 0)
   for (let k = 0; k < 4; k += 1) assert.ok(sim.blot(k) >= 1 && sim.blot(k) <= 3)
-  tap(sim, me.id, 'power')
-  assert.equal(me.ink, 0)
-  assert.equal(sim.blot(0), -1)
-  tap(sim, me.id, slot(sim))
-  until(sim, (s) => s.mode === 'hold')
-  assert.ok(foe.ink > 0)
 })
 
-test('引信燒完，拿著炸彈的人少一顆心，下一回合由他先接；三顆用完就結束', () => {
+test('絕招：炸彈在自己手上是踢回去，同一題、剩下的引信給對手，踢的人不能再搶答', () => {
+  const sim = ready()
+  const id = sim.holder
+  const text = sim.card.map((c) => c.text).join()
+  until(sim, (s) => s.fuse < 0.5)
+  sim.players[id].gauge = 100
+  tap(sim, id, 'power')
+  assert.equal(sim.holder, 1 - id)
+  until(sim, (s) => s.mode === 'hold')
+  assert.equal(sim.card.map((c) => c.text).join(), text)
+  assert.ok(Math.abs(sim.fuse - RULES.kick) < 0.05)
+  tap(sim, id, slot(sim))
+  assert.equal(sim.players[id].stats.snipes, 0)
+  tap(sim, 1 - id, slot(sim))
+  until(sim, (s) => s.mode === 'hold')
+  assert.equal(sim.holder, id)
+  assert.ok(sim.fuseMax > RULES.kick, '接出去之後引信恢復正常')
+})
+
+test('神速會縮短對手下一手的引信；落後的人引信比較長', () => {
+  const sim = ready()
+  tap(sim, sim.holder, slot(sim))
+  until(sim, (s) => s.mode === 'hold')
+  assert.ok(Math.abs(sim.fuseMax - sim.fuse - RULES.rush) < 0.05)
+  const id = sim.holder
+  const even = sim.fuseFor(id)
+  sim.players[id].hearts -= 2
+  assert.ok(sim.fuseFor(id) > even)
+  assert.equal(sim.fuseFor(1 - id), even)
+})
+
+test('接滿指定數量變成大炸彈，炸到少兩顆心，下一回合恢復', () => {
+  const sim = ready()
+  for (let i = 0; i < RULES.big; i += 1) { assert.equal(sim.big, false); until(sim, (s) => s.mode === 'hold'); tap(sim, sim.holder, slot(sim)) }
+  assert.equal(sim.big, true)
+  until(sim, (s) => s.mode === 'boom')
+  assert.equal(sim.players[sim.loser].hearts, RULES.hearts - 2)
+  until(sim, (s) => s.mode === 'hold')
+  assert.equal(sim.big, false)
+})
+
+test('引信燒完，拿著炸彈的人少一顆心，下一回合由另一人先接；用完就結束', () => {
   const sim = ready()
   const loser = sim.holder
   until(sim, (s) => s.mode === 'boom')
   assert.equal(sim.players[loser].hearts, RULES.hearts - 1)
   assert.ok(sim.card.some((c) => c.ok && c.text === sim.answer))
+  assert.ok(sim.players[loser].gauge >= RULES.hurt, '被炸到會補能量')
   until(sim, (s) => s.mode === 'hold')
-  assert.equal(sim.holder, loser)
+  assert.equal(sim.holder, 1 - loser)
+  const lose = (id) => { while (sim.players[id].hearts) { until(sim, (s) => s.mode === 'hold'); if (sim.holder !== id) tap(sim, sim.holder, slot(sim)); until(sim, (s) => s.mode === 'boom'); until(sim, (s) => s.mode !== 'boom' || s.phase === 'over') } }
+  lose(loser)
   until(sim, (s) => s.phase === 'over')
   assert.equal(sim.winner, 1 - loser)
   assert.equal(sim.players[loser].hearts, 0)

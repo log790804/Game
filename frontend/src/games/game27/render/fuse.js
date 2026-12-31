@@ -1,9 +1,11 @@
 // 炸彈與引信。引信是一條往上捲的繩子，剩多少秒就剩多長；火花燒到炸彈就爆。
+import { isTouch } from '@/shared/touch/device'
 import { RULES } from '../sim'
 
 const N = 30
+const STEP = isTouch ? 1.6 : 2.5 // 手機的炸彈就在卷軸下方，引信短一點才不會蓋到字
 // 第 i 節的位置（像素，以炸彈頂端為原點）
-const at = (i) => [Math.sin(i * 0.42) * (3 + i * 0.28), i * 2.5]
+const at = (i) => [Math.sin(i * 0.42) * (3 + i * 0.28), i * STEP]
 
 export function createBomb(THREE, stage, image) {
   const body = image
@@ -38,7 +40,7 @@ export function createBomb(THREE, stage, image) {
   return {
     // x、y 為公尺；left 為剩餘秒數。回傳火花的位置
     set(x, y, left, { rot = 0, heat = 0, size = 1 } = {}) {
-      const n = Math.max(0, Math.min(N, Math.ceil((left / RULES.fuse) * N)))
+      const n = Math.max(0, Math.min(N, Math.ceil((left / (RULES.fuse + RULES.open)) * N)))
       body.show(true).at(x, y)
       body.u.rot.value = rot
       body.u.scale.value.set(size, size)

@@ -6,7 +6,7 @@ import { createSpriteKit } from '@/shared/pixel/sprite'
 import { createPixelStage } from '@/shared/pixel/stage'
 import { isTouch } from '@/shared/touch/device'
 import { BOMB_Y, GROUND, SCROLL, STAND, TILE, tilePos, VIEW, WIDE } from '../layout'
-import { fuseAt } from '../sim'
+import { RULES } from '../sim'
 import { createBomb } from './fuse'
 import { createThrower } from './thrower'
 import { createWords } from './words'
@@ -52,7 +52,7 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     if (!sim.from || sim.phase === 'over') { head.hide(); main.hide(); foot.hide(); return }
     const boomed = sim.mode === 'boom'
     const flat = (text, color = INK) => ({ text, color, ink: null })
-    head.set(boomed ? '正確答案' : sim.mode === 'intro' ? `第 ${sim.round} 回合` : sim.n ? `已經接了 ${sim.n} 個` : '從這個成語開始', x, y + 36, { size: 14, color: '#7a4a3a', ink: null })
+    head.set(boomed ? '正確答案' : sim.mode === 'intro' ? `第 ${sim.round} 回合` : sim.big ? `接了 ${sim.n} 個，炸到少兩顆心！` : sim.n ? `接了 ${sim.n} 個，滿 ${RULES.big} 個變大炸彈` : '從這個成語開始', x, y + 36, { size: 14, color: sim.big && !boomed ? RED : '#7a4a3a', ink: null })
     const text = boomed ? sim.answer : sim.from.text
     main.set([...text].map((c, i) => {
       const hot = boomed ? i === 0 : i === 3
@@ -105,26 +105,30 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
     let text = ''
     let color = '#fff4e0'
     if (sim.phase === 'fight' && sim.mode === 'hold') {
-      if (mine) { if (p.ink > 0) { text = '被潑墨了！'; color = '#d9a0ff' } else if (user && holdT < 1.2) text = '換你接！' } else if (p.sniped > 0) { text = '搶答成功！'; color = '#ffe27a' } else if (p.sniped < 0) { text = '搶錯了'; color = '#ff9a9a' } else if (p.inkNext) { text = '下一手被潑墨'; color = '#d9a0ff' } else if (user) { text = '可以搶答'; color = '#c8b8e8' }
+      const full = p.gauge >= 100 && user && !isTouch
+      const cap = keyFor(id, ['F', '.'], 'D')
+      if (mine) { if (full && sim.fuse < 4) { text = `按 ${cap} 踢回去！`; color = '#ffe27a' } else if (p.ink > 0) { text = '被潑墨了！'; color = '#d9a0ff' } else if (user && holdT < 1.2) text = '換你接！' } else if (full) { text = `按 ${cap} 潑墨`; color = '#d9a0ff' } else if (sim.kicked) text = ''
+      else if (p.sniped > 0) { text = '搶答成功！'; color = '#ffe27a' } else if (p.sniped < 0) { text = '搶錯了'; color = '#ff9a9a' } else if (user) { text = '可以搶答'; color = '#c8b8e8' }
     }
     // 拿炸彈的人頭上是炸彈，字放在腳邊
     if (text) states[id].set(text, (id ? 1 : -1) * STAND, mine ? GROUND - 8 : GROUND + 110, { size: 15, color })
     else states[id].hide()
   }
 
-  function explode(id, last) {
+  function explode(id, last, big) {
     const [x, y] = seat(id)
     stage.flash(last ? 0.9 : 0.65, '#fff0c0')
     stage.shake(last ? 0.95 : 0.7)
     stage.split(2)
     stage.light(x, y, '#ffb04a', 9, 2, 0.5)
+    if (big) { fx.ring(x, y, 7, 'fire', { life: 0.7, thick: 10 }); fx.star(x, y, 5.5, 'gold', { n: 26, life: 0.45 }) }
     fx.star(x, y, 3.4, 'fire', { n: 20, life: 0.34 })
     fx.glow(x, y, 4.6, 'fire', { life: 0.45 })
     fx.ring(x, y, 4.4, 'gold', { life: 0.5, thick: 8 })
     soon(0.08, () => fx.ring(x, y, 3, 'fire', { life: 0.45, thick: 5 }))
     fx.sparks(x, y, 70, 'fire', { speed: 17, life: 0.8, g: 12, size: 3 })
     for (let i = 0; i < 14; i += 1) soon(i * 0.02, () => fx.puff(x + fx.R(-1.2, 1.2), y + fx.R(-1, 1), fx.R(0.5, 1.1), i % 3 ? 'dust' : 'fire', { life: fx.R(0.5, 1) }))
-    fx.text('砰！', x, y + 0.6, { size: 44, vy: 1.6, g: 1, life: 1, top: '#fffbe0', bottom: '#ff5a2a' })
+    fx.text(big ? '轟！！' : '砰！', x, y + 0.6, { size: big ? 58 : 44, vy: 1.6, g: 1, life: 1, top: '#fffbe0', bottom: '#ff5a2a' })
     // 炸開的紅紙屑
     for (let i = 0; i < 40; i += 1) fx.dot({ x: x + fx.R(-0.4, 0.4), y, vx: fx.R(-7, 7), vy: fx.R(2, 11), g: 9, drag: 1.4, sway: 9, life: fx.R(1, 2.2), size: 3, ramp: i % 3 ? ['#ff8a7a', '#ff4a5a', '#d8203a', '#8a1a3a'] : 'gold', glow: 0, ground: m(GROUND) })
   }
@@ -148,7 +152,9 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           actors[id].catch()
           const [x, y] = seat(id)
           fx.ring(x, y, 1, RAMP[id], { life: 0.25, thick: 3 })
-          if (e.ink) for (let k = 0; k < 4; k += 1) splat(k)
+          // 說明這一手的引信為什麼變短或變長
+          if (e.cut) fx.text('引信變短！', x, y + 1.7, { size: 17, vy: 0.9, g: 0.6, life: 1, top: '#ffe8c0', bottom: '#ff5a2a' })
+          else if (e.aid) fx.text('落後加時！', x, y + 1.7, { size: 17, vy: 0.9, g: 0.6, life: 1, top: '#eaffea', bottom: '#5ad07a' })
           break
         }
         case 'link': {
@@ -164,7 +170,25 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           stage.shake(0.08)
           break
         }
-        case 'fresh': fx.text('接不下去，換一題！', m(SCROLL.x), m(SCROLL.y - 76), { size: 18, vy: 0.5, g: 0.3, life: 1.2 }); break
+        case 'big': {
+          pop = 1.6
+          stage.flash(0.3, '#ff6a3a')
+          stage.shake(0.35)
+          fx.ring(m(SCROLL.x), m(SCROLL.y), 4, 'fire', { life: 0.5, thick: 6 })
+          fx.text('大炸彈！炸到少兩顆心', m(SCROLL.x), m(SCROLL.y - 78), { size: 24, vy: 0.4, g: 0.2, life: 1.3, top: '#ffe8c0', bottom: '#ff3a2a' })
+          break
+        }
+        case 'kick': {
+          const [x, y] = seat(id)
+          actors[id].play('toss')
+          fx.star(x, y, 2.4, RAMP[id], { n: 16, life: 0.3 })
+          fx.ring(x, y, 2.2, 'gold', { life: 0.35, thick: 5 })
+          fx.sparks(x, y, 34, 'gold', { angle: id ? PI : 0, spread: 0.7, speed: 15, life: 0.45 })
+          fx.text(e.late ? '驚險踢回！' : '踢回去！', x, y + 1.2, { size: 32, vy: 1.4, g: 1, life: 1 })
+          stage.shake(0.35)
+          break
+        }
+        case 'fresh': fx.text('接不下去，換一題！', m(SCROLL.x), m(SCROLL.y - 100), { size: 18, vy: 0.5, g: 0.3, life: 1.2 }); break
         case 'wrong': {
           tiles[e.k].shake = 1
           actors[id].hit(0.15)
@@ -190,22 +214,19 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           const [x, y] = chest(id)
           actors[id].play('cast')
           fx.star(x, y, 1.8, 'violet', { n: 12, life: 0.3 })
-          if (e.back) fx.text('潑回去！', x, y + 1.6, { size: 22, vy: 1.8, g: 2 })
-          const [fx_, fy_] = chest(1 - id)
-          if (e.now) for (let k = 0; k < 4; k += 1) soon(0.05 + k * 0.04, () => splat(k))
-          else soon(0.12, () => { fx.puff(fx_, fy_, 0.9, 'violet', { life: 0.6 }); fx.sparks(fx_, fy_, 20, 'violet', { speed: 7, life: 0.5, g: 8 }) })
+          for (let k = 0; k < 4; k += 1) soon(0.05 + k * 0.04, () => splat(k))
           stage.shake(0.2)
           break
         }
         case 'noSkill': fx.text('能量不足', actors[id].x, actors[id].y + 1.4, { size: 13, life: 0.5, bottom: '#a8a0c8' }); break
         case 'gaugeFull': { const [x, y] = chest(id); fx.ring(x, y, 2, 'gold', { life: 0.5 }); fx.sparks(x, y, 18, 'gold', { speed: 8, life: 0.5, g: 4 }); break }
         case 'boom':
-          explode(id, e.last)
+          explode(id, e.last, e.big)
           actors[id].hit(1)
           actors[id].burn()
           actors[id].play(e.last ? 'out' : 'boom')
           pop = 1
-          if (!e.last) soon(0.5, () => fx.text('少一顆心', actors[id].x, m(GROUND) + 2.2, { size: 20, vy: 1.4, g: 1, life: 1.1, top: '#ffe0e0', bottom: '#ff4a5a' }))
+          if (!e.last) soon(0.5, () => fx.text(e.big ? '少兩顆心' : '少一顆心', actors[id].x, m(GROUND) + 2.2, { size: 20, vy: 1.4, g: 1, life: 1.1, top: '#ffe0e0', bottom: '#ff4a5a' }))
           break
         case 'over':
           if (e.winner >= 0) soon(0.5, () => actors[e.winner].play('win'))
@@ -228,11 +249,12 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
       // ---- 炸彈 ----
       if (sim.phase !== 'fight' || mode === 'boom' || mode === 'wait') bomb.hide()
       else {
-        const next = fuseAt(sim.round, sim.n)
+        const next = sim.kicked || sim.fuseFor(holder)
         let [x, y] = seat(holder)
         let left = hold ? sim.fuse : next
         let rot = 0
-        let size = 1
+        const base = sim.big ? 1.32 : 1
+        let size = base
         if (mode === 'pass') {
           const u = Math.min(1, sim.modeT / 0.62)
           const [x0, y0] = seat(1 - holder)
@@ -244,11 +266,11 @@ export function createScene(THREE, canvas, { calm = false } = {}) {
           const u = Math.min(1, sim.modeT / 0.7)
           y += (1 - u * u) * 5
         } else {
-          size = 1 + danger * 0.16 * (0.5 + 0.5 * Math.sin(clock * (10 + danger * 26)))
+          size = base + danger * 0.16 * (0.5 + 0.5 * Math.sin(clock * (10 + danger * 26)))
           rot = Math.sin(clock * 40) * 0.05 * danger
           y += Math.sin(clock * 5) * 0.04
         }
-        const [sx, sy] = bomb.set(x, y, left, { rot, size, heat: danger * (0.5 + 0.5 * Math.sin(clock * (10 + danger * 26))) })
+        const [sx, sy] = bomb.set(x, y, left, { rot, size, heat: Math.max(sim.big ? 0.3 + 0.2 * Math.sin(clock * 6) : 0, danger * (0.5 + 0.5 * Math.sin(clock * (10 + danger * 26)))) })
         ticks += dt * (26 + danger * 50)
         for (; ticks > 1; ticks -= 1) fx.sparks(sx, sy, 1, 'fire', { speed: 4 + danger * 4, life: 0.24, g: 6 })
         fx.glow(sx, sy, 0.34 + danger * 0.24, 'fire', { life: 0.05 })
