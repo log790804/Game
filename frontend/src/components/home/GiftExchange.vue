@@ -73,7 +73,7 @@
           <button type="button" class="px-btn" @click="randomAll">剩下的全部隨機</button>
         </template>
         <template v-else-if="!done">
-          <button ref="mainRef" type="button" class="px-btn primary big" @click="climbing ? openTile() : nextUp()" @keydown="noRepeat">{{ climbing ? '打開下一格' : `${nameOf(gift.order[current])} 上場` }}</button>
+          <button ref="mainRef" type="button" class="px-btn primary big" @click="climbing ? openTile() : nextUp()" @keydown="noRepeat">{{ moving ? '往上爬' : climbing ? '打開下一格' : `${nameOf(gift.order[current])} 上場` }}</button>
           <button v-if="climbing" type="button" class="px-btn" @click="skip">直接看結果</button>
         </template>
         <button v-else ref="mainRef" type="button" class="px-btn primary big" @click="stage = 'list'" @keydown="noRepeat">看領獎名單</button>
@@ -206,12 +206,17 @@ const slotLabel = (c) => {
 }
 function hover(c) {
   const k = rankAt.value[c]
-  focus.value = k !== undefined && done.value ? k : -1
+  focus.value = k !== undefined && isOpen(k) && !climbing.value ? k : -1
 }
 
-// 整張圖用格子蓋住，每位上場時重新蓋好。按一次開一格，走到下一個還蓋著的格子就停下來。
+// 整張圖用格子蓋住，開過的格子就一直開著，後面的人直接走過去。按一次開一格，走到下一個還蓋著的格子就停下來。
 // 路線在選完位置時就決定了，這裡只是逐格揭曉；爬到頂才寫入 gift，中途重新整理會讓同一位重爬一次。
-const cells = ref(new Set())
+const fresh = ref(new Set()) // 正在爬的人開的格子
+const cells = computed(() => {
+  const all = new Set(fresh.value)
+  if (picked.value && box.value.w) gift.order.forEach((_, rank) => { if (isOpen(rank)) routeOf(rank).stops.forEach((s) => all.add(s.key)) })
+  return all
+})
 const stopAt = ref(0) // 正停在哪一格前面
 const moving = ref(false)
 const BANDS = n > 20 ? 3 : 4
@@ -224,19 +229,24 @@ function nextUp() {
   banner.value = null
   hitGift.value = 0
   focus.value = -1
-  cells.value = new Set()
+  fresh.value = new Set()
   stopAt.value = 0
   climbing.value = true
   progress.value = route.value.stops[0].at
   audio.sfx.jump()
-  queueAuto(900)
+  // 腳下那格已經開過就直接出發
+  if (cells.value.has(route.value.stops[0].key)) walk()
+  else queueAuto(900)
 }
 function openTile() {
   if (!climbing.value || moving.value) return
   audio.unlock()
   clearTimeout(timer)
+  walk()
+}
+function walk() {
   const { stops } = route.value
-  const uncover = (i) => { cells.value.add(stops[i].key); audio.sfx.grab() }
+  const uncover = (i) => { if (!cells.value.has(stops[i].key)) { fresh.value.add(stops[i].key); audio.sfx.grab() } }
   uncover(stopAt.value)
   // 人多時同一層的格子連著開，只在每一層停下來
   let next = stopAt.value + 1
@@ -249,7 +259,7 @@ function openTile() {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0
     last = now
     progress.value = calm ? goal() : Math.min(goal(), progress.value + dt / (n > 20 ? 2.6 : 4))
-    while (progress.value >= goal() && next < stops.length && passes(next)) { if (!cells.value.has(stops[next].key)) uncover(next); next += 1 }
+    while (progress.value >= goal() && next < stops.length && passes(next)) { uncover(next); next += 1 }
     if (progress.value < goal()) { raf = requestAnimationFrame(step); return }
     moving.value = false
     if (next >= stops.length) { arrive(); return }
@@ -260,7 +270,7 @@ function openTile() {
   raf = requestAnimationFrame(step)
 }
 function skip() {
-  route.value.stops.forEach((s) => cells.value.add(s.key))
+  route.value.stops.forEach((s) => fresh.value.add(s.key))
   arrive()
 }
 function arrive() {
@@ -331,7 +341,7 @@ function routeOf(rank) {
 const toPath = (pts) => `M${pts.map((p) => p.join(' ')).join('L')}`
 const trails = computed(() => {
   if (!picked.value || !box.value.w) return []
-  return gift.order.map((_, rank) => rank).filter((rank) => (done.value ? true : banner.value?.rank === rank)).map((rank) => ({ rank, color: colorOf(rank), d: toPath(routeOf(rank).pts) }))
+  return gift.order.map((_, rank) => rank).filter(isOpen).map((rank) => ({ rank, color: colorOf(rank), d: toPath(routeOf(rank).pts) }))
 })
 const route = computed(() => (climbing.value && box.value.w ? routeOf(current.value) : null))
 const live = computed(() => {
