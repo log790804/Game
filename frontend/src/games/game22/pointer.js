@@ -5,7 +5,7 @@ import { layout, pictureAt } from './layout'
 
 const fresh = () => ({ aim: null, tap: false, power: false, mouse: false })
 let now = fresh()
-export const pointer = { mirrored: () => false }
+export const pointer = { mirrored: () => false, anywhere: false } // anywhere：狂按時點畫面任何地方都算
 
 export function bindPointer(canvas, stage) {
   const where = (e) => {
@@ -13,7 +13,7 @@ export function bindPointer(canvas, stage) {
     return [stage.cam.x * stage.ppm + ((e.clientX - b.left) / b.width - 0.5) * stage.vw, stage.cam.y * stage.ppm + (0.5 - (e.clientY - b.top) / b.height) * stage.vh]
   }
   let finger = null
-  const spot = (e) => { const q = pictureAt(...where(e), pointer.mirrored); return q?.p === 0 ? { x: q.x, y: q.y } : null }
+  const spot = (e) => { const q = pictureAt(...where(e), pointer.mirrored); return q?.p === 0 ? { x: q.x, y: q.y, side: q.side } : null }
   function move(e) {
     if (e.pointerType === 'touch') {
       if (finger?.id !== e.pointerId) return
@@ -23,10 +23,12 @@ export function bindPointer(canvas, stage) {
     now.aim = spot(e) ?? now.aim
   }
   function down(e) {
+    if (e.pointerType === 'touch' && pointer.anywhere) { now.tap = true; return }
     if (e.pointerType === 'touch') { if (!finger) finger = { id: e.pointerId, x: e.clientX, y: e.clientY, at: spot(e), drag: false }; return }
     now.mouse = true
     if (e.button === 2) { now.power = true; return }
     if (e.button) return
+    if (pointer.anywhere) { now.tap = true; return }
     const [x, y] = where(e)
     const c = layout.cards[0]
     if (!layout.touch && Math.abs(x - c.x) < 26 && Math.abs(y - c.y) < 30) { now.power = true; return }

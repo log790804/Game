@@ -52,7 +52,9 @@ const TIPS = {
   game20: ({ fighters: [me] }) => (me.gauge >= 100 && me.state === 'free' ? ['skill', 'D', '能量夠了，放技能'] : null),
   game22: (s) => {
     const [me] = s.players
+    if (s.mode === 'duel') return ['duel', '空白鍵', ['同時圈到了，狂按！比電腦多就搶到', '同時圈到了，狂點畫面！比電腦多就搶到'], true]
     if (s.mode !== 'hunt') return null
+    if (me.cards[0] === 'peek') return ['peek', 'D', '拿到靈光了，用掉會看到答案在哪附近']
     if (me.cards.length) return ['card', 'D', '拿到干擾卡了，丟給電腦拖慢他']
     return !me.finds && s.quiet > 6 ? ['how', '', ['上下兩張圖對照著看，一次只看一小塊', '左右兩張圖對照著看，一次只看一小塊']] : null
   },
