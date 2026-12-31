@@ -28,7 +28,7 @@ render('crate', 'out/crate.exr', SIZE['crate'], crate)
 
 算完執行 `python pack_env.py out 輸出資料夾`，得到分色、描邊後的 `crate.png` 與 `crate-n.png`。需要更換分色設定時，在自己的檔案匯入 `read`、`tone` 另寫一支打包程式。
 
-**會動的角色**：`rig.py` 是兩足骨架，`body(p, 參數)` 產生身體，再加上頭、裝甲與布料；範例是 `brawl_rig.py`（造型）與 `brawl_moves.py`（動作）。雙人格鬥的待機與主要招式在 `brawl_strikes.py`，檔頭寫了擺姿勢的原則（起手往後拉、揮出前不放中間格、命中那格伸到最長、呼吸由肩膀先動），做新角色時可以照用。四足或非人形角色自己寫一個 `pose()`，沿用 `render_sprites.py` 的 `setup()` 打光，再用 `pack.py` 拼圖集。
+**會動的角色**：`rig.py` 是兩足骨架，`body(p, 參數)` 產生身體，再加上頭、裝甲與布料；範例是 `brawl_rig.py`（造型）與 `brawl_moves.py`（動作）。雙人格鬥的待機與主要招式在 `brawl_strikes.py`，技能、空中技能、奧義與連段銜接在 `brawl_skills.py`（格子順序要和 `render/fighter.js` 的對格一致），檔頭寫了擺姿勢的原則（起手往後拉、揮出前不放中間格、命中那格伸到最長、呼吸由肩膀先動），做新角色時可以照用。四足或非人形角色自己寫一個 `pose()`，沿用 `render_sprites.py` 的 `setup()` 打光，再用 `pack.py` 拼圖集。
 
 **要一致的地方**
 

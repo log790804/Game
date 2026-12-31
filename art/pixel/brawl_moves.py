@@ -41,23 +41,13 @@ def frames(who):
     add('roll',[s(pz=.82,lean=50,head=30,fF=(.34,.5),fB=(.16,.42),tF=40,tB=50,hF=(.5,.86),hB=(.44,.8),rot=i*60,lift=-.3 if not R else -.2,ca=190,cw=8,cp=i,yaw=-24) for i in range(6)])
     add('dizzy',[s(pz=low-.08+.02*C(i/6*TAU),lean=18+9*S(i/6*TAU),head=20+14*S(i/6*TAU+1),tw=10*S(i/6*TAU),hF=(.36+.06*S(i/6*TAU),.66),hB=(.12+.06*S(i/6*TAU+1),.68),ca=238+8*S(i/6*TAU),cp=i/6*TAU,eye=.2) for i in range(6)])
     add('clash',[s(pz=low-.12,lean=30+2*i,head=-14,hF=(.98-.02*i,1.4),hB=(.96+.02*i,1.24+.02*i),glow=1,ca=180+6*i,cw=14,cp=i*3,yaw=-22,**lg) for i in range(2)])
-    q=dict(glow=1)
+    # 技能與奧義寫在 brawl_skills.py
     if F:
-        seq('special',s(pz=low-.1,lean=0,tw=-48,hF=(-.4,1.2),hB=(.5,1.3),yaw=-46,ca=226,**q),s(pz=low-.12,lean=2,tw=-52,hF=(-.44,1.2),hB=(.5,1.28),yaw=-46,ca=220,cw=12,cp=2,**q),s(pz=low-.14,lean=32,head=-12,tw=40,hF=(1.28,1.38),hB=(-.1,1.1),yaw=-6,ca=168,cw=14,cp=3,**lg,**q),s(pz=low-.12,lean=30,head=-10,tw=38,hF=(1.2,1.36),hB=(-.1,1.1),yaw=-6,ca=172,cw=16,cp=5,**lg,**q))
-        r=dict(ca=172,cw=16,**lg,**q)
-        seq('ultimate',s(pz=low-.12,lean=0,hF=(.16,1.02),hB=(.1,1.0),ca=262,cw=10,yaw=-36,**q),s(pz=low-.14,lean=-4,head=-10,hF=(.12,1.0),hB=(.06,.98),ca=270,cw=14,cp=2,yaw=-36,**q),s(pz=low-.14,lean=28,tw=34,hF=(1.2,1.5),hB=(.0,1.2),yaw=-8,cp=0,**r),s(pz=low-.12,lean=26,tw=-32,hF=(.1,1.2),hB=(1.24,1.28),yaw=-34,cp=2,**r),s(pz=low-.14,lean=30,tw=36,hF=(1.18,1.08),hB=(.02,1.24),yaw=-8,cp=4,**r),s(pz=low-.1,lean=24,tw=-34,hF=(.08,1.1),hB=(1.2,1.56),yaw=-34,cp=6,**r))
         add('win',[s(pz=.95+.02*S(i/6*TAU),lean=-6,head=-8,fF=(.24,.1),fB=(-.26,.1),hF=(-.3,1.02),hB=(.34,2.4+.05*S(i/6*TAU)),bend=1,ca=222+9*S(i/6*TAU),cw=10,cp=i/6*TAU,yaw=-46,glow=1) for i in range(6)])
     elif W:
-        k=dict(pz=1.06,lean=-26,head=18,fF=(1.02,1.12),fB=(-.1,.24),tF=-60,tB=50,hF=(-.1,1.5),hB=(-.5,1.4),cw=16,**q)
-        seq('special',s(pz=.66,lean=26,tw=-34,hF=(-.1,1.0),hB=(.3,1.1),yaw=-70,ca=226,**q),s(pz=.62,lean=30,tw=-40,hF=(-.16,.96),hB=(.28,1.06),yaw=-80,ca=220,cp=2,**q),*[s(ca=186,cp=i*1.5,yaw=-18-90*i,**k) for i in range(4)])
-        seq('ultimate',s(pz=.9,lean=0,fF=(.12,.56),fB=(-.04,.1),tF=30,hF=(.34,1.7),hB=(-.34,1.7),ca=262,cw=10,**q),s(pz=.92,lean=-2,head=-10,fF=(.12,.6),fB=(-.04,.1),tF=30,hF=(.38,1.8),hB=(-.38,1.8),ca=268,cw=14,cp=2,**q),*[s(ca=182,cp=i*1.5,yaw=-18-90*i,**{**k,'pz':1.08,'fF':(1.06,.98)}) for i in range(4)])
         add('win',[s(pz=.98+.015*S(i/6*TAU),lean=-4,head=-6,fF=(.16,.62),fB=(-.02,.1),tF=36,hF=(.5,1.62+.05*S(i/6*TAU)),hB=(-.44,1.5-.05*S(i/6*TAU)),ca=206+10*S(i/6*TAU),cw=12,cp=i/6*TAU,yaw=-40) for i in range(6)])
     elif VT:
-        seq('special',s(lean=-6,tw=-26,hF=(-.1,1.16),hB=(-.06,1.36),yaw=-44,ca=220,**q),s(lean=-8,tw=-30,hF=(-.14,1.16),hB=(-.1,1.38),yaw=-44,ca=214,cw=12,cp=2,**q),s(pz=low-.08,lean=22,head=-8,tw=10,hF=(1.06,1.32),hB=(1.02,1.5),yaw=-20,ca=176,cw=14,cp=3,**lg,**q),s(pz=low-.07,lean=20,head=-8,tw=10,hF=(1.02,1.3),hB=(.98,1.48),yaw=-20,ca=180,cw=14,cp=5,**lg,**q))
-        seq('ultimate',s(pz=.98,lean=-8,head=-14,hF=(.5,2.0),hB=(-.36,2.0),ca=250,cw=10,**q),s(pz=1.0,lean=-10,head=-16,hF=(.54,2.06),hB=(-.4,2.06),ca=256,cw=14,cp=2,**q),*[s(pz=low-.1+.01*(i%2),lean=20,head=-6,tw=10,hF=(1.0+.02*(i%2),1.26),hB=(.98,1.44),yaw=-20,ca=170+5*(i%3),cw=18,cp=i*1.57,**lg,**q) for i in range(4)])
         add('win',[s(pz=.98+.02*S(i/6*TAU),lean=-2,head=4,fF=(.14,.1),fB=(-.16,.1),hF=(.52,1.5+.04*S(i/6*TAU)),hB=(-.3,1.02),ca=214+9*S(i/6*TAU),cw=10,cp=i/6*TAU,yaw=-44,glow=1) for i in range(6)])
     else:
-        seq('special',s(pz=.9,lean=-12,head=-10,hF=(.2,2.1),hB=(.06,2.1),ca=244,**q),s(pz=.92,lean=-14,head=-12,hF=(.12,2.14),hB=(-.02,2.14),ca=248,cw=10,cp=2,**q),s(pz=.56,lean=50,head=-20,hF=(.86,.3),hB=(.82,.28),ca=130,cw=14,cp=3,yaw=-20,fF=(.5,.1),fB=(-.54,.12),tB=40,**q),s(pz=.58,lean=48,head=-18,hF=(.84,.32),hB=(.8,.3),ca=160,cw=10,cp=4,yaw=-20,fF=(.5,.1),fB=(-.54,.12),tB=40,**q))
-        seq('ultimate',s(pz=.72,lean=18,hF=(.36,.96),hB=(.3,1.0),ca=250,cw=10,**q),s(pz=.7,lean=14,head=-14,hF=(.4,1.0),hB=(.3,1.04),ca=262,cw=14,cp=2,**q),s(pz=1.0,lean=-16,head=-6,hF=(.1,2.12),hB=(-.06,2.12),fF=(.3,.5),fB=(-.2,.3),tF=20,tB=50,ca=262,cw=12,cp=3,**q),s(pz=1.0,lean=24,head=-6,hF=(.6,1.9),hB=(.5,1.92),fF=(.34,.54),fB=(-.24,.44),tF=20,tB=60,ca=120,cw=14,cp=4,**q),s(pz=.54,lean=54,head=-20,hF=(.88,.28),hB=(.84,.26),ca=120,cw=14,cp=5,yaw=-20,fF=(.52,.1),fB=(-.56,.12),tB=40,**q),s(pz=.58,lean=48,head=-16,hF=(.86,.3),hB=(.82,.28),ca=158,cw=10,cp=6,yaw=-20,fF=(.52,.1),fB=(-.56,.12),tB=40,**q))
         add('win',[s(pz=.86+.02*S(i/6*TAU),lean=2,head=-8,fF=(.38,.1),fB=(-.38,.1),hF=(.56-.05*(i%2),1.18+.05*S(i/6*TAU)),hB=(.44+.05*(i%2),1.2),ca=222+8*S(i/6*TAU),cw=8,cp=i/6*TAU,yaw=-50,glow=1) for i in range(6)])
     return out

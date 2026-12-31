@@ -1,6 +1,6 @@
 // 依模擬狀態挑選動作格，並處理閃白、殘影、壓縮回彈與受擊抖動。
 import { FIGHTERS, MOVES } from '../moves.js'
-import { RULES } from '../sim.js'
+import { CINE, RULES } from '../sim.js'
 import { createSway, reactFrame, spread, swingFrame } from '../../../shared/pixel/swing.js'
 import { TEAM, U } from './units.js'
 
@@ -8,6 +8,7 @@ const FAST = new Set(['rush', 'fly', 'dive', 'spin', 'hook'])
 // 踉蹌：沒有把人打飛的重擊，後仰幅度比一般受擊大
 export const STAGGER = new Set(['kick', 'rush', 'orb', 'beam', 'special'])
 
+const DIVE_END = MOVES.dive.wind + MOVES.dive.live
 const FIVE = new Set(['hook', 'upper', 'spin'])
 function attackFrame(f) {
   const m = MOVES[f.move]
@@ -16,48 +17,67 @@ function attackFrame(f) {
   if (f.move === 'airJab') return t < m.wind - 0.012 ? spread(t, 0, m.wind - 0.012, 0, 2) : t < m.wind + 0.06 ? 3 : spread(t, m.wind + 0.06, m.wind + m.live + m.rest, 4, 6)
   return swingFrame(t, m.wind - 0.012, m.wind + m.live, m.wind + m.live + m.rest, FIVE.has(f.move) ? 4 : 3)
 }
-function specialFrame(f) {
+// 技能與奧義的格子排在 art/pixel/brawl_skills.py；at 是打中的時刻（沒打中就用招式結束衝刺的時刻）
+const loop = (t, fps, a, n) => a + (Math.floor(Math.max(0, t) * fps + 1e-6) % n)
+function specialFrame(f, at) {
   const { t } = f
-  const go = { flame: 0.12, wind: 0.1, volt: 0.2, rock: 0.3 }[f.kind]
-  if (f.kind === 'wind') return t < go ? spread(t, 0, go, 0, 3) : t < 0.62 ? 4 + (Math.floor((t - go) * 40) % 8) : t < 0.73 ? 12 : 13
-  if (t < 0.04) return 0
-  if (t < go - 0.03) return 1 + (Math.floor(t * 20) % 2)
-  if (t < go) return 3
-  if (t < go + 0.07) return 4
-  const end = f.kind === 'volt' ? 0.52 : 0.72
-  return t < end - 0.16 ? 5 : t < end - 0.08 ? 6 : 7
+  if (f.kind === 'wind') return t < 0.1 ? spread(t, 0, 0.1, 0, 2) : t < 0.62 ? spread(t + 1e-6, 0.1, 0.62, 3, 22) : spread(t, 0.62, 0.84, 23, 25)
+  if (f.kind === 'volt') return t < 0.2 ? spread(t, 0, 0.2, 0, 4) : t < 0.26 ? 5 : t < 0.32 ? 6 : spread(t, 0.32, 0.52, 7, 9)
+  if (f.kind === 'rock') return t < 0.3 ? spread(t, 0, 0.3, 0, 4) : t < 0.37 ? 5 : t < 0.5 ? 6 : spread(t, 0.5, 0.72, 7, 9)
+  if (t < 0.12) return spread(t, 0, 0.12, 0, 2)
+  const hit = f.hit ? Math.min(at, 0.38) : 0.38
+  if (t < hit) return loop(t - 0.12, 24, 3, 4)
+  const u = t - hit
+  return u < 0.07 ? 7 : u < 0.1 ? 8 : u < 0.22 ? 9 : spread(t, hit + 0.22, 0.72, 10, 12)
 }
-function ultimateFrame(f) {
+// 特寫停格時擺出聚氣動作，衣帶與光芒持續晃動；特寫結束後從聚氣接著出招
+const charge = (s) => 1 + (Math.floor(s * 10) % 2)
+function ultimateFrame(f, sim) {
   const { t } = f
+  if (sim.cine?.id === f.id) { const s = CINE - sim.cine.t; return s < 0.07 ? 0 : charge(s) }
   if (f.kind === 'flame') {
-    if (f.stage === 0) return t < 0.03 ? 0 : t < 0.06 ? 1 : 2
-    if (f.stage === 1) return 3 + (Math.floor((t * 2) / 0.07) % 8) // 每拳兩格，跟著連打的節奏
-    return t < 0.16 ? 9 : t < 0.32 ? 10 : 11
+    if (f.stage === 0) return loop(t, 16, 3, 2)
+    if (f.stage === 1) return t < 0.82 ? loop(t - 0.045, 1 / 0.035, 5, 12) : t < 0.86 ? 17 : 18 // 每拳兩格：收、伸，打中時一定伸直
+    return t < 0.12 ? 19 : spread(t, 0.12, 0.5, 20, 24)
   }
-  if (f.kind === 'rock') return f.stage === 2 ? (t < 0.1 ? 7 : t < 0.45 ? 8 : 9) : f.vy > 700 ? 3 : f.vy > 150 ? 4 : f.vy > -250 ? 5 : 6
-  if (f.kind === 'wind') return t < 0.15 ? spread(t, 0, 0.15, 0, 2) : t < 0.66 ? 3 + (Math.floor((t - 0.15) * 40) % 8) : 11
-  return t < 0.17 ? spread(t, 0, 0.17, 0, 2) : t < 0.2 ? 3 : t < 1.3 ? 4 + (Math.floor((t - 0.2) * 16) % 4) : t < 1.4 ? 8 : 9
+  if (f.kind === 'rock') {
+    if (f.stage === 0) return 2
+    if (f.stage === 2) return t < 0.1 ? 13 : t < 0.2 ? 14 : t < 0.26 ? 15 : t < 0.52 ? 16 : 17
+    return f.vy > 260 ? loop(t, 22, 3, 6) : f.vy > 120 ? 9 : f.vy > -220 ? 10 : f.vy > -420 ? 11 : 12
+  }
+  if (f.kind === 'wind') return t < 0.15 ? 2 : t < 0.6 ? spread(t, 0.15, 0.6, 3, 14) : spread(t, 0.6, 0.75, 15, 17)
+  return t < 0.17 ? charge(t * 2) : t < 0.2 ? 3 : t < 1.2 ? loop(t - 0.2, 16, 4, 6) : t < 1.32 ? 10 : spread(t, 1.32, 1.5, 11, 13)
 }
 
-// 空中技能沿用現有動作格：火用俯衝、風用連轉、雷用聚氣放電、岩用奧義的落下與砸地
 function airFrame(f) {
   const { t } = f
-  if (f.kind === 'flame') return f.stage ? ['land', spread(t, 0, 0.26, 0, 3)] : t < 0.1 ? ['dive', spread(t, 0, 0.1, 0, 2)] : ['dive', 3 + (Math.floor(t * 20) % 2)]
-  if (f.kind === 'wind') return t < 0.06 ? ['special', 3] : t < 0.48 ? ['special', 4 + (Math.floor(t * 40) % 8)] : ['fall', 0]
-  if (f.kind === 'volt') return ['special', t < 0.31 ? 1 + (Math.floor(t * 20) % 2) : t < 0.34 ? 3 : t < 0.41 ? 4 : 5]
-  return ['ultimate', f.stage ? (t < 0.08 ? 7 : t < 0.26 ? 8 : 9) : t < 0.16 ? 5 : 6]
+  if (f.kind === 'flame') return f.stage ? spread(t, 0, 0.26, 8, 10) : t < 0.1 ? spread(t, 0, 0.1, 0, 3) : loop(t, 20, 4, 4)
+  if (f.kind === 'wind') return t < 0.06 ? 0 : t < 0.46 ? loop(t - 0.06, 40, 1, 10) : spread(t, 0.46, 0.6, 11, 13)
+  if (f.kind === 'volt') return t < 0.1 ? spread(t, 0, 0.1, 0, 1) : t < 0.34 ? loop(t, 14, 2, 2) : t < 0.41 ? 4 : 5
+  return f.stage ? (t < 0.08 ? 6 : t < 0.2 ? 7 : 8) : t < 0.16 ? spread(t, 0, 0.16, 0, 3) : loop(t, 20, 4, 2)
 }
 
+// 連段銜接：上一招停住的姿勢直接轉進下一招（link 每組兩格），不先回待機
+const LINK = ['jab1>jab2', 'jab2>hook', 'jab1>spin', 'jab2>spin', 'kick>spin']
+
 // 傳回 [動作名稱, 第幾格]；名稱與素材清單一致。
-// feel：畫面端的記憶。react 是中招後的真實秒數（頓幀時照樣前進），pick 決定打頭或打肚子，big 是踉蹌，out 是剛放開防禦
+// feel：畫面端的記憶。from 是接招前的那一招，at 是技能打中的時刻。react 是中招後的真實秒數（頓幀時照樣前進），pick 決定打頭或打肚子，big 是踉蹌，out 是剛放開防禦
 export function frameOf(f, sim, clock, land = 0, feel = {}) {
   const { t } = f
-  const { react = 9, pick = 0, big = false } = feel
+  const { react = 9, pick = 0, big = false, from = '', at = 1 } = feel
   switch (f.state) {
-    case 'attack': return [f.move, attackFrame(f)]
-    case 'special': return ['special', specialFrame(f)]
-    case 'ultimate': return ['ultimate', ultimateFrame(f)]
-    case 'airSkill': return airFrame(f)
+    case 'attack':
+      // 流星腳踢完：踩到地就蹲下緩衝，踢中彈起就收腿，不維持俯衝姿勢
+      if (f.move === 'dive' && t >= DIVE_END) return f.ground ? ['land', spread(t, DIVE_END, DIVE_END + MOVES.dive.rest, 0, 3)] : ['jump', 2]
+      {
+        const link = LINK.indexOf(`${from}>${f.move}`)
+        const wind = MOVES[f.move].wind - 0.012
+        if (link >= 0 && t < wind * 0.7) return ['link', link * 2 + (t < wind * 0.35 ? 0 : 1)]
+      }
+      return [f.move, attackFrame(f)]
+    case 'special': return ['special', specialFrame(f, at)]
+    case 'ultimate': return ['ultimate', ultimateFrame(f, sim)]
+    case 'airSkill': return ['skyArt', airFrame(f)]
     case 'burst': return ['win', 2]
     case 'guard': return t < 0.05 && !feel.blocked ? ['guardIn', t < 0.025 ? 0 : 1] : ['guard', Math.floor(clock * 5) % 2]
     case 'block': return ['block', react < 0.03 ? 0 : t < 0.07 ? 1 : spread(t, 0.07, f.stun, 2, 3)]
@@ -93,7 +113,7 @@ export function createFighter(kit, roster, id) {
     const sheet = roster[kind][id].sheet
     return {
       body: kit.sprite(sheet, { z: 20 + id }).show(false),
-      ghosts: Array.from({ length: 6 }, () => ({ s: kit.sprite(sheet, { z: 18, lit: false }).show(false), life: 0, max: 1 }))
+      ghosts: Array.from({ length: 9 }, () => ({ s: kit.sprite(sheet, { z: 18, lit: false }).show(false), life: 0, max: 1 }))
     }
   }
   let now = null
@@ -107,7 +127,9 @@ export function createFighter(kit, roster, id) {
   let shake = 0
   const sway = createSway()
   let was = ''
-  const feel = { react: 9, pick: 0, big: false, tumble: false, blocked: false, out: 0, slam: 0 }
+  const feel = { react: 9, pick: 0, big: false, tumble: false, blocked: false, out: 0, slam: 0, from: '', at: 1 }
+  let last = ''
+  let lastT = 0
   const api = {
     x: 0, y: 0, hidden: false, front: false,
     hit(k = 1, color = '#ffffff') { flash = k; tone = color; shake = 1; squashV -= 4 },
@@ -147,6 +169,11 @@ export function createFighter(kit, roster, id) {
         if (f.state !== 'free') feel.slam = 0
         was = f.state
       }
+      // 同一招連按會重頭算時間，所以用時間倒退來判斷換了一招
+      const move = f.state === 'attack' ? f.move : ''
+      if (move !== last || f.t < lastT) { feel.from = last; last = move }
+      lastT = f.t
+      feel.at = f.state === 'special' && f.hit ? Math.min(feel.at, f.t) : 9
       shake = Math.max(0, shake - real * 5)
       flash = Math.max(0, flash - real * 7)
       for (let left = dt; left > 1e-6; left -= 1 / 120) {
@@ -182,13 +209,13 @@ export function createFighter(kit, roster, id) {
       body.edge(power ? D.glow : f.chili > 0 ? '#ff7a2a' : '#ffe27a', power ? 1 : full || f.chili > 0 ? 0.5 + 0.45 * Math.sin(clock * 12) : 0)
 
       ghostT -= dt
-      const quick = f.state === 'dash' || power || (f.state === 'attack' && FAST.has(f.move)) || (f.state === 'air' && Math.hypot(f.vx, f.vy) > 520)
+      const quick = f.state === 'dash' || power || (f.state === 'attack' && (FAST.has(f.move) || feel.from)) || (f.state === 'air' && Math.hypot(f.vx, f.vy) > 520)
       if (quick && ghostT <= 0 && dt > 0 && !frozen) {
-        ghostT = 0.04
+        ghostT = power ? 0.03 : 0.036
         const g = ghosts[ghostAt]
         ghostAt = (ghostAt + 1) % ghosts.length
-        g.s.copy(body).show(true).flash(f.state === 'air' ? '#ffffff' : power ? D.color : TEAM[id], 0.85)
-        g.life = g.max = 0.2
+        g.s.copy(body).show(true).flash(f.state === 'air' ? '#ffffff' : power ? (ghostAt % 2 ? D.color : D.glow) : ghostAt % 2 ? TEAM[id] : D.color, 0.85)
+        g.life = g.max = power ? 0.26 : 0.2
       }
     }
   }
